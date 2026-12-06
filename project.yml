@@ -1,0 +1,38 @@
+name: CuaSoNoi
+options:
+  bundleIdPrefix: com.hieukyo
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  CuaSoNoi:
+    type: application
+    platform: iOS
+    sources:
+      - CuaSoNoi
+    scheme: {}
+    info:
+      path: CuaSoNoi/Info.plist
+      properties:
+        CFBundleDisplayName: "Cửa Sổ Nổi"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        UIBackgroundModes:
+          - audio
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hieukyo.cuasonoi
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
