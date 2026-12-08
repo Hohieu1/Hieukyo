@@ -187,12 +187,13 @@ export class Villager {
     // đi đánh trại địch
     if (this.mission && g.enemies) return g.enemies.planMission(this);
     // làng bị đột kích: dân thường trốn vào nhà
-    if (g.enemies?.alarm && !g.enemies.isFighter(this)) return this.planHide();
+    if (g.enemies?.alarm && (!g.enemies.isFighter(this) || this.health < 30)) return this.planHide();
+    if (g.enemies?.alarm && this.militia) { this.status = 'Cầm gậy giữ làng'; const c = g.campfire(); return this.goto(c.x + (Math.random() - 0.5) * 6, c.z + (Math.random() - 0.5) * 6, { run: true }).anim('idle', 2, { tool: 'w0' }); }
     // đang mang đồ → đem về kho trước
     if (this.carry && !this.isChild) return this.planDeposit();
     if (night && this.thirst < 60 && g.res.water >= 1) return this.planDrink();
     if (night && this.hunger < 60 && g.foodTotal() >= 1) return this.planEat();
-    if (night && !this.isChild && !(this.job === 'hunt' && g.wolvesActive()) && !(g.enemies?.alarm && g.enemies.isFighter(this)) && !(this.job === 'warrior' && g.enemies?.raid && Math.random() < 0.5)) return this.planSleep();
+    if (night && !this.isChild && !(this.job === 'hunt' && g.wolvesActive()) && !(g.enemies?.alarm && g.enemies.isFighter(this)) && !(this.job === 'warrior' && this.planNightWatch())) return this.planSleep();
     if (night && this.isChild) return this.planSleep();
     if (this.thirst < 40) { if (g.res.water >= 1) return this.planDrink(); if (this.planDrinkWild() !== false) return; }
     if (this.hunger < 40) { if (g.foodTotal() >= 1) return this.planEat(); if (this.planForage() !== false) return; }
@@ -423,6 +424,20 @@ export class Villager {
         if (n <= 0) return false;
         v.carry = { type: 'fish', amount: n }; v.updateLook();
       });
+  }
+  // chiến binh gác đêm: khi có tin địch kéo tới thì cả đội thức trắng; bình thường thay phiên nửa đêm đầu / nửa đêm sau
+  planNightWatch() {
+    const g = this.game, en = g.enemies;
+    if (this.health < 30 || this.energy < 15 || this.mission) return false;
+    const danger = en && (en.raid || en.pending);
+    const ws = g.villagers.filter((v) => v.job === 'warrior');
+    const firstHalf = g.env.hour > 12, idx = ws.indexOf(this);
+    if (!danger && (idx % 2 === 0) !== firstHalf) return false;
+    const c = g.campfire(), a = idx / Math.max(1, ws.length) * 6.28 + Math.random() * 0.5, r = 4 + Math.random() * g.territory() * 0.35;
+    this.status = danger ? 'Thức canh — có tin địch!' : 'Canh gác đêm';
+    this.goto(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r).anim('idle', 8 + Math.random() * 6, { face: { x: c.x + Math.cos(a) * 99, z: c.z + Math.sin(a) * 99 }, tool: 'w' + g.gear.weapon })
+      .do((v) => { v.energy = Math.max(0, v.energy - 1); });
+    return true;
   }
   // chiến binh: tuần tra quanh làng, luyện võ ở doanh trại
   planWarrior() {

@@ -116,16 +116,23 @@ export class Enemies {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];
       this.step(e, dt, cf, terr);
-      if (e.alive && e.state !== 'dead' && e.state !== 'flee' && !e.guard && Math.hypot(e.x - cf.x, e.z - cf.z) < terr + 22) alarm = true;
+      if (this.isThreat(e, cf, terr)) alarm = true;
     }
     if (alarm && !this.alarm) { for (const v of g.villagers) if (!this.isFighter(v) && v.char.root.visible && !v.mission && Math.hypot(v.pos.x - cf.x, v.pos.z - cf.z) < terr + 40) v.clear(); }
     this.alarm = alarm;
+    if (!alarm && !this.list.some((e) => this.isThreat(e, cf, terr))) for (const v of g.villagers) if (v.militia) { v.militia = false; v.updateLook(); }
     if (this.raid && this.raid.party.every((e) => !e.alive || e.state === 'dead' || e.gone)) this.endRaid(this.raid.lost > 0 || !this.raid.looted);
     this.tickT -= dt;
     if (this.tickT <= 0) { this.tickT = 0.4; this.assignDefenders(cf, terr); }
     this.clashT -= dt;
   }
-  isFighter(v) { return !v.isChild && (v.job === 'warrior' || (v.job === 'hunt' && v.health > 40)); }
+  isFighter(v) { return !v.isChild && (v.job === 'warrior' || v.militia || (v.job === 'hunt' && v.health > 40)); }
+  // kẻ đột kích đang đe doạ làng: vào gần lửa trại, hoặc đang đánh người ở rìa làng
+  isThreat(e, cf, terr) {
+    if (!e.alive || e.state === 'dead' || e.state === 'flee' || e.guard) return false;
+    const d = Math.hypot(e.x - cf.x, e.z - cf.z);
+    return d < terr + 22 || (e.state === 'fight' && e.target && d < terr + 75);
+  }
 
   step(e, dt, cf, terr) {
     const g = this.game, w = g.world, ch = e.char;
@@ -265,8 +272,18 @@ export class Enemies {
   // ---------- Dân làng chiến đấu ----------
   assignDefenders(cf, terr) {
     const g = this.game;
-    const foes = this.list.filter((e) => e.alive && e.state !== 'dead' && e.state !== 'flee' && (!e.guard ? Math.hypot(e.x - cf.x, e.z - cf.z) < terr + 30 : false));
+    const foes = this.list.filter((e) => this.isThreat(e, cf, terr) || (!e.guard && e.alive && e.state === 'march' && Math.hypot(e.x - cf.x, e.z - cf.z) < terr + 30));
     if (!foes.length) return;
+    // thiếu chiến binh: đàn ông đàn bà khoẻ mạnh cầm gậy ra giữ làng
+    const ready = g.villagers.filter((v) => this.isFighter(v) && !v.mission && v.health >= 30).length;
+    let need = Math.ceil(foes.length * 1.5) - ready;
+    if (need > 0) {
+      const cands = g.villagers.filter((v) => !v.isChild && !this.isFighter(v) && !v.mission && v.job !== 'scout' && v.health > 55 && Math.hypot(v.pos.x - cf.x, v.pos.z - cf.z) < terr + 45)
+        .sort((a, b) => b.health - a.health);
+      let n = 0;
+      for (const v of cands) { if (need-- <= 0) break; v.militia = true; v.fleeing = false; v.clear(); n++; }
+      if (n && this.raid && !this.raid.militia) { this.raid.militia = true; g.ui?.toast(`Không đủ chiến binh — ${n} người khoẻ mạnh cầm gậy ra giữ làng!`, 'bad'); }
+    }
     const count = new Map();
     for (const v of g.villagers) if (v.fighting && v.fighting.alive) count.set(v.fighting, (count.get(v.fighting) || 0) + 1);
     for (const v of g.villagers) {
