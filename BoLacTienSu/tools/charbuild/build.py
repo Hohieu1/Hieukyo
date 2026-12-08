@@ -199,7 +199,7 @@ def export(arm, path):
 
 def make_game_lod(arm):
     """Bản nhẹ cho game: bỏ lớp vỏ lông/râu, lông mi, lưỡi; giảm lưới thân và quần áo (giữ trọng số xương)."""
-    drop = ('Beard', 'PeltFuzz', 'Eyelashes', 'Tongue', 'Teeth', 'Cords')
+    drop = ('Beard', 'PeltFuzz', 'Eyelashes', 'Tongue', 'Teeth', 'Cords', 'CordL')
     for o in list(bpy.context.scene.objects):
         if o.name in drop or o.name.startswith('Fuzz'):
             bpy.data.objects.remove(o, do_unlink=True)
