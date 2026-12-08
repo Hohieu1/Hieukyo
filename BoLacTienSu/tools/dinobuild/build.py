@@ -10,14 +10,21 @@ sys.path.insert(0, HERE)
 import sdf
 
 NAME = os.environ.get('DINO', 'raptor')
-SPEC = importlib.import_module(NAME)
+import species, body as _body
+if NAME in species.SPECIES:
+    SPEC = _body.Dino(species.SPECIES[NAME])
+    PLAN = SPEC.plan
+else:
+    SPEC = importlib.import_module(NAME)
+    PLAN = 'biped'
+ANIM = {'biped': 'danims', 'quad': 'qanims', 'ptero': 'panims'}[PLAN]
 WORK = os.environ.get('DINO_WORK', '/tmp/dinobuild/' + NAME)
 os.makedirs(WORK, exist_ok=True)
 args = [a for a in sys.argv[1:] if not a.startswith('-')]
 OUT = args[0] if args else os.path.join(WORK, NAME + '.glb')
 GAME_OUT = args[1] if len(args) > 1 else None
 STAGE = os.environ.get('DINO_STAGE', 'all')
-VOXEL = float(os.environ.get('DINO_VOXEL', '0.006'))
+VOXEL = float(os.environ.get('DINO_VOXEL', getattr(SPEC, 'vox', 0.006)))
 T0 = time.time()
 
 
@@ -69,7 +76,7 @@ def clay_render(objs, out, views):
     bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (0.55, 0.6, 0.68, 1); bg.inputs[1].default_value = 0.7
     s = bpy.data.lights.new('Sun', 'SUN'); s.energy = 3.0; s.angle = math.radians(5)
     so = bpy.data.objects.new('Sun', s); sc.collection.objects.link(so); so.rotation_euler = (math.radians(50), 0, math.radians(-35))
-    me = bpy.data.meshes.new('ground'); me.from_pydata([(-6, -6, 0), (6, -6, 0), (6, 6, 0), (-6, 6, 0)], [], [(0, 1, 2, 3)])
+    me = bpy.data.meshes.new('ground'); me.from_pydata([(-20, -20, 0), (20, -20, 0), (20, 20, 0), (-20, 20, 0)], [], [(0, 1, 2, 3)])
     g = bpy.data.objects.new('ground', me); sc.collection.objects.link(g)
     gm = bpy.data.materials.new('g'); gm.use_nodes = True
     gm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.32, 0.28, 0.22, 1); me.materials.append(gm)
@@ -98,6 +105,7 @@ VIEWS = {
     'front': ((0.0, -3.2, 1.2), (0, -0.4, 0.9), 50, (700, 700)),
     'sheet': ((5.2, -0.9, 1.3), (0, -0.05, 0.75), 40, (420, 270)),
 }
+if hasattr(SPEC, 'views'): VIEWS = SPEC.views()
 
 
 # ------------------------------------------------------------------ chi tiết rời: mắt, răng, móng
@@ -177,16 +185,25 @@ def build_details(spec):
     for t in spec.teeth():
         v, f = spike(t['base'], t['dir'], t['L'], t['r'], bend=(0, 1, 0), curve=0.6, flat=0.55, n=6, rings=4)
         parts.append((v, f, t['bone']))
-    teeth, tb = join_parts('Teeth', parts)
-    objs['Teeth'] = (teeth, tb)
+    if parts:
+        teeth, tb = join_parts('Teeth', parts)
+        objs['Teeth'] = (teeth, tb)
     # móng
     parts = []
     for c in spec.claws():
         bend = (0, -1, -0.5) if c.get('sickle') else (0, 0, -1)
-        v, f = spike(c['base'], c['dir'], c['L'], c['r'], bend=bend, curve=c['curve'], flat=0.62, n=8, rings=6)
+        v, f = spike(c['base'], c['dir'], c['L'], c['r'], bend=bend, curve=c['curve'], flat=c.get('flat', 0.62), n=8, rings=6)
         parts.append((v, f, c['bone']))
     claws, cb = join_parts('Claws', parts)
     objs['Claws'] = (claws, cb)
+    # sừng, gai (chất sừng)
+    parts = []
+    for h in (spec.horns() if hasattr(spec, 'horns') else []):
+        v, f = spike(h['base'], h['dir'], h['L'], h['r'], bend=h.get('bend', (0, 0, -1)), curve=h.get('curve', 0.3), flat=h.get('flat', 0.85), n=10, rings=7)
+        parts.append((v, f, h['bone']))
+    if parts:
+        horns, hb = join_parts('Horns', parts)
+        objs['Horns'] = (horns, hb)
     return objs
 
 
@@ -207,6 +224,10 @@ def build_rig(B, name='Rig'):
             eb = ad.edit_bones[n]; eb.parent = ad.edit_bones[b['parent']]
             eb.use_connect = False
     bpy.ops.object.mode_set(mode='OBJECT')
+    arm['W'] = float(getattr(SPEC, 'W', 0.17)); arm['D'] = float(getattr(SPEC, 'D', 0.2))
+    if hasattr(SPEC, 'sp'):
+        for k in ('attack', 'eat_style'):
+            if k in SPEC.sp: arm[k] = SPEC.sp[k]
     return arm
 
 
@@ -396,7 +417,7 @@ def export(path):
 
 
 def game_lod(objs):
-    for name, r in (('Body', 0.3), ('Teeth', 0.6), ('Claws', 0.6), ('Eyes', 0.5)):
+    for name, r in (('Body', 0.3), ('Teeth', 0.6), ('Claws', 0.6), ('Eyes', 0.5), ('Horns', 0.6)):
         o = objs.get(name)
         if not o: continue
         bpy.context.view_layer.objects.active = o
@@ -410,6 +431,9 @@ def pose_renders(arm, objs, shots):
     sc = bpy.context.scene
     for name, (act, fr, view) in shots.items():
         arm.animation_data_create(); arm.animation_data.action = bpy.data.actions[act] if act else None
+        if not act:
+            from mathutils import Quaternion, Vector as _V
+            for pb in arm.pose.bones: pb.rotation_quaternion = Quaternion(); pb.location = _V()
         sc.frame_set(fr)
         clay_render([], os.path.join(WORK, f'pose_{name}.png'), {view: VIEWS[view]})
         # dọn camera/đèn để lần sau không chồng
@@ -442,14 +466,68 @@ def anim_sheet(arm, clips, out, frames=6):
     sheet.save(out); log('SHEET', out)
 
 
+def membrane_texture(path, col, size=512):
+    """Màng cánh: màu nền, các sợi gân chạy dọc sải cánh, mép sau sẫm hơn."""
+    from PIL import Image
+    v, u = np.mgrid[0:size, 0:size] / (size - 1)          # u: dọc sải (0..1 mỗi nửa), v: từ mép trước → mép sau
+    s = (u * 2) % 1.0
+    base = np.array(col)[None, None, :] * np.ones((size, size, 1))
+    fib = 0.5 + 0.5 * np.sin(2 * np.pi * (v * 34 + 3 * s ** 1.5))
+    base *= (0.88 + 0.12 * fib)[..., None]
+    base *= (1 - 0.35 * np.clip((v - 0.75) / 0.25, 0, 1))[..., None]
+    base *= (1 - 0.25 * np.clip((0.12 - v) / 0.12, 0, 1))[..., None]
+    rng = np.random.default_rng(3)
+    blot = sum(np.sin(2 * np.pi * (u * a + v * b + rng.uniform())) for a, b in ((3, 5), (7, 2), (11, 13))) / 3
+    base *= (1 + 0.08 * blot)[..., None]
+    c = np.clip(base, 0, 1); c = np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1 / 2.4) - 0.055)
+    Image.fromarray((c * 255).astype(np.uint8)).save(path, quality=90)
+    return path
+
+
+def build_membrane(arm):
+    V, F, UV, names, M = SPEC.membrane()
+    ob = make_mesh('Wing', V, F)
+    uv = ob.data.uv_layers.new(name='UVMap')
+    for poly in ob.data.polygons:
+        for li in poly.loop_indices:
+            uv.data[li].uv = tuple(UV[ob.data.loops[li].vertex_index])
+    apply_mod(ob, 'SOLIDIFY', thickness=0.006 * SPEC.membrane_spec['span'] / 3.4, offset=0.0)
+    # trọng số cho đỉnh mới của solidify: chép theo đỉnh gần nhất
+    Vn = np.array([v.co[:] for v in ob.data.vertices])
+    from mathutils.kdtree import KDTree
+    kd = KDTree(len(V))
+    for i, p in enumerate(V): kd.insert(p, i)
+    kd.balance()
+    idx = np.array([kd.find(p)[1] for p in Vn])
+    bind(ob, arm, names, M[idx])
+    from body import hexlin
+    col = hexlin(SPEC.sp['color'].get('membrane', '#7a5a44'))
+    png = membrane_texture(os.path.join(WORK, 'tex', 'membrane.jpg'), col)
+    simple_mat(ob, 'Membrane', None, 0.62, tex=png)
+    ob.data.materials[0].use_backface_culling = False
+    return ob
+
+
+def write_meta(path):
+    import json
+    sp = SPEC.sp
+    Lb = SPEC.length()
+    acts = {a.name: round((a.frame_range[1] - a.frame_range[0]) / 30, 3) for a in bpy.data.actions}
+    meta = dict(id=NAME, name=sp['name'], family=sp['family'], diet=sp['diet'], plan=PLAN, length=sp['length'],
+                scale=round(sp['length'] / Lb, 4) if PLAN != 'ptero' else round(sp.get('span_m', 3.4) / sp.get('span', 3.4), 4),
+                build_length=round(Lb, 3), hip=round(SPEC.hz, 3), clips=acts)
+    json.dump(meta, open(path, 'w'), ensure_ascii=False, indent=1)
+    log('META', meta)
+
+
 if __name__ == '__main__':
+    anim_mod = importlib.import_module(ANIM) if STAGE != 'clay' else None
     if STAGE == 'anim':
         bpy.ops.wm.open_mainfile(filepath=os.path.join(WORK, NAME + '.blend'))
         for a in list(bpy.data.actions): bpy.data.actions.remove(a)
-        import danims
         arm = bpy.data.objects['Rig']
-        danims.build_actions(arm)
-        clips = os.environ.get('DINO_CLIPS', 'walk,run,pounce,bite,roar,eat,sleep,dead').split(',')
+        anim_mod.build_actions(arm)
+        clips = os.environ.get('DINO_CLIPS', ','.join(a.name for a in bpy.data.actions)).split(',')
         anim_sheet(arm, clips, os.path.join(WORK, 'sheet.png'))
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(WORK, NAME + '.blend'))
         sys.exit(0)
@@ -457,30 +535,39 @@ if __name__ == '__main__':
     P = SPEC.prims()
     body = build_body(P)
     if STAGE == 'clay':
-        clay_render([body], os.path.join(WORK, 'clay.png'), VIEWS)
+        det = build_details(SPEC)
+        clay_render([body] + [o for o, _ in det.values()], os.path.join(WORK, 'clay.png'),
+                    {k: VIEWS[k] for k in os.environ.get('DINO_VIEWS', 'side,q34,head,front').split(',')})
         sys.exit(0)
     B = SPEC.skeleton()
     det = build_details(SPEC)
     arm = build_rig(B)
-    deform = [n for n, b in B.items() if b['deform']]
     Vb = np.array([v.co[:] for v in body.data.vertices])
-    names, M = sdf.skin_weights(P, Vb)
+    names, M = sdf.skin_weights(P, Vb, sigma=0.012 * VOXEL / 0.006)
     log('trọng số', len(names), 'xương')
-    bake_skin(body, SPEC)
+    bake_skin(body, SPEC, size=int(os.environ.get('DINO_TEX', '2048')))
     bind(body, arm, names, M)
     eye_png = eye_texture(os.path.join(WORK, 'tex', 'eye.png'))
     simple_mat(det['Eyes'][0], 'Eye', None, 0.12, tex=eye_png)
-    simple_mat(det['Teeth'][0], 'Tooth', (0.78, 0.72, 0.58), 0.38)
+    if 'Teeth' in det: simple_mat(det['Teeth'][0], 'Tooth', (0.78, 0.72, 0.58), 0.38)
     simple_mat(det['Claws'][0], 'Claw', (0.07, 0.06, 0.05), 0.32)
+    if 'Horns' in det:
+        from body import hexlin
+        simple_mat(det['Horns'][0], 'Horn', tuple(hexlin(SPEC.sp['color'].get('horn', '#4a4236'))), 0.42)
     for n, (o, bones) in det.items(): bind_rigid(o, arm, bones)
-    import danims
-    danims.build_actions(arm)
-    log('hoạt ảnh', len(bpy.data.actions))
     objs = {'Body': body, **{n: o for n, (o, _) in det.items()}}
+    if PLAN == 'ptero':
+        objs['Wing'] = build_membrane(arm)
+    anim_mod.build_actions(arm)
+    log('hoạt ảnh', len(bpy.data.actions))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(WORK, NAME + '.blend'))
-    export(OUT)
+    if hasattr(SPEC, 'sp'): write_meta(os.path.join(WORK, NAME + '.json'))
+    if os.environ.get('DINO_FULL', '1') == '1':
+        export(OUT)
     if os.environ.get('DINO_RENDER', '1') == '1':
-        pose_renders(arm, objs, SPEC.SHOTS)
+        shots = getattr(SPEC, 'SHOTS', None) or anim_mod.SHOTS
+        if os.environ.get('DINO_SHOTS'): shots = {k: v for k, v in shots.items() if k in os.environ['DINO_SHOTS'].split(',')}
+        pose_renders(arm, objs, shots)
     if GAME_OUT:
         game_lod(objs)
         export(GAME_OUT)

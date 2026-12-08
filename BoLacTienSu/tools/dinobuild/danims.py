@@ -33,15 +33,31 @@ def seg(t, keys):
 def wave(t, n=1, ph=0.0): return math.sin(2 * math.pi * (n * t + ph))
 
 
+_R = None   # khung xương đang dựng (cho neck(), SV())
+
+
+def SV(v):
+    """Véc-tơ dời theo cỡ con vật (số liệu gốc là của raptor)."""
+    return Vector(v) * _R.S
+
+
 class Rig:
     def __init__(self, arm):
+        global _R
+        _R = self
         self.arm = arm
         B = arm.data.bones
         self.rest = {b.name: b.matrix_local.to_quaternion() for b in B}
         self.dir = {b.name: (b.tail_local - b.head_local).normalized() for b in B}
-        self.tails = [f'tail{i:02d}' for i in range(1, 11)]
-        self.necks = ['neck01', 'neck02', 'neck03']
+        self.tails = sorted(b.name for b in B if b.name.startswith('tail'))
+        self.necks = sorted(b.name for b in B if b.name.startswith('neck'))
         self.bones = [b.name for b in B]
+        self.ball = {s: B[f'meta.{s}'].tail_local.copy() for s in 'LR' if f'meta.{s}' in B}
+        L = lambda n: (B[n].tail_local - B[n].head_local).length
+        # tỉ lệ so với raptor (tổng chân 1,10)
+        self.S = (L('thigh.L') + L('shin.L') + L('meta.L')) / 1.10 if 'thigh.L' in B else 1.0
+        self.hz = B['hips'].head_local.z
+        self.W = arm.get('W', 0.17); self.D = arm.get('D', 0.2)
 
     def fk(self, P, root_loc, bone, root_rot=None):
         chain = []
@@ -61,11 +77,11 @@ class Rig:
         pos, acc = self.fk(P, root_loc, par.name)
         return acc
 
-    def leg(self, P, root, s, ball, meta_tilt=0.0, toe_pitch=0.0, pole=None):
+    def leg(self, P, root, s, ball, meta_tilt=0.0, toe_pitch=0.0, pole=None, names=None):
         """Đặt khớp đốt bàn (ball) vào toạ độ khung xương; meta_tilt: độ nghiêng đốt bàn ra sau (độ, + là gót nhấc cao);
         toe_pitch: gập ngón (độ, + là ngón chúc xuống)."""
         B = self.arm.data.bones
-        th, sh, me, to, sk = f'thigh.{s}', f'shin.{s}', f'meta.{s}', f'toe.{s}', f'sickle.{s}'
+        th, sh, me, to, sk = [f'{n}.{s}' for n in (names or ('thigh', 'shin', 'meta', 'toe', 'sickle'))]
         for b in (th, sh, me, to, sk): P.pop(b, None)
         ball = Vector(ball)
         rest_meta = B[me].head_local - B[me].tail_local          # từ khớp bàn lên cổ chân
@@ -94,7 +110,7 @@ class Rig:
         want = Q((1, 0, 0), toe_pitch) @ self.dir[to]
         P[to] = self.dir[to].rotation_difference(acc4.inverted() @ want)
         # ngón móng liềm luôn giữ dựng như lúc nghỉ
-        P[sk] = self.dir[sk].rotation_difference(acc4.inverted() @ self.dir[sk])
+        if sk in B: P[sk] = self.dir[sk].rotation_difference(acc4.inverted() @ self.dir[sk])
         return W
 
     def arm_pose(self, P, s, up=0.0, fold=0.0, splay=0.0):
@@ -132,7 +148,6 @@ def write_action(R, name, nframes, fn, loop=True):
 
 
 # ------------------------------------------------------------------ các tư thế
-BALL = {'L': Vector((0.168, -0.02, 0.048)), 'R': Vector((-0.168, -0.02, 0.048))}
 
 
 def tail_wave(P, R, t, amp_yaw=0.0, amp_pitch=0.0, n=1, lag=0.08, base_pitch=0.0, base_yaw=0.0):
@@ -151,7 +166,12 @@ def body(P, hip_pitch=0.0, hip_yaw=0.0, hip_roll=0.0, sp=(0, 0, 0), chest=0.0):
 
 
 def neck(P, pitches=(0, 0, 0), yaws=(0, 0, 0), head_p=0.0, head_y=0.0, jaw=0.0, head_r=0.0):
-    for b, p, y in zip(('neck01', 'neck02', 'neck03'), pitches, yaws):
+    n = len(_R.necks)
+    for i, b in enumerate(_R.necks):
+        f = i / max(n - 1, 1) * 2
+        k = 3 / n
+        p = (pitches[0] + (pitches[1] - pitches[0]) * min(f, 1) + (pitches[2] - pitches[1]) * max(f - 1, 0)) * k
+        y = (yaws[0] + (yaws[1] - yaws[0]) * min(f, 1) + (yaws[2] - yaws[1]) * max(f - 1, 0)) * k
         P[b] = yaw(y) @ pitch(p)
     P['head'] = yaw(head_y) @ pitch(head_p) @ roll(head_r)
     P['jaw'] = pitch(jaw)         # mở hàm: hàm dưới quay xuống
@@ -167,16 +187,16 @@ def idle(R, t):
          jaw=2 + 2 * max(0, wave(t, 3, 0.1)))
     tail_wave(P, R, t, amp_yaw=10, amp_pitch=3, n=1, lag=0.06)
     for s in 'LR': R.arm_pose(P, s, up=2 * br, fold=4)
-    root = Vector((0, 0, -0.006 + 0.004 * br))
-    for s in 'LR': R.leg(P, root, s, BALL[s])
+    root = SV((0, 0, -0.006 + 0.004 * br))
+    for s in 'LR': R.leg(P, root, s, R.ball[s])
     return P, root, None
 
 
 def gait(R, t, run=False):
     P = {}
-    sl = 1.16 if run else 0.9                 # sải chân
+    sl = (1.16 if run else 0.9) * R.S         # sải chân
     duty = 0.36 if run else 0.62              # tỉ lệ chạm đất
-    lift = 0.22 if run else 0.13
+    lift = (0.22 if run else 0.13) * R.S
     lean = 9 if run else 2
     bob = (0.05 if run else 0.022)
     # mỗi chân lệch nửa chu kỳ
@@ -197,8 +217,8 @@ def gait(R, t, run=False):
             toe = 40 * math.sin(math.pi * u)
         feet[s] = (y, z, tilt, toe)
     ph2 = 2 * t
-    rz = -bob * math.cos(2 * math.pi * ph2) - (0.08 if run else 0.015)
-    sway = (0.015 if not run else 0.01) * wave(t, 1)
+    rz = (-bob * math.cos(2 * math.pi * ph2) - (0.08 if run else 0.015)) * R.S
+    sway = (0.015 if not run else 0.01) * wave(t, 1) * R.S
     body(P, hip_pitch=lean + 1.5 * wave(t, 2, 0.1), hip_yaw=3 * wave(t, 1), hip_roll=(2.5 if not run else 1.5) * wave(t, 1, 0.25),
          sp=(-0.8 * wave(t, 2), -0.6 * wave(t, 2), -1.5 * wave(t, 2)), chest=-lean * 0.4)
     # cổ, đầu giữ thăng bằng (bù lại nhịp nhún và chúi người)
@@ -208,10 +228,10 @@ def gait(R, t, run=False):
     tail_wave(P, R, t, amp_yaw=16 if not run else 9, amp_pitch=5, n=1, lag=0.07, base_pitch=(-lean * 1.5))
     for s in 'LR':
         R.arm_pose(P, s, up=(10 if run else 3) + 3 * wave(t, 2), fold=(18 if run else 6))
-    root = Vector((sway, 0, rz))
+    root = SV((sway, 0, rz))
     for s in 'LR':
         y, z, tilt, toe = feet[s]
-        b = BALL[s] + Vector((0, y, z))
+        b = R.ball[s] + SV((0, y, z))
         R.leg(P, root, s, b, meta_tilt=tilt, toe_pitch=toe)
     return P, root, None
 
@@ -229,8 +249,8 @@ def bite(R, t):
          head_r=3 * seg(t, [(0.42, 0), (0.5, 1), (0.6, -1), (0.7, 0)]))
     tail_wave(P, R, t, amp_yaw=6, amp_pitch=6, base_pitch=10 * back)
     for s in 'LR': R.arm_pose(P, s, up=-12 * back + 6, fold=10 - 12 * back, splay=6 * max(0, -back))
-    root = Vector((0, 0.1 * back, -0.05 - 0.04 * max(0, -back)))
-    for s in 'LR': R.leg(P, root, s, BALL[s] + Vector((0, -0.06 if s == 'L' else 0.06, 0)))
+    root = SV((0, 0.1 * back, -0.05 - 0.04 * max(0, -back)))
+    for s in 'LR': R.leg(P, root, s, R.ball[s] + SV((0, -0.06 if s == 'L' else 0.06, 0)))
     return P, root, None
 
 
@@ -245,10 +265,10 @@ def pounce(R, t):
     neck(P, pitches=(-6 * crouch + 8 * air, 2, 4 * air), head_p=-8 * crouch + 6 * air, jaw=6 + 36 * air)
     tail_wave(P, R, t, amp_yaw=5, amp_pitch=0, base_pitch=-6 * air + 10 * crouch)
     for s in 'LR': R.arm_pose(P, s, up=30 * air, fold=-25 * air + 15, splay=25 * air)
-    root = Vector((0, 0, rz))
+    root = SV((0, 0, rz))
     for s in 'LR':
         # bàn chân kéo lên trước khi trên không, móng liềm hướng tới con mồi
-        b = BALL[s] + Vector((0, -0.42 * air - 0.05 * crouch, 0.42 * air))
+        b = R.ball[s] + SV((0, -0.42 * air - 0.05 * crouch, 0.42 * air))
         R.leg(P, root, s, b, meta_tilt=10 * crouch - 70 * air, toe_pitch=-30 * air)
     return P, root, None
 
@@ -263,8 +283,8 @@ def eat(R, t):
          head_p=18 * down - 12 * yank, head_r=12 * yank, jaw=4 + 18 * chew * (1 - yank) + 10 * yank)
     tail_wave(P, R, t, amp_yaw=8, amp_pitch=2, base_pitch=-14 * down)
     for s in 'LR': R.arm_pose(P, s, up=-6, fold=4)
-    root = Vector((0, 0.04, -0.07 * down))
-    for s in 'LR': R.leg(P, root, s, BALL[s] + Vector((0, 0.0 if s == 'L' else 0.12, 0)), meta_tilt=6 if s == 'L' else 14)
+    root = SV((0, 0.04, -0.07 * down))
+    for s in 'LR': R.leg(P, root, s, R.ball[s] + SV((0, 0.0 if s == 'L' else 0.12, 0)), meta_tilt=6 if s == 'L' else 14)
     return P, root, None
 
 
@@ -277,8 +297,8 @@ def roar(R, t):
     neck(P, pitches=(-9 * up, -6 * up, -2 * up), head_p=-4 * up + shake, head_r=shake, jaw=jaw + shake)
     tail_wave(P, R, t, amp_yaw=10, amp_pitch=3, base_pitch=12 * up)
     for s in 'LR': R.arm_pose(P, s, up=26 * up, fold=-10 * up + 6, splay=20 * up)
-    root = Vector((0, 0.05 * up, -0.03 * up))
-    for s in 'LR': R.leg(P, root, s, BALL[s] + Vector((0, 0.08 if s == 'L' else -0.1, 0)), meta_tilt=4)
+    root = SV((0, 0.05 * up, -0.03 * up))
+    for s in 'LR': R.leg(P, root, s, R.ball[s] + SV((0, 0.08 if s == 'L' else -0.1, 0)), meta_tilt=4)
     return P, root, None
 
 
@@ -291,10 +311,11 @@ def sleep(R, t):
     for i, b in enumerate(R.tails):
         P[b] = yaw(9 + 0.5 * br) @ pitch(2.5 if i < 3 else 0.5)
     for s in 'LR': R.arm_pose(P, s, up=-20, fold=30)
-    root = Vector((0, 0.06, -0.72 + 0.004 * br))
+    root = Vector((0, 0.06 * R.S, -(R.hz - 0.17 * R.S * R.D / 0.2 - 0.09 * R.S) + 0.004 * br * R.S))
     for s in 'LR':
         sg = 1 if s == 'L' else -1
-        R.leg(P, root, s, Vector((0.2 * sg, -0.28, 0.03)), meta_tilt=82, toe_pitch=-4, pole=(0.5 * sg, -1, 0.2))
+        b = R.ball[s]
+        R.leg(P, root, s, Vector((b.x * 1.19, b.y - 0.26 * R.S, 0.03 * R.S)), meta_tilt=82, toe_pitch=-4, pole=(0.5 * sg, -1, 0.2))
     return P, root, None
 
 
@@ -309,7 +330,7 @@ def dead(R, t):
     for s in 'LR': R.arm_pose(P, s, up=-10 * f, fold=40 * f)
     rot = roll(-86 * f)
     # nhấc thân để nằm nghiêng trên mặt đất (bán kính thân ~0,17 m)
-    root = Vector((0.98 * f, 0, (0.17 - 0.0) * f))
+    root = Vector((R.hz * f, 0, R.W * f))
     # chân duỗi thả lỏng (động học thuận)
     for s, k in (('L', 1.0), ('R', 0.6)):
         sg = 1 if s == 'L' else -1
@@ -317,9 +338,9 @@ def dead(R, t):
         P[f'shin.{s}'] = pitch(35 * f * k)
         P[f'meta.{s}'] = pitch(-30 * f * k)
         P[f'toe.{s}'] = pitch(25 * f)
-        P[f'sickle.{s}'] = pitch(10 * f)
+        if f'sickle.{s}' in R.bones: P[f'sickle.{s}'] = pitch(10 * f)
     if f < 1e-3:
-        for s in 'LR': R.leg(P, Vector((0, 0, 0)), s, BALL[s])
+        for s in 'LR': R.leg(P, Vector((0, 0, 0)), s, R.ball[s])
     return P, root, rot
 
 
@@ -330,8 +351,8 @@ def hurt(R, t):
     neck(P, pitches=(-10 * h, -8 * h, -4 * h), yaws=(8 * h, 8 * h, 4 * h), head_p=-12 * h, jaw=4 + 30 * h, head_r=10 * h)
     tail_wave(P, R, t, amp_yaw=4, base_pitch=20 * h, base_yaw=-20 * h)
     for s in 'LR': R.arm_pose(P, s, up=18 * h, fold=-8 * h + 4, splay=12 * h)
-    root = Vector((0, 0.08 * h, -0.03 * h))
-    for s in 'LR': R.leg(P, root, s, BALL[s])
+    root = SV((0, 0.08 * h, -0.03 * h))
+    for s in 'LR': R.leg(P, root, s, R.ball[s])
     return P, root, None
 
 
@@ -340,6 +361,13 @@ CLIPS = [  # tên, số khung, hàm, lặp
     ('bite', 30, bite, True), ('pounce', 36, pounce, True), ('eat', 90, eat, True),
     ('roar', 60, roar, True), ('sleep', 120, sleep, True), ('dead', 40, dead, False), ('hurt', 18, hurt, True),
 ]
+
+
+SHOTS = {
+    'stand': (None, 1, 'q34'), 'face': (None, 1, 'head'), 'side': (None, 1, 'side'),
+    'walk': ('walk', 8, 'side'), 'run': ('run', 5, 'side'), 'bite': ('bite', 12, 'q34'),
+    'roar': ('roar', 30, 'head'), 'eat': ('eat', 40, 'q34'), 'sleep': ('sleep', 1, 'q34'), 'dead': ('dead', 40, 'q34'),
+}
 
 
 def build_actions(arm):
