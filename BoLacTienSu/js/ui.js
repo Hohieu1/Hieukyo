@@ -217,6 +217,12 @@ export class UI {
     if (!deps.length) h += '<div class="item"><div class="grow"><small>Chưa thấy mỏ nào. Đá lửa có ở các đồi gần làng; đồng, sắt, vàng ở xa hơn (từ khoảng 80 bước) — hãy cử trinh sát.</small></div></div>';
     for (const dp of deps) h += `<div class="item ${dp.left > 0 ? '' : 'done'}"><div class="grow"><b><i style="display:inline-block;width:9px;height:9px;transform:rotate(45deg);background:${ORE[dp.type].color};margin-right:7px"></i>${ORE[dp.type].name}</b><small>${this.where(dp.x, dp.z)} · ${dp.left > 0 ? `còn ${dp.left}` : 'đã cạn'}</small></div><button class="btn" data-act="depfocus" data-i="${dp.i}">Xem</button></div>`;
     h += '</div>';
+    const nests = g.dinos.nests.filter((n) => n.found).sort((a, b) => (b.eggs >= 1) - (a.eggs >= 1) || Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+    h += `<div class="sec">Tổ trứng khủng long đã thấy (${nests.length})</div><div class="list">`;
+    if (!nests.length) h += '<div class="item"><div class="grow"><small>Chưa thấy tổ nào. Tổ nằm cạnh các bầy khủng long ngoài vùng sương mù (từ khoảng 65 bước) — cử trinh sát hoặc khủng long do thám đi tìm. Trên bản đồ, tổ hiện bằng quả trứng màu kem.</small></div></div>';
+    for (const n of nests.slice(0, 12)) h += `<div class="item ${n.eggs >= 1 ? '' : 'done'}"><div class="grow"><b>${n.name}</b><small>${this.where(n.x, n.z)} · ${n.eggs >= 1 ? Math.floor(n.eggs) + ' trứng' : 'hết trứng'}</small></div><button class="btn" data-act="nestfocus" data-i="${g.dinos.nests.indexOf(n)}">Xem</button></div>`;
+    if (nests.length > 12) h += `<div class="item"><div class="grow"><small>…và ${nests.length - 12} tổ khác ở xa hơn.</small></div></div>`;
+    h += '</div>';
     const found = g.world.pois.filter((p) => p.discovered);
     h += '<!--split--><div class="sec">Địa danh đã thấy</div><div class="list">';
     if (!found.length) h += '<div class="item"><div class="grow"><small>Chưa tìm thấy gì. Hãy cử trinh sát vào vùng sương mù!</small></div></div>';
@@ -313,6 +319,14 @@ export class UI {
       ctx.beginPath(); ctx.moveTo(x, y - ms); ctx.lineTo(x + ms, y); ctx.lineTo(x, y + ms); ctx.lineTo(x - ms, y); ctx.closePath();
       ctx.fillStyle = dp.left > 0 ? ORE[dp.type].color : '#777'; ctx.fill();
       ctx.strokeStyle = '#1a1410'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    // tổ trứng đã thấy: quả trứng màu kem (nhạt = hết trứng)
+    const es = this.miniZoom ? 5 : 3.5;
+    for (const n of g.dinos.nests) if (n.found) {
+      const x = PX(n.x), y = PZ(n.z);
+      if (x < -es || y < -es || x > CW + es || y > CW + es) continue;
+      ctx.beginPath(); ctx.ellipse(x, y, es * 0.78, es, 0, 0, 7);
+      ctx.fillStyle = n.eggs >= 1 ? '#fff3cf' : '#9a927e'; ctx.fill(); ctx.strokeStyle = '#7a4a1a'; ctx.lineWidth = 1.5; ctx.stroke();
     }
     const bs = Math.max(2, 4 * sc);
     for (const b of g.buildings.list) { ctx.fillStyle = b.type === 'campfire' ? '#ff9a40' : '#e8c890'; ctx.fillRect(PX(b.x) - bs / 2, PZ(b.z) - bs / 2, bs, bs); }
@@ -467,6 +481,7 @@ export class UI {
       case 'era': if (g.advanceEra()) this.refreshSheet(); return;
       case 'scoutdir': { const p = g.explore.frontier(+d.a); if (!p) return this.toast('Hướng này đã khám phá hết'); g.explore.sendScout(p.x, p.z); return this.refreshSheet(); }
       case 'depfocus': { const dp = this.deposits()[+d.i]; g.rig.follow = null; g.rig.focus(dp.x, dp.z, 40); return this.closeSheet(); }
+      case 'nestfocus': { const n = g.dinos.nests[+d.i]; if (!n) return; g.rig.follow = null; g.rig.focus(n.x, n.z, 30); this.closeSheet(); return g.select(n); }
       case 'poifocus': { const p = g.world.pois[+d.id]; g.rig.focus(p.x, p.z, 40); return this.closeSheet(); }
       case 'poisend': { const p = g.world.pois[+d.id]; g.explore.sendScout(p.x, p.z, p); return this.closeSheet(); }
       case 'trade': return g.explore.openTribe(+d.id);

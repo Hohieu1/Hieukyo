@@ -228,7 +228,11 @@ export class Dinos {
       const x = p.x + (Math.random() - 0.5) * spread, z = p.z + (Math.random() - 0.5) * spread;
       if (this.okSpot(sp, x, z) || S.fly) this.spawn(sp, x, z, { home: { x: p.x, z: p.z } });
     }
-    if (nest && Math.random() < 0.55) this.addNest(sp, p.x + 6 + Math.random() * 6, p.z + (Math.random() - 0.5) * 8);
+    if (nest && Math.random() < 0.85) {
+      // bãi đẻ: 1–3 tổ quanh chỗ bầy ở
+      const k = 1 + (Math.random() < 0.45) + (Math.random() < 0.2);
+      for (let i = 0; i < k; i++) { const a = Math.random() * 6.28, r = 6 + Math.random() * 8; this.addNest(sp, p.x + Math.cos(a) * r, p.z + Math.sin(a) * r); }
+    }
   }
   addNest(sp, x, z, eggs) {
     if (!this.game.nav.walkable(x, z)) return null;
@@ -245,13 +249,23 @@ export class Dinos {
     n.mesh.visible = false;
     this.game.scene.add(n.mesh);
   }
-  get target() { return Math.round(45 + (this.game.mobile ? 0 : 15)); }
+  get target() { return this.game.mobile ? 100 : 140; }
+  get nestCap() { return 110; }
   wildCount() { let n = 0; for (const e of this.list) if (!e.tame && e.alive) n++; return n; }
   populate() {
     let guard = 0;
-    while (this.wildCount() < this.target && guard++ < 200) {
+    // vài bầy ăn cỏ hiền có tổ khá gần làng để sớm có trứng
+    const easy = DINO_IDS.filter((id) => SPEC[id].kind === 'herb' && SPEC[id].temper === 'shy' && SPEC[id].L < 5.5);
+    for (let i = 0; i < 5 && easy.length; i++) {
+      const sp = easy[Math.floor(Math.random() * easy.length)];
+      for (let k = 0; k < 40; k++) {
+        const a = Math.random() * 6.28, r = 65 + Math.random() * 70, x = Math.cos(a) * r, z = Math.sin(a) * r;
+        if (this.okSpot(sp, x, z)) { this.herd(sp, { x, z }, false); this.addNest(sp, x + 7, z + 3) || this.addNest(sp, x - 7, z - 3); break; }
+      }
+    }
+    while (this.wildCount() < this.target && guard++ < 400) {
       const sp = this.pickSpecies(), p = this.randomSpot(sp, SPEC[sp].minD);
-      if (p) this.herd(sp, p);
+      if (p) this.herd(sp, p, this.nests.length < this.nestCap);
     }
   }
   clearAll() {
@@ -265,8 +279,8 @@ export class Dinos {
     const g = this.game, env = g.env;
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
-      this.spawnT = 15;
-      if (this.wildCount() < this.target) { const sp = this.pickSpecies(), p = this.randomSpot(sp, SPEC[sp].minD, 160); if (p) this.herd(sp, p, this.nests.length < 40); }
+      this.spawnT = 8;
+      if (this.wildCount() < this.target) { const sp = this.pickSpecies(), p = this.randomSpot(sp, SPEC[sp].minD, 160); if (p) this.herd(sp, p, this.nests.length < this.nestCap); }
     }
     // trứng trong tổ đẻ thêm, trứng trong trại ấp lớn dần
     this.dayT += dt;
@@ -813,7 +827,12 @@ export class Dinos {
     const g = this.game;
     for (const e of this.list) e.hunters = 0;
     for (const v of g.villagers) if (v.party && v.party.alive) v.party.hunters++; else v.party = null;
+    let told = false;
     for (const n of this.nests) {
+      if (!n.found && FOW.explored(n.x, n.z)) {
+        n.found = true;
+        if (!told && g.simT > 3) { told = true; g.ui.toast(`Phát hiện tổ trứng ${DINOS[n.sp].name} — ${g.ui.where(n.x, n.z)}. Xem ở tab Khám phá.`, 'good'); }
+      }
       if (n.eggs >= n.max) continue;
       n.regrow += dt;
       if (n.regrow > DAYLEN() * 2) { n.regrow = 0; n.eggs = Math.min(n.max, n.eggs + 1); this.nestVisual(n); }
@@ -957,7 +976,7 @@ export class Dinos {
       d: this.list.filter((e) => e.alive && !e.raider).map((e) => (e.tame
         ? [e.sp, +e.x.toFixed(1), +e.z.toFixed(1), e.hp, 1, e.role, +e.age.toFixed(3), e.petName, e.uid, e.fed]
         : [e.sp, +e.x.toFixed(1), +e.z.toFixed(1), e.hp, 0, +e.home.x.toFixed(0), +e.home.z.toFixed(0)])),
-      n: this.nests.map((n) => [n.sp, +n.x.toFixed(1), +n.z.toFixed(1), Math.floor(n.eggs)]),
+      n: this.nests.map((n) => [n.sp, +n.x.toFixed(1), +n.z.toFixed(1), Math.floor(n.eggs), n.found ? 1 : 0]),
       e: this.eggs.map((x) => [x.sp, +x.t.toFixed(3)]),
       s: this.seen,
     };
@@ -970,9 +989,9 @@ export class Dinos {
       if (r[4]) this.spawn(r[0], r[1], r[2], { hp: r[3], tame: true, role: r[5], age: r[6], petName: r[7], uid: r[8], fed: r[9] ?? 1 });
       else this.spawn(r[0], r[1], r[2], { hp: r[3], home: { x: r[5] ?? r[1], z: r[6] ?? r[2] } });
     }
-    for (const n of s.n || []) if (DINOS[n[0]]) this.addNest(n[0], n[1], n[2], n[3]);
+    for (const n of s.n || []) if (DINOS[n[0]]) { const o = this.addNest(n[0], n[1], n[2], n[3]); if (o) o.found = !!n[4]; }
     this.eggs = (s.e || []).filter((x) => DINOS[x[0]]).map((x) => ({ sp: x[0], t: x[1] }));
     this.seen = s.s || {};
-    if (this.wildCount() < 20) this.populate();
+    if (this.wildCount() < this.target * 0.6) this.populate();
   }
 }
