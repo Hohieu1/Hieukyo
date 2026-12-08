@@ -38,7 +38,7 @@ export async function loadHumans(base = './models/', onProgress) {
   let done = 0;
   try {
     await Promise.all(KINDS.map(async (k) => {
-      const gltf = await loader.loadAsync(`${base}${k}.glb`);
+      const gltf = await loader.loadAsync(globalThis.HUMAN_URLS?.[k] || `${base}${k}.glb`);
       prepare(k, gltf, texCache);
       onProgress?.(++done / KINDS.length);
     }));
