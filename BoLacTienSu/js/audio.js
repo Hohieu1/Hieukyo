@@ -280,6 +280,13 @@ export class GameAudio {
       case 'eat':
         this.burst(t, 0.05, o, 'bandpass', 2200, 1, 0.12 * v);
         break;
+      case 'strike': case 'clash': { // vũ khí va chạm: gỗ / đá / kim loại tuỳ cấp rèn
+        const metal = (this.g.gear?.weapon || 0) >= 3;
+        if (metal) { const f = rnd(2400, 3200); this.osc('triangle', f, t, 0.3, o, 0.12 * v, 0.001); this.osc('sine', f * 1.37, t, 0.2, o, 0.06 * v, 0.001); }
+        else this.osc('sine', rnd(180, 260), t, 0.1, o, 0.4 * v, 0.002, 110);
+        this.burst(t, 0.07, o, 'bandpass', rnd(900, 1500), 1.2, 0.45 * v);
+        break;
+      }
       case 'drop': // đặt đồ vào kho
         this.osc('sine', rnd(220, 280), t, 0.12, o, 0.22 * v, 0.003, 150);
         this.burst(t, 0.06, o, 'lowpass', 900, 0.7, 0.2 * v);
@@ -386,6 +393,16 @@ export class GameAudio {
       case 'bite': this.burst(t, 0.12, o, 'bandpass', 900, 1, 0.5); this.roar(t, o, 0.35, 2.2); break;
       case 'snake': this.burst(t, 1.1, o, 'highpass', 5000, 0.8, 0.22, 0.15); break;
       case 'discover': [0, 3, 7].forEach((d, i) => this.osc('triangle', hz(d, 1), t + i * 0.16, 1.2, o, 0.07, 0.01)); break;
+      case 'warhorn': // tù và chiến + trống trận dồn dập
+        this.horn(hz(0, -2), t, 1.8, o, 0.35); this.horn(hz(1, -2), t + 1.6, 2.2, o, 0.32);
+        for (let i = 0; i < 12; i++) this.drum(t + 0.3 + i * 0.22, i % 3 === 0 ? 1.1 : 0.6, o);
+        break;
+      case 'enemydie': this.osc('sine', 160, t, 0.5, o, 0.3, 0.01, 70); this.burst(t, 0.2, o, 'lowpass', 600, 0.7, 0.3, 0.005, this.brown); break;
+      case 'flap': for (let i = 0; i < 10; i++) this.burst(t + i * 0.05 + Math.random() * 0.03, 0.06, o, 'bandpass', rnd(900, 1600), 0.8, 0.12); break;
+      case 'forge': // búa gõ đe
+        for (let i = 0; i < 3; i++) { const f = rnd(2200, 2500); this.osc('triangle', f, t + i * 0.28, 0.5, o, 0.14, 0.001); this.osc('sine', f * 1.5, t + i * 0.28, 0.3, o, 0.06, 0.001); }
+        this.burst(t + 0.9, 0.5, o, 'highpass', 3000, 0.7, 0.15, 0.02);
+        break;
       case 'trade':
         for (let i = 0; i < 4; i++) this.osc('triangle', rnd(2500, 3500), t + i * 0.06, 0.1, o, 0.06, 0.001);
         wood(hz(7), t + 0.25, 0.2, 0.5);

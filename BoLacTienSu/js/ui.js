@@ -1,5 +1,5 @@
 // Giao diện cảm ứng: thanh tài nguyên, các tab, bảng thông tin, đặt công trình, ra lệnh, bản đồ nhỏ, menu.
-import { RES, RES_KEYS, FOODS, POP_ICON, HOUSE_ICON, BUILDINGS, BUILD_ORDER, ERAS, JOBS, TOOL_BONUS } from './data.js';
+import { RES, RES_KEYS, FOODS, POP_ICON, HOUSE_ICON, BUILDINGS, BUILD_ORDER, ERAS, JOBS, TOOL_BONUS, WEAPONS, ARMORS } from './data.js';
 import { QUESTS } from './quests.js';
 import { TRIBES } from './explore.js';
 import { FOW } from './fow.js';
@@ -9,7 +9,7 @@ import { WORLD, HALF } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const SHOW_RES = ['wood', 'stone', 'berry', 'meat', 'grain', 'water', 'tools', 'copper', 'iron', 'gem'];
+const SHOW_RES = ['wood', 'stone', 'berry', 'meat', 'fish', 'grain', 'water', 'tools', 'hide', 'flint', 'copper', 'iron', 'gold', 'gem'];
 
 export class UI {
   constructor(game) {
@@ -65,7 +65,7 @@ export class UI {
     let html = `<span class="r pop" title="Dân số / chỗ ở">${POP_ICON}<b>${pop}</b><small>/${cap}</small></span>`;
     for (const k of SHOW_RES) {
       const n = Math.floor(g.res[k]);
-      if (['copper', 'iron', 'gem', 'grain', 'tools'].includes(k) && n === 0 && !g.stats.harvest[k]) continue;
+      if (['copper', 'iron', 'gem', 'grain', 'tools', 'fish', 'hide', 'flint', 'gold'].includes(k) && n === 0 && !g.stats.harvest[k]) continue;
       const low = (FOODS.includes(k) && g.foodTotal() < pop * 2) || (k === 'water' && n < pop * 2);
       html += `<span class="r ${low ? 'low' : ''}" title="${RES[k].name}">${RES[k].icon}<b>${n}</b>${n >= g.cap(k) ? '<small>đầy</small>' : ''}</span>`;
     }
@@ -140,9 +140,10 @@ export class UI {
     const g = this.g, V = g.villagers;
     const kids = V.filter((v) => v.isChild).length;
     const free = V.filter((v) => !v.isChild && v.job === 'idle').length;
-    const jobs = ['wood', 'berry', 'water', 'stone', 'hunt', 'farm', 'herd', 'craft'];
+    const jobs = ['wood', 'berry', 'water', 'stone', 'hunt', 'fish', 'warrior', 'farm', 'herd', 'craft'];
     let h = `<div class="kv"><dt>Dân số</dt><dd>${V.length} người (${kids} trẻ em) · chỗ ở ${g.housingCap()}</dd><dt>Rảnh rỗi</dt><dd>${free} người</dd>
-      <dt>Lương thực</dt><dd>${Math.floor(g.foodTotal())} · Nước ${Math.floor(g.res.water)}</dd><dt>Năng suất</dt><dd>x${(g.res.tools > 0 ? TOOL_BONUS[g.era] : 1).toFixed(1)} ${g.res.tools > 0 ? '(có công cụ)' : '(chưa có công cụ)'}</dd></div>`;
+      <dt>Lương thực</dt><dd>${Math.floor(g.foodTotal())} · Nước ${Math.floor(g.res.water)}</dd><dt>Năng suất</dt><dd>x${(g.res.tools > 0 ? TOOL_BONUS[g.era] : 1).toFixed(1)} ${g.res.tools > 0 ? '(có công cụ)' : '(chưa có công cụ)'}</dd>
+      <dt>Vũ khí</dt><dd>${WEAPONS[g.gear.weapon].name} (sức đánh ${WEAPONS[g.gear.weapon].atk})</dd><dt>Giáp</dt><dd>${ARMORS[g.gear.armor].name}${ARMORS[g.gear.armor].def ? ` (đỡ ${Math.round(ARMORS[g.gear.armor].def * 100)}%)` : ''}</dd></div>`;
     h += '<div class="sec">Giao việc</div><div class="list">';
     for (const j of [...jobs, 'builder']) {
       const n = g.countJob(j);
@@ -197,7 +198,13 @@ export class UI {
     h += '<!--split--><div class="sec">Địa danh đã thấy</div><div class="list">';
     if (!found.length) h += '<div class="item"><div class="grow"><small>Chưa tìm thấy gì. Hãy cử trinh sát vào vùng sương mù!</small></div></div>';
     for (const p of found) {
-      const kind = { cave: 'Hang động', ruin: 'Di tích cổ', tribe: 'Bộ lạc' }[p.type];
+      const kind = { cave: 'Hang động', ruin: 'Di tích cổ', tribe: 'Bộ lạc', enemy: 'Bộ lạc ăn thịt người' }[p.type];
+      if (p.type === 'enemy') {
+        const c = g.enemies.campOf(p);
+        h += `<div class="item ${c.destroyed ? 'done' : ''}"><div class="grow"><b>${p.name}</b><small>${kind} · ${c.destroyed ? 'Đã bị phá huỷ' : `${'★'.repeat(c.strength)} · ${c.warriors} chiến binh`}</small></div>
+          <button class="btn" data-act="poifocus" data-id="${p.id}">Xem</button>${c.destroyed ? '' : `<button class="btn bad" data-act="attack" data-id="${p.id}">Tấn công</button>`}</div>`;
+        continue;
+      }
       const st = p.type === 'tribe' ? (p.visited ? `Quan hệ: ${['Xa lạ', 'Quen biết', 'Thân thiện', 'Đồng minh'][Math.min(3, g.explore.relations[p.tribe])]}` : 'Chưa gặp') : p.visited ? 'Đã khám phá' : 'Chưa vào';
       h += `<div class="item ${p.visited && p.type !== 'tribe' ? 'done' : ''}"><div class="grow"><b>${p.name}</b><small>${kind} · ${st}</small></div>
         <button class="btn" data-act="poifocus" data-id="${p.id}">Xem</button>${p.type === 'tribe' && p.visited ? `<button class="btn ok" data-act="trade" data-id="${p.tribe}">Giao thương</button>` : !p.visited ? `<button class="btn ok" data-act="poisend" data-id="${p.id}">Cử người</button>` : ''}</div>`;
@@ -254,9 +261,11 @@ export class UI {
     const bs = Math.max(2, 4 * sc);
     for (const b of g.buildings.list) { ctx.fillStyle = b.type === 'campfire' ? '#ff9a40' : '#e8c890'; ctx.fillRect(PX(b.x) - bs / 2, PZ(b.z) - bs / 2, bs, bs); }
     for (const p of w.pois) if (p.discovered) {
-      ctx.fillStyle = { cave: '#222', ruin: '#d8c070', tribe: '#5ab4e8' }[p.type];
+      ctx.fillStyle = p.type === 'enemy' ? (g.enemies.campOf(p).destroyed ? '#555' : '#e03030') : { cave: '#222', ruin: '#d8c070', tribe: '#5ab4e8' }[p.type];
       ctx.beginPath(); ctx.arc(PX(p.x), PZ(p.z), 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
     }
+    ctx.fillStyle = '#ff3a3a';
+    for (const e of g.enemies.list) if (e.alive && e.state !== 'dead' && !e.guard && FOW.explored(e.x, e.z)) ctx.fillRect(PX(e.x) - 2, PZ(e.z) - 2, 4, 4);
     for (const vv of g.villagers) { ctx.fillStyle = vv.job === 'scout' ? '#ff5050' : '#fff'; ctx.fillRect(PX(vv.pos.x) - 1.5, PZ(vv.pos.z) - 1.5, 3, 3); }
     // khung camera
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
@@ -327,11 +336,13 @@ export class UI {
         <div class="stepper"><button data-act="wminus" aria-label="Bớt">−</button><b>${W.length}/${b.slots()}</b><button data-act="wplus" aria-label="Thêm">+</button></div></div>`;
     }
     if (d.modes) {
-      const modes = [['stone', 'Đá', 0], ['copper', 'Đồng', 1], ['iron', 'Sắt', 2]];
+      const modes = [['stone', 'Đá', 0], ['flint', 'Đá lửa', 0], ['copper', 'Đồng', 1], ['iron', 'Sắt', 2], ['gold', 'Vàng', 2]];
       h += `<div class="sec">Khai thác</div><div class="row">${modes.map(([m, n, e]) => `<button class="btn ${b.mode === m ? 'ok' : ''}" data-act="mode" data-m="${m}" ${g.era < e ? 'disabled' : ''}>${n}${g.era < e ? ' (' + ERAS[e].short + ')' : ''}</button>`).join('')}</div>
-        <p class="note">Đồng và sắt nằm ở chân núi xa — phải khám phá mới thấy mỏ (đá màu xanh lục / nâu đỏ).</p>`;
+        <p class="note">Đá lửa (đá xám đen) có ở các đồi gần làng. Đồng, sắt, vàng nằm ở chân núi xa — phải khám phá mới thấy mỏ (đá xanh lục / nâu đỏ / vàng óng).</p>`;
     }
     if (b.type === 'campfire') h += '<div class="sec">Thời kỳ</div>' + this.eraBlock();
+    if (b.type === 'forge') h += this.forgeBlock();
+    if (b.type === 'barracks') h += `<p class="note">Chiến binh tự ra đánh khi làng bị đột kích. Muốn tấn công trại địch: mở tab Khám phá, chọn trại bộ lạc ăn thịt người đã tìm thấy → “Tấn công”. Đã hạ ${g.stats.raidersKilled || 0} kẻ địch, phá ${g.stats.campsDestroyed || 0}/20 trại.</p>`;
     if (b.level < b.maxLevel) {
       const lv = b.level + 1, er = d.era[lv];
       h += `<div class="sec">Nâng lên cấp ${lv + 1}</div><div class="cost">${this.costHtml(d.cost[lv])}</div>
@@ -340,19 +351,45 @@ export class UI {
     if (b.type !== 'campfire') h += '<div class="row" style="margin-top:10px"><button class="btn bad" data-act="demolish">Phá bỏ (hoàn ½ chi phí)</button></div>';
     return h;
   }
+  forgeBlock() {
+    const g = this.g;
+    let h = '';
+    for (const [kind, list, title] of [['weapon', WEAPONS, 'Vũ khí'], ['armor', ARMORS, 'Giáp']]) {
+      const cur = list[g.gear[kind]], next = list[g.gear[kind] + 1];
+      h += `<div class="sec">${title}: ${cur.name}</div>`;
+      if (!next) { h += '<p class="note">Đã rèn được loại tốt nhất.</p>'; continue; }
+      const bad = g.forgeCheck(kind);
+      const stat = kind === 'weapon' ? `sức đánh ${cur.atk} → <b>${next.atk}</b>` : `đỡ ${Math.round(cur.def * 100)}% → <b>${Math.round(next.def * 100)}%</b> sát thương`;
+      h += `<div class="item"><div class="grow"><b>${next.name}</b><small>${next.desc} ${stat}</small><div class="cost">${this.costHtml(next.cost)}</div></div>
+        <button class="btn ok" data-act="forge" data-k="${kind}" ${bad ? 'disabled' : ''}>${bad && bad !== 'Chưa đủ nguyên liệu' ? esc(bad) : 'Rèn'}</button></div>`;
+    }
+    return h + '<p class="note">Vũ khí dùng cho chiến binh, thợ săn (săn nhanh hơn, hạ thú dữ dễ hơn) và ngư dân (bắt nhiều cá hơn). Giáp giúp chiến binh chịu đòn.</p>';
+  }
   openPOI(p) { this.poi = p; this.tab = null; this.openSheet(p.name, 'poi'); }
   vPOI() {
     const p = this.poi, g = this.g;
-    const kind = { cave: 'Hang động bí ẩn', ruin: 'Di tích cổ', tribe: 'Trại của bộ lạc khác' }[p.type];
+    const kind = { cave: 'Hang động bí ẩn', ruin: 'Di tích cổ', tribe: 'Trại của bộ lạc khác', enemy: 'Trại của bộ lạc ăn thịt người' }[p.type];
     let h = `<p>${kind}.</p>`;
+    if (p.type === 'enemy') return h + this.enemyBlock(p);
     if (p.type === 'tribe') h += `<p class="note">${TRIBES[p.tribe].desc}</p>`;
     if (p.visited && p.type !== 'tribe') return h + '<p class="note">Nơi này đã được khám phá.</p>';
     if (p.type === 'tribe' && p.visited) return h + `<button class="btn ok big" data-act="trade" data-id="${p.tribe}">Giao thương</button>`;
     return h + `<button class="btn ok big" data-act="poisend" data-id="${p.id}">Cử người đến ${p.type === 'tribe' ? 'làm quen' : 'khám phá'}</button>`;
   }
+  enemyBlock(p) {
+    const g = this.g, c = g.enemies.campOf(p), cf = g.campfire();
+    const dist = Math.round(Math.hypot(p.x - cf.x, p.z - cf.z));
+    if (c.destroyed) return '<p class="note">Trại đã bị phá huỷ. Vùng đất này giờ đã yên bình.</p>';
+    const army = g.villagers.filter((v) => !v.isChild && v.job === 'warrior');
+    const going = g.villagers.filter((v) => v.mission === c).length;
+    return `<div class="kv"><dt>Sức mạnh</dt><dd>${'★'.repeat(c.strength)}${'☆'.repeat(5 - c.strength)}</dd><dt>Chiến binh</dt><dd>${c.warriors}/${c.max}</dd><dt>Khoảng cách</dt><dd>${dist} bước</dd>
+      <dt>Quân ta</dt><dd>${army.length} chiến binh · vũ khí ${WEAPONS[g.gear.weapon].name}, ${ARMORS[g.gear.armor].name}</dd>${going ? `<dt>Đang đánh</dt><dd>${going} chiến binh</dd>` : ''}</div>
+      <p class="note">Bọn chúng đột kích làng vào lúc chạng vạng. Phá trại để chấm dứt, thu vàng, đá quý và giải cứu người bị bắt. Trại mạnh cần nhiều chiến binh và vũ khí tốt.</p>
+      <div class="row"><button class="btn bad big" style="flex:1" data-act="attack" data-id="${p.id}">Tấn công!</button><button class="btn" data-act="poifocus" data-id="${p.id}">Xem</button></div>`;
+  }
   nodeInfo({ kind, n }) {
     const g = this.g;
-    const name = kind === 'tree' ? 'Cây' : kind === 'bush' ? 'Bụi quả mọng' : n.type === 'stone' ? 'Tảng đá' : n.type === 'copper' ? 'Mỏ đồng' : 'Mỏ sắt';
+    const name = kind === 'tree' ? 'Cây' : kind === 'bush' ? 'Bụi quả mọng' : { stone: 'Tảng đá', copper: 'Mỏ đồng', iron: 'Mỏ sắt', flint: 'Bãi đá lửa', gold: 'Mỏ vàng' }[n.type];
     const unit = kind === 'tree' ? 'gỗ' : kind === 'bush' ? 'quả' : g.resName(n.type).toLowerCase();
     this.toast(`${name}: còn ${Math.floor(n.amount)} ${unit}. Chọn một người rồi “Ra lệnh” để thu hoạch.`);
   }
@@ -370,6 +407,8 @@ export class UI {
       case 'poifocus': { const p = g.world.pois[+d.id]; g.rig.focus(p.x, p.z, 40); return this.closeSheet(); }
       case 'poisend': { const p = g.world.pois[+d.id]; g.explore.sendScout(p.x, p.z, p); return this.closeSheet(); }
       case 'trade': return g.explore.openTribe(+d.id);
+      case 'forge': return g.forgeUpgrade(d.k);
+      case 'attack': { const p = g.world.pois[+d.id]; g.enemies.attackCamp(g.enemies.campOf(p)); return this.refreshSheet(); }
       case 'save': return g.save(false);
       case 'load': return this.confirm('Tải lại bản lưu?', 'Tiến trình chưa lưu sẽ mất.', () => { if (!g.load()) this.toast('Chưa có bản lưu', 'bad'); this.closeSheet(); });
       case 'export': return this.exportSave();
@@ -456,6 +495,12 @@ export class UI {
     while (box.children.length > 3) box.firstChild.remove();
     setTimeout(() => el.remove(), 4200);
   }
+  // cảnh báo quan trọng (đột kích): thông báo dài hơn
+  alert(msg) {
+    this.toast(msg, 'bad');
+    const box = $('toasts'), el = box.lastChild;
+    if (el) { el.classList.add('alert'); clearTimeout(el._t); setTimeout(() => el.remove(), 8000); }
+  }
   questDot(on) { $('questDot').hidden = !on || this.view === 'quests'; }
   modal(title, html, buttons = [{ label: 'OK', cls: 'ok' }], onOpen) {
     $('modalTitle').textContent = title;
@@ -487,6 +532,8 @@ export class UI {
       <p><b>Điều khiển:</b> kéo 1 ngón để di chuyển, chụm 2 ngón để phóng to/thu nhỏ, xoay 2 ngón để xoay góc nhìn. Chạm vào người, công trình, hang động để xem và ra lệnh.</p>
       <p><b>Vòng chơi:</b> xây <b>Trại đốn gỗ, Chòi hái lượm, Chòi lấy nước</b> → giao việc (+) → dân tự đi thu hoạch và mang về Lửa trại/Kho. Xây <b>Nhà ở</b>: đủ nhà, đủ ăn uống thì dân sinh con.</p>
       <p><b>Sinh tồn:</b> dân cần ăn (quả, thịt, ngũ cốc), uống nước và ngủ ban đêm. Thiếu lâu sẽ chết. Ban đêm có thể có sói — thợ săn sẽ xua đuổi.</p>
+      <p><b>Thú hoang & cá:</b> thợ săn săn hươu, thỏ, lợn rừng (thêm da thú); Chòi đánh cá cho ngư dân ra sông hồ đâm cá.</p>
+      <p><b>Kẻ thù:</b> 20 bộ lạc ăn thịt người sống rải rác khắp bản đồ và kéo quân đột kích vào chạng vạng. Xây Doanh trại, giao người làm chiến binh, rèn vũ khí và giáp ở Lò rèn (cần đá lửa, da thú, đồng, sắt, vàng). Khi tìm thấy trại địch, có thể cử chiến binh đi phá trại.</p>
       <p><b>Khám phá:</b> tab Khám phá → cử trinh sát vào sương mù để tìm hang động (đá quý), di tích (phần thưởng vĩnh viễn), mỏ đồng/sắt và bộ lạc khác (giao thương, kết đồng minh).</p>
       <p><b>Tiến bộ:</b> chạm tên thời kỳ ở góc trái để xem điều kiện lên thời kỳ mới. Mỗi thời kỳ mở khoá công trình, cấp nâng cấp, công cụ và trang phục mới.</p>
       <p><b>Tốc độ:</b> nút x1/x2/x4/❚❚ ở góc phải trên.</p>`, [{ label: 'Đã hiểu', cls: 'ok' }]);

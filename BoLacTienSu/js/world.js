@@ -7,6 +7,7 @@ import { patchFOW, FOW } from './fow.js';
 import { mergeParts, P } from './geo.js';
 import { WORLD, HALF, CS, CHUNK } from './config.js';
 import { Forest, buildBush, foliageMat } from './trees.js';
+import { HOSTILE_TRIBES, HOSTILE_PAINT } from './data.js';
 
 export { WORLD, HALF };
 export const WATER_Y = 0;
@@ -529,10 +530,31 @@ export class World {
     const ore = (cx, cz, n, type) => {
       for (let i = 0; i < n; i++) {
         const a = R() * Math.PI * 2, r = R() * 6;
-        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
-        rockSpots.push([x, z, this.h(x, z), type]);
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, y = this.h(x, z);
+        if (y < 0.5) continue;
+        rockSpots.push([x, z, y, type]);
       }
     };
+    // đá lửa: vài bãi gần làng để rèn giáo đá sớm, thêm nhiều bãi trên đồi khắp nơi
+    const nearSpot = (r0, r1, y0, y1) => {
+      for (let k = 0; k < 400; k++) {
+        const a = R() * 6.28, r = r0 + R() * (r1 - r0), x = Math.cos(a) * r, z = Math.sin(a) * r, y = this.h(x, z);
+        if (y > y0 && y < y1 && this.slope(x, z) < 0.6) return [x, z];
+      }
+      return null;
+    };
+    for (const [a, b] of [[30, 60], [45, 80], [60, 110]]) { const p = nearSpot(a, b, 0.8, 12); if (p) ore(p[0], p[1], 5, 'flint'); }
+    { const p = nearSpot(70, 120, 4, 20); if (p) ore(p[0], p[1], 4, 'gold'); }
+    const extra = [];
+    for (let k = 0; k < 6000 && extra.length < 34; k++) {
+      const x = (R() - 0.5) * (WORLD - 80), z = (R() - 0.5) * (WORLD - 80);
+      if (Math.hypot(x, z) < 120) continue;
+      const y = this.h(x, z), s = this.slope(x, z), gold = extra.length % 3 === 0;
+      if (gold ? (y < 9 || y > 22 || s < 0.3) : (y < 1 || y > 10 || s > 0.6)) continue;
+      if (extra.some((d) => Math.hypot(d[0] - x, d[1] - z) < 60)) continue;
+      extra.push([x, z]);
+      ore(x, z, gold ? 4 + Math.floor(R() * 3) : 5 + Math.floor(R() * 4), gold ? 'gold' : 'flint');
+    }
     ore(-62, -58, 7, 'copper'); ore(72, -40, 6, 'copper'); ore(-30, 88, 5, 'copper');
     ore(-88, 10, 7, 'iron'); ore(88, 62, 6, 'iron');
     const deposits = [];
@@ -588,7 +610,7 @@ export class World {
     patchFOW(mat);
     spots.forEach(([x, z, y, type], i) => {
       const r = { id: i, x, z, y, s: type ? 0.8 + R() * 0.4 : 0.5 + R() * 1.1, rot: R() * 6.28, type: type || 'stone', alive: true };
-      r.amount = r.max = r.type === 'stone' ? Math.round(25 + r.s * 20) : 40;
+      r.amount = r.max = r.type === 'stone' ? Math.round(25 + r.s * 20) : r.type === 'gold' ? 30 : 40;
       this.rocks.push(r); this.rockHash.add(r);
     });
     this.rockC = new Chunked(this.scene, geo, mat, this.rocks, { shadow: true, receive: true, maxD: 300 });
@@ -596,6 +618,8 @@ export class World {
     for (const r of this.rocks) {
       if (r.type === 'copper') c.set('#3f8f6e').lerp(new THREE.Color('#c07a3a'), R() * 0.5);
       else if (r.type === 'iron') c.set('#6e3b2e').lerp(new THREE.Color('#3a3333'), R() * 0.5);
+      else if (r.type === 'flint') c.set('#2e3038').lerp(new THREE.Color('#4a4e60'), R() * 0.6);
+      else if (r.type === 'gold') c.set('#c9a227').lerp(new THREE.Color('#ffe066'), R() * 0.5);
       else c.setHSL(0.08, 0.06 + R() * 0.06, 0.4 + R() * 0.15);
       this.rockC.color(r, c);
       this.setRockMatrix(r);
@@ -694,10 +718,11 @@ export class World {
   }
 
   // Xoá cây/đá/bụi trong vùng xây dựng
-  clearArea(x, z, r) {
-    this.treeHash.query(x, z, r + 0.8, (t) => { if (t.alive) { t.alive = false; t.amount = 0; this.setTreeMatrix(t); } });
-    this.bushHash.query(x, z, r + 0.5, (b) => { if (b.alive) { b.alive = false; this.setBushMatrix(b); } });
-    this.rockHash.query(x, z, r + 0.5, (k) => { if (k.alive && k.type === 'stone') { k.alive = false; this.setRockMatrix(k); } });
+  // forever: dọn vĩnh viễn (quanh địa danh) — chơi mới cũng không mọc lại
+  clearArea(x, z, r, forever = false) {
+    this.treeHash.query(x, z, r + 0.8, (t) => { if (forever) t.gone = true; if (t.alive) { t.alive = false; t.amount = 0; this.setTreeMatrix(t); } });
+    this.bushHash.query(x, z, r + 0.5, (b) => { if (forever) b.gone = true; if (b.alive) { b.alive = false; this.setBushMatrix(b); } });
+    this.rockHash.query(x, z, r + 0.5, (k) => { if (k.alive && k.type === 'stone') { if (forever) k.gone = true; k.alive = false; this.setRockMatrix(k); } });
   }
 
   // Cây mọc lại sau khi bị chặt
@@ -752,11 +777,80 @@ export class World {
       d.group = d.type === 'cave' ? this.makeCave(d) : d.type === 'ruin' ? this.makeRuin(d) : this.makeCamp(d);
       d.group.position.set(d.x, d.y, d.z);
       d.group.visible = false;
-      this.clearArea(d.x, d.z, d.type === 'tribe' ? 8 : 4);
+      this.clearArea(d.x, d.z, d.type === 'tribe' ? 8 : 4, true);
       this.scene.add(d.group);
       this.pois.push(d);
     }
+    // 20 trại của các bộ lạc ăn thịt người, rải khắp vùng xa (thêm vào cuối để chỉ số địa danh cũ không đổi)
+    const R = mulberry32(4242), camps = [];
+    for (let k = 0; k < 20000 && camps.length < HOSTILE_TRIBES.length; k++) {
+      const x = (R() - 0.5) * (WORLD - 90), z = (R() - 0.5) * (WORLD - 90), dist = Math.hypot(x, z);
+      if (dist < 150 + camps.length * 4) continue;
+      const y = this.h(x, z);
+      if (y < 1.2 || y > 12 || this.slope(x, z) > 0.3) continue;
+      if (this.pois.some((p) => Math.hypot(p.x - x, p.z - z) < 70) || camps.some((p) => Math.hypot(p.x - x, p.z - z) < 85)) continue;
+      camps.push({ x, z, dist });
+    }
+    camps.sort((a, b) => a.dist - b.dist);
+    camps.forEach((c, i) => {
+      const strength = Math.min(5, 1 + Math.floor((c.dist - 150) / 85));
+      const d = { type: 'enemy', name: HOSTILE_TRIBES[i], x: c.x, z: c.z, y: this.h(c.x, c.z), hostile: i, strength, paint: HOSTILE_PAINT[i % HOSTILE_PAINT.length] };
+      d.discovered = false; d.visited = false; d.id = this.pois.length;
+      d.group = this.makeEnemyCamp(d);
+      d.group.position.set(d.x, d.y, d.z);
+      d.group.visible = false;
+      this.clearArea(d.x, d.z, 17, true);
+      this.scene.add(d.group);
+      this.pois.push(d);
+    });
   }
+  // trại bộ lạc ăn thịt người: lều da tối màu, hàng rào cọc nhọn, cột đầu lâu, cờ đỏ, đống lửa
+  makeEnemyCamp(d) {
+    const g = new THREE.Group(), R = mulberry32(77 + d.hostile);
+    const live = [], ruin = [];
+    const n = 3 + Math.min(3, d.strength);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + R(), r = 4.2 + R() * 1.2;
+      live.push(P.cone(1.5 + R() * 0.4, 2.6 + R() * 0.6, 6, i % 2 ? '#3a2a22' : '#5a3a28', [Math.cos(a) * r, 1.3, Math.sin(a) * r], 0.2));
+      live.push(P.cyl(0.04, 0.04, 1.0, 4, '#e8e0cc', [Math.cos(a) * r + 0.2, 2.9, Math.sin(a) * r], 0, [0, 0, 0.4]));
+      ruin.push(P.cyl(1.2, 1.4, 0.15, 7, '#2a2420', [Math.cos(a) * r, 0.08, Math.sin(a) * r], 0.3));
+    }
+    // hàng rào cọc nhọn
+    for (let i = 0; i < 34; i++) {
+      const a = (i / 34) * Math.PI * 2;
+      if (Math.abs(a - 1.6) < 0.25) continue;
+      const r = 8 + R() * 0.3, h = 1.6 + R() * 0.6;
+      const col = i % 5 ? '#4a3524' : '#3a2a1c';
+      live.push(P.cyl(0.07, 0.12, h, 5, col, [Math.cos(a) * r, h / 2, Math.sin(a) * r], 0.15, [Math.sin(a) * 0.15, 0, -Math.cos(a) * 0.15]));
+      live.push(P.cone(0.07, 0.3, 5, col, [Math.cos(a) * r, h + 0.15, Math.sin(a) * r], 0.1));
+      if (i % 3 === 0) ruin.push(P.cyl(0.07, 0.1, 0.5, 5, '#2a2018', [Math.cos(a) * r, 0.25, Math.sin(a) * r], 0.2, [0.6, a, 0]));
+    }
+    // cột đầu lâu
+    for (const [x, z] of [[2.2, 1.0], [-1.8, -2.0], [0.4, -3.2]]) {
+      live.push(P.cyl(0.1, 0.13, 3.0, 5, '#3a2a1c', [x, 1.5, z], 0.1));
+      for (let k = 0; k < 3; k++) {
+        const y = 1.6 + k * 0.55;
+        live.push(P.sphere(0.2, 8, '#ece4d0', [x, y, z + 0.12], 0.05, [1, 1.1, 1]));
+        live.push(P.sphere(0.05, 5, '#100c0a', [x + 0.07, y + 0.03, z + 0.3], 0), P.sphere(0.05, 5, '#100c0a', [x - 0.07, y + 0.03, z + 0.3], 0));
+        live.push(P.box(0.12, 0.04, 0.03, '#100c0a', [x, y - 0.1, z + 0.31], 0));
+      }
+      live.push(P.box(0.9, 0.6, 0.04, d.paint, [x + 0.48, 3.0, z], 0.1));
+    }
+    // đống xương, lửa
+    for (let k = 0; k < 8; k++) live.push(P.cyl(0.03, 0.04, 0.6, 4, '#e8e0cc', [-3 + R() * 0.8, 0.08, 2.6 + R() * 0.8], 0.1, [Math.PI / 2, R() * 3, 0]));
+    live.push(P.cyl(1.0, 1.1, 0.25, 9, '#3a3430', [0, 0.12, 0], 0.15));
+    live.push(P.cone(0.55, 1.1, 6, '#ff6a1e', [0, 0.7, 0], 0.15));
+    for (let k = 0; k < 4; k++) { const a = k * 1.57; live.push(P.cyl(0.04, 0.05, 1.6, 4, '#2a2018', [Math.cos(a) * 0.4, 1.1, Math.sin(a) * 0.4], 0.1, [Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35])); }
+    live.push(P.ico(0.4, 0, '#2a2622', [0, 1.85, 0], 0.1, [1, 0.7, 1]));
+    ruin.push(P.cyl(1.0, 1.1, 0.2, 9, '#1a1614', [0, 0.1, 0], 0.15));
+    for (let k = 0; k < 4; k++) ruin.push(P.sphere(0.2, 6, '#ece4d0', [-2 + k * 1.3, 0.15, 3 - k], 0.1));
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const m = new THREE.Mesh(mergeParts(live), mat); m.castShadow = m.receiveShadow = true;
+    const r = new THREE.Mesh(mergeParts(ruin), mat); r.visible = false; r.receiveShadow = true;
+    g.add(m, r); g.userData.live = m; g.userData.ruin = r;
+    return g;
+  }
+  setCampDestroyed(d, on) { d.group.userData.live.visible = !on; d.group.userData.ruin.visible = on; }
   makeCave(d) {
     const g = new THREE.Group();
     g.rotation.y = Math.atan2(-d.x, -d.z);

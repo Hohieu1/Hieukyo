@@ -22,11 +22,26 @@ export const QUESTS = [
   { title: 'Tiếng sóng phương nam', desc: 'Khám phá bờ biển ở phía nam bản đồ.', check: (g) => g.world.shorePoints.some((p) => p.z > 380 && FOW.explored(p.x, p.z)), reward: { meat: 30, gem: 2 } },
   { title: 'Thợ săn dũng cảm', desc: 'Hạ một con hổ hoặc báo (giao thêm thợ săn để họ đi theo nhóm).', check: (g) => (g.stats.bigKills || 0) >= 1, reward: { tools: 8, gem: 2 } },
   { title: 'Bộ lạc hùng mạnh', desc: 'Đạt 30 dân và khám phá 8% bản đồ.', check: (g) => g.villagers.length >= 30 && g.explorePct() >= 0.08, reward: { gem: 5 } },
+  { title: 'Đâm cá bên sông', desc: 'Xây Chòi đánh cá gần sông hồ có cá và bắt 20 con cá.', check: (g) => g.stats.harvest.fish >= 20, reward: { wood: 25, hide: 5 }, after: 4 },
+  { title: 'Lò rèn đầu tiên', desc: 'Xây Lò rèn vũ khí và rèn Giáo đá lửa (cần đá lửa từ Mỏ đá chế độ Đá lửa).', check: (g) => g.gear.weapon >= 1, reward: { flint: 10, hide: 10 }, after: 7 },
+  { title: 'Người giữ làng', desc: 'Xây Doanh trại và có 3 chiến binh.', check: (g) => g.countJob('warrior') >= 3, reward: { meat: 25, hide: 10 }, after: 8 },
+  { title: 'Đẩy lùi kẻ thù', desc: 'Hạ 5 chiến binh của bộ lạc ăn thịt người.', check: (g) => (g.stats.raidersKilled || 0) >= 5, reward: { gem: 2, tools: 6 }, after: 11 },
+  { title: 'Ánh vàng', desc: 'Thu 15 vàng (Mỏ đá chế độ Vàng, gần mỏ vàng trên núi).', check: (g) => g.stats.harvest.gold >= 15 || g.res.gold >= 15, reward: { gem: 3 }, after: 16 },
+  { title: 'Phá trại thù', desc: 'Cử chiến binh phá một trại bộ lạc ăn thịt người.', check: (g) => (g.stats.campsDestroyed || 0) >= 1, reward: { gold: 10, gem: 3 }, after: 13 },
+  { title: 'Vũ khí của vua', desc: 'Rèn Kiếm sắt.', check: (g) => g.gear.weapon >= 5, reward: { gem: 4 }, after: 17 },
+  { title: 'Bá chủ vùng đất', desc: 'Phá 5 trại bộ lạc ăn thịt người.', check: (g) => (g.stats.campsDestroyed || 0) >= 5, reward: { gold: 30, gem: 6 } },
 ];
+
+const ORDER = (() => {
+  const base = QUESTS.map((q, i) => i).filter((i) => QUESTS[i].after == null), out = [];
+  for (const i of base) { out.push(i); QUESTS.forEach((q, j) => { if (q.after === i) out.push(j); }); }
+  return out;
+})();
 
 export class Quests {
   constructor(game) { this.game = game; this.done = new Set(); this.checkT = 0; }
-  active() { const out = []; for (let i = 0; i < QUESTS.length && out.length < 3; i++) if (!this.done.has(i)) out.push(i); return out; }
+  // thứ tự hiển thị: nhiệm vụ mới chen vào sau nhiệm vụ "after" (chỉ số lưu vẫn giữ nguyên)
+  active() { const out = []; for (const i of ORDER) { if (out.length >= 3) break; if (!this.done.has(i)) out.push(i); } return out; }
   update(dt) {
     this.checkT -= dt;
     if (this.checkT > 0) return;

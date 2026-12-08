@@ -45,8 +45,9 @@ export class Explore {
       p.group.visible = vis;
       if (vis && !p.discovered) {
         p.discovered = true;
-        const kind = { cave: 'một hang động', ruin: 'một di tích cổ', tribe: 'một bộ lạc lạ' }[p.type];
-        this.game.ui?.toast(`Phát hiện ${kind}: ${p.name}! Chạm vào để cử người đến.`, 'good');
+        const kind = { cave: 'một hang động', ruin: 'một di tích cổ', tribe: 'một bộ lạc lạ', enemy: 'trại bộ lạc ăn thịt người' }[p.type];
+        if (p.type === 'enemy') this.game.ui?.toast(`Phát hiện ${kind}: ${p.name}! Hãy cẩn thận — chạm vào để xem.`, 'bad');
+        else this.game.ui?.toast(`Phát hiện ${kind}: ${p.name}! Chạm vào để cử người đến.`, 'good');
         this.game.stats.discovered++;
         this.game.audio?.event('discover');
       }
@@ -91,6 +92,12 @@ export class Explore {
   visit(p, v) {
     const g = this.game;
     v.job = v.prevJob || 'idle'; v.updateLook();
+    if (p.type === 'enemy') {
+      FOW.reveal(p.x, p.z, 26);
+      g.ui.toast(`${v.name} đã do thám ${p.name} — mau rút về!`, 'bad');
+      const cf = g.campfire(); v.goto(cf.x + 3, cf.z + 3, { run: true });
+      return;
+    }
     if (p.type === 'tribe') {
       if (!p.visited) { p.visited = true; g.stats.tribesMet++; }
       v.anim('talk', 3);

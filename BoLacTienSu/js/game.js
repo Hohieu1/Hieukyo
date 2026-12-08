@@ -16,11 +16,14 @@ import { Character } from './character.js';
 import { glowMat } from './models.js';
 import { ANIMAL_NAMES } from './wildlife.js';
 import { GameAudio } from './audio.js';
+import { Fauna } from './fauna.js';
+import { Enemies } from './enemies.js';
+import { WEAPONS, ARMORS } from './data.js';
 
 const SAVE_KEY = 'bolac3d.save.v2';      // v2: bản đồ lớn — bản lưu v1 (bản đồ nhỏ) không dùng được nữa
 const OLD_SAVE_KEY = 'bolac3d.save.v1';
 const SETTINGS_KEY = 'bolac3d.settings.v1';
-const START_RES = { wood: 60, stone: 5, berry: 35, meat: 15, grain: 0, water: 40, tools: 0, copper: 0, iron: 0, gem: 0 };
+const START_RES = { wood: 60, stone: 5, berry: 35, meat: 15, grain: 0, water: 40, tools: 0, copper: 0, iron: 0, gem: 0, fish: 0, hide: 0, flint: 0, gold: 0 };
 
 export class Game {
   constructor(canvas, setLoad) { this.canvas = canvas; this.setLoad = setLoad || (() => {}); }
@@ -49,6 +52,9 @@ export class Game {
     this.nav = new Nav(this.world);
     this.buildings = new BuildingManager(this);
     this.wildlife = new Wildlife(this);
+    this.fauna = new Fauna(this);
+    this.enemies = new Enemies(this);
+    this.gear = { weapon: 0, armor: 0 };
     this.explore = new Explore(this);
     this.quests = new Quests(this);
     this.villagers = [];
@@ -85,7 +91,7 @@ export class Game {
   setQuality(q) { this.settings.quality = q; this.saveSettings(); this.applyQuality(); }
   saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch (e) { /* */ } }
   resize() { this.renderer.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
-  freshStats() { return { harvest: Object.fromEntries(RES_KEYS.map((k) => [k, 0])), births: 0, deaths: 0, discovered: 0, visited: 0, tribesMet: 0, trades: 0, wolves: 0, bigKills: 0 }; }
+  freshStats() { return { harvest: Object.fromEntries(RES_KEYS.map((k) => [k, 0])), births: 0, deaths: 0, discovered: 0, visited: 0, tribesMet: 0, trades: 0, wolves: 0, bigKills: 0, raids: 0, raidsRepelled: 0, raidersKilled: 0, campsDestroyed: 0 }; }
 
   showStart() {
     const has = this.hasSave();
@@ -107,12 +113,15 @@ export class Game {
     this.villagers = [];
     this.buildings.clearAll();
     this.wildlife.clearAll();
+    this.enemies.reset();
+    this.fauna.load([]);
+    this.gear = { weapon: 0, armor: 0 };
     // khôi phục tài nguyên tự nhiên
     const w = this.world;
     // chỉ đặt lại những gì đã bị thay đổi (bản đồ có hàng chục nghìn cây)
-    for (const t of w.trees) { t.res = 0; if (!t.alive || t.amount !== 30 || t.grow !== 1) { t.alive = true; t.amount = 30; t.grow = 1; w.setTreeMatrix(t); } }
-    for (const b of w.bushes) { b.res = 0; if (!b.alive || b.amount !== b.max) { b.alive = true; b.amount = b.max; w.setBushMatrix(b); } }
-    for (const k of w.rocks) { k.res = 0; if (!k.alive || k.amount !== k.max) { k.alive = true; k.amount = k.max; w.setRockMatrix(k); } }
+    for (const t of w.trees) { t.res = 0; if (t.gone) continue; if (!t.alive || t.amount !== 30 || t.grow !== 1) { t.alive = true; t.amount = 30; t.grow = 1; w.setTreeMatrix(t); } }
+    for (const b of w.bushes) { b.res = 0; if (b.gone) continue; if (!b.alive || b.amount !== b.max) { b.alive = true; b.amount = b.max; w.setBushMatrix(b); } }
+    for (const k of w.rocks) { k.res = 0; if (k.gone) continue; if (!k.alive || k.amount !== k.max) { k.alive = true; k.amount = k.max; w.setRockMatrix(k); } }
     w.regrowQueue = [];
     for (const p of w.pois) { p.discovered = false; p.visited = false; }
     FOW.reset();
@@ -176,6 +185,32 @@ export class Game {
     this.res[k] = Math.max(0, this.res[k] - 2);
     return k;
   }
+  weaponMult() { return 1 + (this.gear?.weapon || 0) * 0.1; }
+  // rèn vũ khí / giáp mới cho cả bộ lạc ở Lò rèn
+  forgeCheck(kind) {
+    const list = kind === 'weapon' ? WEAPONS : ARMORS, next = list[this.gear[kind] + 1];
+    if (!next) return 'Đã rèn được loại tốt nhất';
+    const f = this.buildings.list.find((b) => b.type === 'forge');
+    if (!f || (!f.done && f.level === 0)) return 'Cần xây xong Lò rèn vũ khí';
+    const lv = f.done ? f.level : f.level - 1;
+    if (lv < next.forge) return `Cần nâng Lò rèn lên cấp ${next.forge + 1}`;
+    if (this.era < next.era) return `Cần ${ERAS[next.era].name}`;
+    if (!this.has(next.cost)) return 'Chưa đủ nguyên liệu';
+    return null;
+  }
+  forgeUpgrade(kind) {
+    const bad = this.forgeCheck(kind);
+    if (bad) return this.ui.toast(bad, 'bad');
+    const list = kind === 'weapon' ? WEAPONS : ARMORS, next = list[this.gear[kind] + 1];
+    this.pay(next.cost);
+    this.gear[kind]++;
+    this.audio.event('forge');
+    const f = this.buildings.list.find((b) => b.type === 'forge');
+    if (f) this.floatText(f, next.name + '!', '#ffd27a');
+    this.ui.toast(`Lò rèn đã làm xong ${next.name} cho cả bộ lạc!`, 'good');
+    for (const v of this.villagers) v.updateLook();
+    this.ui.refreshSheet();
+  }
   toolRecipe() { return [{ wood: 3, stone: 2 }, { wood: 3, stone: 2 }, { wood: 2, stone: 1, copper: 1 }, { wood: 2, stone: 1, iron: 1 }][this.era]; }
   deposit(v) {
     if (!v.carry) return;
@@ -203,6 +238,7 @@ export class Game {
     }
     return best;
   }
+  nearestFishSpot(x, z, R) { let ok = false; this.fauna.hash.query(x, z, R, (s) => { if (s.shore && Math.hypot(s.x - x, s.z - z) < R) ok = true; }); return ok; }
   nearestShore(x, z, maxD = 70) {
     let best = null, bd = maxD;
     this.world.shoreHash.query(x, z, maxD, (p) => { const d = Math.hypot(p.x - x, p.z - z); if (d < bd && FOW.explored(p.x, p.z)) { bd = d; best = p; } });
@@ -450,6 +486,7 @@ export class Game {
     if (!this.started) this.env.update(rdt * 0.3, this.rig.target, this.rig.dist);
     this.world.update(this.started ? dt : rdt, this.env.light);
     this.world.frame(this.camera, this.rig.target, this.rig.dist, this.scene.fog.far);
+    this.fauna.frame(rdt, this.rig.target, this.rig.dist);
     FOW.time.value += rdt;
     FOW.flush();
     const wu = this.world.waterUniforms, fog = this.scene.fog;
@@ -486,6 +523,8 @@ export class Game {
     for (let i = this.villagers.length - 1; i >= 0; i--) { const v = this.villagers[i]; if (v) v.update(dt); }
     this.defendTick();
     this.wildlife.update(dt);
+    this.fauna.update(dt);
+    this.enemies.update(dt);
     this.explore.update();
     this.quests.update(dt);
     // bụi quả mọc lại
@@ -504,6 +543,7 @@ export class Game {
         const w = this.villagers.filter((v) => v.job !== 'idle' && !v.isChild).length;
         this.res.tools = Math.max(0, this.res.tools - Math.ceil(w / 8));
         this.audio.event('dawn');
+        this.enemies.newDay();
         this.ui.toast(`Bình minh ngày ${this.env.day}. ${this.env.weatherName}.`);
         if (this.foodTotal() < this.villagers.length * 2) this.ui.toast('Kho lương thực sắp cạn! Giao thêm người hái lượm / săn bắt.', 'bad');
         if (this.res.water < this.villagers.length * 2) this.ui.toast('Nước sắp cạn! Giao thêm người gánh nước.', 'bad');
@@ -535,7 +575,7 @@ export class Game {
         if (Math.hypot(w.x - vv.pos.x, w.z - vv.pos.z) > 8) return;
         vv.anim('hunt', 1, { face: w, tool: 'spear' }).do(() => {
           if (!w.alive) return;
-          w.hp -= this.era >= 2 ? 2 : 1;
+          w.hp -= 1 + Math.floor(WEAPONS[this.gear.weapon].atk / 16);
           if (w.hp <= 0) {
             this.wildlife.kill(w);
             if (w.kind === 'tiger' || w.kind === 'leopard') { this.stats.bigKills = (this.stats.bigKills || 0) + 1; this.addRes('meat', w.kind === 'tiger' ? 14 : 9, vv.pos); if (w.kind === 'tiger') this.addRes('gem', 1, null, true); }
@@ -583,10 +623,11 @@ export class Game {
       v: 2, savedAt: Date.now(), era: this.era, res: this.res, bonus: this.bonus, stats: this.stats, speed: this.speed,
       env: this.env.serialize(), fow: FOW.serialize(),
       buildings: this.buildings.serialize(), villagers: this.villagers.map((v) => v.serialize()),
-      trees: nodes(w.trees, (t) => !t.alive || t.grow < 1 || t.amount !== 30, (t) => (t.alive ? (t.grow < 1 ? +t.grow.toFixed(2) : t.amount) : -1)),
-      bushes: nodes(w.bushes, (b) => !b.alive || Math.floor(b.amount) !== b.max, (b) => (b.alive ? Math.floor(b.amount) : -1)),
-      rocks: nodes(w.rocks, (k) => !k.alive || k.amount !== k.max, (k) => (k.alive ? k.amount : -1)),
+      trees: nodes(w.trees, (t) => !t.gone && (!t.alive || t.grow < 1 || t.amount !== 30), (t) => (t.alive ? (t.grow < 1 ? +t.grow.toFixed(2) : t.amount) : -1)),
+      bushes: nodes(w.bushes, (b) => !b.gone && (!b.alive || Math.floor(b.amount) !== b.max), (b) => (b.alive ? Math.floor(b.amount) : -1)),
+      rocks: nodes(w.rocks, (k) => !k.gone && (!k.alive || k.amount !== k.max), (k) => (k.alive ? k.amount : -1)),
       wild: this.wildlife.serialize(), explore: this.explore.serialize(), quests: this.quests.serialize(),
+      gear: this.gear, foes: this.enemies.serialize(), fish: this.fauna.serialize(),
       cam: { x: this.rig.goal.x, z: this.rig.goal.z, yaw: this.rig.goalYaw, dist: this.rig.goalDist },
     };
   }
@@ -613,21 +654,26 @@ export class Game {
     this.reset();
     const w = this.world;
     this.era = s.era; Object.assign(this.res, s.res); this.bonus = s.bonus || {};
-    this.stats = Object.assign(this.freshStats(), s.stats || {});
+    this.gear = Object.assign({ weapon: 0, armor: 0 }, s.gear || {});
+    const fresh = this.freshStats();
+    this.stats = Object.assign(fresh, s.stats || {});
+    this.stats.harvest = Object.assign(this.freshStats().harvest, (s.stats || {}).harvest || {});
     this.speed = s.speed || 1;
     this.env.load(s.env);
     this.lastDay = this.env.day;
     FOW.load(s.fow);
     const each = (arr, fn) => { for (let i = 0; i + 1 < arr.length; i += 2) fn(arr[i + 1], arr[i]); };
-    each(s.trees, (a, i) => { const t = w.trees[i]; if (!t) return; if (a < 0) { t.alive = false; t.amount = 0; w.scheduleRegrow(t, 120 + Math.random() * 200); } else if (a < 1) { t.grow = a; t.amount = Math.round(30 * a); w.scheduleRegrow(t, 0); } else t.amount = a; w.setTreeMatrix(t); });
-    each(s.bushes, (a, i) => { const b = w.bushes[i]; if (!b) return; if (a < 0) b.alive = false; else b.amount = a; w.setBushMatrix(b); });
-    each(s.rocks, (a, i) => { const k = w.rocks[i]; if (!k) return; if (a < 0) k.alive = false; else k.amount = a; w.setRockMatrix(k); });
+    each(s.trees, (a, i) => { const t = w.trees[i]; if (!t || t.gone) return; if (a < 0) { t.alive = false; t.amount = 0; w.scheduleRegrow(t, 120 + Math.random() * 200); } else if (a < 1) { t.grow = a; t.amount = Math.round(30 * a); w.scheduleRegrow(t, 0); } else t.amount = a; w.setTreeMatrix(t); });
+    each(s.bushes, (a, i) => { const b = w.bushes[i]; if (!b || b.gone) return; if (a < 0) b.alive = false; else b.amount = a; w.setBushMatrix(b); });
+    each(s.rocks, (a, i) => { const k = w.rocks[i]; if (!k || k.gone) return; if (a < 0) k.alive = false; else k.amount = a; w.setRockMatrix(k); });
     for (const d of s.buildings) { const b = this.buildings.add(d); if (b.type === 'pen' && b.done) this.stockPen(b); }
     let maxId = 0;
     for (const d of s.villagers) { this.spawnVillager(d); maxId = Math.max(maxId, d.id); }
     setNextVillagerId(maxId + 1);
     for (const v of this.villagers) this.assignHome(v);
     this.wildlife.load(s.wild || []);
+    this.enemies.load(s.foes);
+    this.fauna.load(s.fish);
     if (this.wildlife.list.length < 10) this.wildlife.populate();
     this.explore.load(s.explore || {});
     this.quests.load(s.quests);

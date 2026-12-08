@@ -150,6 +150,7 @@ export class BuildingManager {
     for (const b of this.list) if (Math.max(Math.abs(b.x - x), Math.abs(b.z - z)) < b.r + r + 0.6) return 'Chồng lên công trình khác';
     for (const p of g.world.pois) if (Math.hypot(p.x - x, p.z - z) < r + 5) return 'Quá gần địa danh';
     if (type === 'water' && !g.nearestShore(x, z, 30)) return 'Cần xây gần sông hồ (trong 30 bước)';
+    if (type === 'fishery' && !g.nearestFishSpot(x, z, 55)) return 'Cần xây gần sông hồ có đàn cá (trong 55 bước)';
     return null;
   }
   showGhost(type, x, z, rot) {

@@ -21,6 +21,7 @@ export class Villager {
     this.seed = d.seed ?? Math.floor(Math.random() * 1e9);
     this.age = d.age ?? 4 + Math.random() * 3;     // tính theo ngày game
     this.lifespan = d.lifespan ?? 26 + Math.random() * 8;
+    this.poison = d.poison || 0;
     this.hunger = d.hunger ?? 80; this.thirst = d.thirst ?? 80; this.energy = d.energy ?? 90; this.health = d.health ?? 100;
     this.job = d.job || 'idle';
     this.workplace = d.workplace ?? null;
@@ -47,9 +48,14 @@ export class Villager {
   get jobName() { return this.isChild ? 'Trẻ em' : JOBS[this.job]?.name || this.job; }
 
   updateLook() {
-    this.char.setEra(this.game.era);
+    const g = this.game;
+    this.char.setEra(g.era);
     this.char.setChildScale(this.isChild ? 0.55 + 0.45 * (this.age / ADULT_DAYS) : 1);
-    this.char.setTool(this.isChild ? 'none' : (this.cur?.tool || JOBS[this.job]?.tool || 'none'));
+    let tool = this.isChild ? 'none' : (this.cur?.tool || JOBS[this.job]?.tool || 'none');
+    const wt = 'w' + (g.gear?.weapon || 0);
+    if (tool === 'weapon' || (this.fighting && !this.isChild) || (this.job === 'hunt' && tool === 'spear' && g.gear?.weapon)) tool = wt;
+    this.char.setTool(tool);
+    this.char.setShield(!this.isChild && (this.job === 'warrior' || this.mission) ? g.gear?.armor || 0 : 0);
     this.char.setCarry(this.carry?.type || null);
   }
   place() {
@@ -87,7 +93,7 @@ export class Villager {
     if (prevChild !== this.isChild) { this.updateLook(); g.onGrownUp(this); }
     else if (this.isChild) this.char.setChildScale(0.55 + 0.45 * (this.age / ADULT_DAYS));
     if (this.poison > 0) { const p = Math.min(this.poison, dt * 0.8); this.poison -= p; this.health -= p; }
-    if (this.health <= 0) return g.killVillager(this, this.bitten && this.hunger > 0 && this.thirst > 0 ? BITE_DEATH[this.bitten] || BITE_DEATH.wolf : this.hunger <= 0 ? 'chết đói' : 'chết khát');
+    if (this.health <= 0) return g.killVillager(this, this.bitten === 'raid' ? `bị ${this.killer || 'bộ lạc ăn thịt người'} bắt đi` : this.bitten && this.hunger > 0 && this.thirst > 0 ? BITE_DEATH[this.bitten] || BITE_DEATH.wolf : this.hunger <= 0 ? 'chết đói' : 'chết khát');
     if (this.age > this.lifespan) return g.killVillager(this, 'qua đời vì tuổi già');
 
     // mở sương mù quanh người
@@ -123,6 +129,7 @@ export class Villager {
   fail(msg) {
     this.lastFail = msg;
     this.clear();
+    if (this.mission) { this.game.ui?.toast(`${this.name} không tìm được đường tới ${this.mission.name} — quay về`, 'bad'); this.mission = null; }
     if (this.order) { this.order = null; this.game.ui?.toast(`${this.name}: ${msg}`, 'bad'); }
   }
   faceTo(x, z) { this.heading = Math.atan2(x - this.pos.x, z - this.pos.z); this.char.root.rotation.y = this.heading; }
@@ -146,6 +153,8 @@ export class Villager {
       const w = this.game.world;
       const p = this.path[this.pathI];
       if (!p) { this.cur = null; this.moving = false; return; }
+      // đuổi theo mục tiêu đang chạy: đi một đoạn ngắn rồi tính lại
+      if (a.chase) { a.ct = (a.ct || 0) + dt; if (a.ct > a.chase) { this.cur = null; this.moving = false; return; } }
       const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
       const inWater = w.h(this.pos.x, this.pos.z) < 0.1;
       const sp = (a.run ? 4.2 : this.speed) * (inWater ? 0.55 : 1) * (this.isChild ? 0.8 : 1) * (this.carry ? 0.9 : 1);
@@ -173,11 +182,16 @@ export class Villager {
     this.char.root.visible = true;
     if (this.order) { this.order = null; this.status = 'Hoàn thành lệnh'; }
     const night = g.env.isNight;
+    this.fighting = null; this.fleeing = false;
+    // đi đánh trại địch
+    if (this.mission && g.enemies) return g.enemies.planMission(this);
+    // làng bị đột kích: dân thường trốn vào nhà
+    if (g.enemies?.alarm && !g.enemies.isFighter(this)) return this.planHide();
     // đang mang đồ → đem về kho trước
     if (this.carry && !this.isChild) return this.planDeposit();
     if (night && this.thirst < 60 && g.res.water >= 1) return this.planDrink();
     if (night && this.hunger < 60 && g.foodTotal() >= 1) return this.planEat();
-    if (night && !this.isChild && !(this.job === 'hunt' && g.wolvesActive())) return this.planSleep();
+    if (night && !this.isChild && !(this.job === 'hunt' && g.wolvesActive()) && !(g.enemies?.alarm && g.enemies.isFighter(this)) && !(this.job === 'warrior' && g.enemies?.raid && Math.random() < 0.5)) return this.planSleep();
     if (night && this.isChild) return this.planSleep();
     if (this.thirst < 40) { if (g.res.water >= 1) return this.planDrink(); if (this.planDrinkWild() !== false) return; }
     if (this.hunger < 40) { if (g.foodTotal() >= 1) return this.planEat(); if (this.planForage() !== false) return; }
@@ -189,6 +203,7 @@ export class Villager {
     const plan = {
       wood: () => this.planHarvest('tree'), berry: () => this.planHarvest('bush'), stone: () => this.planHarvest('rock'),
       water: () => this.planWater(), hunt: () => this.planHunt(), farm: () => this.planFarm(), herd: () => this.planHerd(), craft: () => this.planCraft(),
+      fish: () => this.planFish(), warrior: () => this.planWarrior(),
     }[this.job];
     if (plan && this.workBuilding()) { if (plan() !== false) return; }
     else if (plan && !this.workBuilding()) { this.job = 'idle'; this.workplace = null; this.updateLook(); }
@@ -204,6 +219,24 @@ export class Villager {
     if (!s) { this.carry = null; this.updateLook(); return; }
     this.status = 'Mang ' + this.game.resName(this.carry.type) + ' về kho';
     this.goto(s.x, s.z).do((v) => { v.game.deposit(v); });
+  }
+  // trốn vào nhà khi có kẻ địch trong làng
+  planHide() {
+    const g = this.game;
+    let home = g.buildings.get(this.home);
+    if (!home || home.state === 'construct') home = g.buildings.list.filter((b) => b.type === 'hut' && b.state !== 'construct').sort((a, b) => Math.hypot(a.x - this.pos.x, a.z - this.pos.z) - Math.hypot(b.x - this.pos.x, b.z - this.pos.z))[0];
+    if (this.carry) { this.carry = null; this.updateLook(); }
+    if (!home) {
+      const c = g.campfire();
+      this.status = 'Nấp quanh lửa trại';
+      return this.goto(c.x + (Math.random() - 0.5) * 3, c.z + (Math.random() - 0.5) * 3, { run: true }).anim('sit', 4, { tool: 'none' });
+    }
+    const door = home.door();
+    this.status = 'Chạy trốn vào nhà!';
+    this.goto(door.x, door.z, { run: true }).do((v) => {
+      v.asleep = true; v.char.root.visible = false; v.status = 'Trốn trong nhà';
+      v.anim('sleep', 9999, { tick: () => !g.enemies.alarm }).do((vv) => { vv.asleep = false; vv.char.root.visible = true; });
+    });
   }
   planEat() {
     const s = this.game.nearestStorage(this.pos.x, this.pos.z);
@@ -324,7 +357,7 @@ export class Villager {
     }).anim(anim, base / this.toolMult(), { face: node, tool: JOBS[this.job].tool })
       .do((v) => {
         v.releaseReservation();
-        const n = g.harvestNode(kind, node, kind === 'rock' && type !== 'stone' ? 3 : 5 + g.era);
+        const n = g.harvestNode(kind, node, kind === 'rock' ? { stone: 5 + g.era, flint: 4, copper: 3, iron: 3, gold: 2 }[type] || 3 : 5 + g.era);
         if (n <= 0) return false;
         v.carry = { type, amount: n }; v.updateLook();
       });
@@ -354,10 +387,11 @@ export class Villager {
       }
       if (d > 10) { prey.hunted = 0; return false; }
       v.status = 'Phóng giáo!';
-      v.actions.unshift({ t: 'anim', name: 'hunt', time: 1.1 / Math.min(1.5, v.toolMult()), face: prey, tool: 'spear' }, {
+      v.actions.unshift({ t: 'anim', name: 'hunt', time: 1.1 / Math.min(1.5, v.toolMult()) / g.weaponMult(), face: prey }, {
         t: 'do', fn: (vv) => {
           if (!prey.alive) return false;
           g.wildlife.kill(prey);
+          g.addRes('hide', prey.kind === 'rabbit' ? 1 : 2 + Math.floor(g.gear.weapon / 3), null);
           vv.actions.unshift({ t: 'goto', x: prey.x, z: prey.z }, { t: 'anim', name: 'gather', time: 3, face: prey }, {
             t: 'do', fn: (w) => { g.wildlife.remove(prey); w.carry = { type: 'meat', amount: prey.kind === 'deer' ? 9 + g.era * 2 : prey.kind === 'rabbit' ? 3 + g.era : 7 + g.era * 2 }; w.updateLook(); },
           });
@@ -365,6 +399,37 @@ export class Villager {
       });
     };
     this.do(approach);
+  }
+  // ngư dân: ra bờ nước gần đàn cá, đâm cá bằng giáo
+  planFish() {
+    const g = this.game, b = this.workBuilding();
+    if (b.state === 'construct') return false;
+    const s = g.fauna.findSchool(b.x, b.z, 75);
+    if (!s) { this.status = 'Không thấy đàn cá gần chòi (khám phá thêm hoặc xây gần sông hồ)'; return false; }
+    this.reserve(s);
+    const sp = s.shore;
+    this.status = 'Đi đâm cá';
+    this.goto(sp.x, sp.z).do((v) => { v.status = 'Đang rình đâm cá'; })
+      .anim('hunt', 3.6 / this.toolMult() / g.weaponMult(), { face: s, tool: 'spear' })
+      .do((v) => {
+        v.releaseReservation();
+        const n = g.fauna.catchFish(s, 3 + g.era + Math.floor(g.gear.weapon / 2));
+        if (n <= 0) return false;
+        v.carry = { type: 'fish', amount: n }; v.updateLook();
+      });
+  }
+  // chiến binh: tuần tra quanh làng, luyện võ ở doanh trại
+  planWarrior() {
+    const g = this.game, b = this.workBuilding();
+    if (b.state === 'construct') return false;
+    if (Math.random() < 0.55) {
+      const p = b.workPoint(this.pos.x, this.pos.z);
+      this.status = 'Luyện võ ở doanh trại';
+      return this.goto(p.x, p.z).anim('strike', 4 + Math.random() * 3, { face: b, tool: 'w' + g.gear.weapon });
+    }
+    const c = g.campfire(), a = Math.random() * 6.28, r = g.territory() * (0.6 + Math.random() * 0.35);
+    this.status = 'Tuần tra quanh làng';
+    this.goto(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r).anim('idle', 2 + Math.random() * 3, { face: { x: c.x + Math.cos(a) * 99, z: c.z + Math.sin(a) * 99 } });
   }
   planFarm() {
     const g = this.game, b = this.workBuilding();
@@ -431,7 +496,7 @@ export class Villager {
 
   serialize() {
     return { id: this.id, name: this.name, female: this.female, seed: this.seed, age: this.age, lifespan: this.lifespan, hunger: this.hunger, thirst: this.thirst, energy: this.energy, health: this.health,
-      job: this.job === 'scout' ? (this.prevJob || 'idle') : this.job, workplace: this.workplace, home: this.home, carry: this.carry, x: this.pos.x, z: this.pos.z, heading: this.heading };
+      job: this.job === 'scout' ? (this.prevJob || 'idle') : this.job, poison: this.poison || 0, workplace: this.workplace, home: this.home, carry: this.carry, x: this.pos.x, z: this.pos.z, heading: this.heading };
   }
   dispose() { this.clear(); this.game.scene.remove(this.char.root); }
 }

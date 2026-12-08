@@ -102,7 +102,17 @@ function buildParts(look, era, outfitOverride) {
     hd.push(P.cone(0.06, 0.1, 5, H, [0, -0.04, 0.08], 0.2, [Math.PI, 0, 0]));
     hd.push(P.box(0.07, 0.012, 0.022, '#7a3b2e', [0, 0.085, 0.13], 0.03));
   }
-  if (look.paint) hd.push(P.box(0.06, 0.012, 0.01, '#c0402a', [0.06, 0.14, 0.12], 0.05, [0, 0, 0.5]), P.box(0.06, 0.012, 0.01, '#c0402a', [-0.06, 0.14, 0.12], 0.05, [0, 0, -0.5]));
+  if (look.paint && !look.war) hd.push(P.box(0.06, 0.012, 0.01, '#c0402a', [0.06, 0.14, 0.12], 0.05, [0, 0, 0.5]), P.box(0.06, 0.012, 0.01, '#c0402a', [-0.06, 0.14, 0.12], 0.05, [0, 0, -0.5]));
+  if (look.war) {
+    // chiến binh bộ lạc ăn thịt người: mặt vẽ sọ trắng, hốc mắt đen, sừng xương, vòng xương trên ngực
+    const W = look.war;
+    hd.push(P.box(0.2, 0.06, 0.02, W, [0, 0.19, 0.125], 0.05), P.box(0.05, 0.12, 0.02, W, [0, 0.12, 0.135], 0.05));
+    hd.push(P.sphere(0.035, 6, '#0a0606', [0.045, 0.172, 0.13], 0), P.sphere(0.035, 6, '#0a0606', [-0.045, 0.172, 0.13], 0));
+    hd.push(P.box(0.1, 0.018, 0.02, '#e8e0cc', [0, 0.08, 0.125], 0));
+    hd.push(P.cone(0.03, 0.22, 5, '#e8e0cc', [0.11, 0.34, 0], 0.05, [0, 0, -0.5]), P.cone(0.03, 0.22, 5, '#e8e0cc', [-0.11, 0.34, 0], 0.05, [0, 0, 0.5]));
+    for (let i = 0; i < 5; i++) parts.torso.push(P.cone(0.02, 0.09, 4, '#ece4d0', [(i - 2) * 0.06, 0.44 - Math.abs(i - 2) * 0.02, 0.15], 0.05, [Math.PI, 0, 0]));
+    parts.torso.push(P.box(0.26, 0.03, 0.01, W, [0, 0.3, 0.16], 0.05), P.box(0.26, 0.03, 0.01, W, [0, 0.2, 0.165], 0.05));
+  }
   if (era === 3 && !f) hd.push(P.cyl(0.145, 0.15, 0.08, 10, '#7d8085', [0, 0.25, 0], 0.08));         // mũ sắt
   if (era === 1 && st === 0) hd.push(P.cyl(0.142, 0.142, 0.03, 10, '#c9b38a', [0, 0.22, 0], 0.1));   // băng đầu
 
@@ -141,11 +151,29 @@ export function toolGeometry(kind, era) {
     case 'basket': parts = [P.cyl(0.13, 0.09, 0.16, 8, '#a8864f', [0, -0.08, 0.06], 0.2), P.sphere(0.05, 5, '#c42a4a', [0, 0.0, 0.06], 0.1)]; break;
     case 'jug': parts = [P.sphere(0.11, 8, '#a0583a', [0, -0.07, 0.06], 0.1), P.cyl(0.04, 0.05, 0.08, 6, '#a0583a', [0, 0.05, 0.06], 0.1)]; break;
     case 'hoe': parts = [P.cyl(0.02, 0.025, 0.9, 5, '#6b4a2f', [0, 0.3, 0], 0.1), P.box(0.14, 0.04, 0.18, head, [0, 0.74, 0.08], 0.15, [0.4, 0, 0])]; break;
+    // vũ khí của bộ lạc theo cấp rèn
+    case 'w0': parts = [P.cyl(0.025, 0.03, 0.7, 5, '#6b4a2f', [0, 0.25, 0], 0.1), P.ico(0.09, 0, '#5a3e26', [0, 0.62, 0], 0.2, [1, 1.4, 1])]; break;
+    case 'w1': parts = [P.cyl(0.015, 0.02, 1.6, 5, '#6b4a2f', [0, 0.45, 0], 0.1), P.cone(0.05, 0.24, 4, '#2e3038', [0, 1.36, 0], 0.15), P.cyl(0.025, 0.025, 0.08, 5, '#b08a5e', [0, 1.22, 0], 0.1)]; break;
+    case 'w2': parts = [P.cyl(0.022, 0.028, 0.8, 5, '#6b4a2f', [0, 0.3, 0], 0.1), P.box(0.06, 0.24, 0.26, '#7d776e', [0, 0.62, 0.1], 0.15), P.cyl(0.035, 0.035, 0.12, 5, '#b08a5e', [0, 0.62, 0], 0.1)]; break;
+    case 'w3': parts = [P.cyl(0.016, 0.02, 1.7, 5, '#5a3e26', [0, 0.5, 0], 0.1), P.cone(0.05, 0.3, 4, '#c8913a', [0, 1.5, 0], 0.08), P.box(0.16, 0.03, 0.03, '#c8913a', [0, 1.33, 0], 0.05)]; break;
+    case 'w4': parts = [P.cyl(0.02, 0.022, 0.18, 5, '#4a2e1a', [0, 0.02, 0], 0.1), P.box(0.2, 0.035, 0.05, '#c8913a', [0, 0.13, 0], 0.05), P.box(0.06, 0.6, 0.015, '#d8a048', [0, 0.45, 0], 0.05), P.cone(0.03, 0.08, 4, '#d8a048', [0, 0.79, 0], 0.05)]; break;
+    case 'w5': parts = [P.cyl(0.02, 0.022, 0.22, 5, '#2a1e16', [0, 0.02, 0], 0.1), P.box(0.24, 0.04, 0.05, '#6e7175', [0, 0.15, 0], 0.05), P.box(0.065, 0.85, 0.015, '#c8ccd2', [0, 0.6, 0], 0.03), P.cone(0.033, 0.1, 4, '#c8ccd2', [0, 1.07, 0], 0.03)]; break;
+    case 'w6': parts = [P.cyl(0.018, 0.022, 1.8, 6, '#3a2a1e', [0, 0.5, 0], 0.05), P.cone(0.06, 0.36, 4, '#ffd34a', [0, 1.58, 0], 0.04), P.torus(0.04, 0.012, '#ffd34a', [0, 1.38, 0], 0.03, [Math.PI / 2, 0, 0]), P.sphere(0.035, 6, '#8ad8ff', [0, 1.42, 0], 0)]; break;
+    case 'bone': parts = [P.cyl(0.03, 0.035, 0.7, 5, '#e8e0cc', [0, 0.25, 0], 0.1), P.sphere(0.1, 7, '#ece4d0', [0, 0.65, 0], 0.08, [1.1, 1.3, 1]), P.cone(0.025, 0.1, 4, '#ece4d0', [0.08, 0.68, 0], 0.05, [0, 0, -1.2]), P.cone(0.025, 0.1, 4, '#ece4d0', [-0.08, 0.68, 0], 0.05, [0, 0, 1.2])]; break;
     case 'torch': parts = [P.cyl(0.02, 0.025, 0.5, 5, '#6b4a2f', [0, 0.2, 0], 0.1), P.cone(0.05, 0.16, 5, '#ffb43a', [0, 0.5, 0], 0.1)]; break;
     default: parts = [P.box(0.01, 0.01, 0.01, '#000', [0, 0, 0], 0)];
   }
   TOOL_CACHE[key] = mergeParts(parts);
   return TOOL_CACHE[key];
+}
+// khiên đeo tay trái theo cấp giáp
+const SHIELDS = {};
+export function shieldGeometry(tier) {
+  if (SHIELDS[tier]) return SHIELDS[tier];
+  const face = ['#8a6440', '#8a6440', '#8a6440', '#c8913a', '#9aa0a6', '#e8c040'][tier], rim = ['#5a3e26', '#5a3e26', '#6b4a2f', '#a87028', '#6e7175', '#ffd34a'][tier];
+  const parts = [P.cyl(0.24, 0.24, 0.04, 12, face, [0, 0, 0], 0.15, [Math.PI / 2, 0, 0]), P.torus(0.24, 0.025, rim, [0, 0, 0.0], 0.05), P.sphere(0.06, 6, rim, [0, 0, 0.03], 0.05, [1, 1, 0.5])];
+  if (tier === 2) parts.push(P.box(0.4, 0.04, 0.02, '#b08a5e', [0, 0, 0.025], 0.1));
+  return (SHIELDS[tier] = mergeParts(parts));
 }
 const CARRY = {};
 export function carryGeometry(kind) {
@@ -153,8 +181,10 @@ export function carryGeometry(kind) {
   let parts;
   switch (kind) {
     case 'wood': parts = [P.cyl(0.07, 0.07, 0.7, 6, '#7a5636', [0, 0, -0.06], 0.15, [0, 0, Math.PI / 2]), P.cyl(0.06, 0.06, 0.65, 6, '#6b4a2f', [0, 0.1, 0.06], 0.15, [0, 0.2, Math.PI / 2])]; break;
-    case 'stone': case 'copper': case 'iron': case 'gem':
-      parts = [P.ico(0.14, 0, { stone: '#8a847b', copper: '#4f8f6e', iron: '#6e3b2e', gem: '#7ad0ff' }[kind], [0, 0, 0], 0.2)]; break;
+    case 'stone': case 'copper': case 'iron': case 'gem': case 'flint': case 'gold':
+      parts = [P.ico(0.14, 0, { stone: '#8a847b', copper: '#4f8f6e', iron: '#6e3b2e', gem: '#7ad0ff', flint: '#2e3038', gold: '#ffd34a' }[kind], [0, 0, 0], 0.2)]; break;
+    case 'fish': parts = [P.sphere(0.12, 7, '#8ab8c8', [0, 0, 0], 0.1, [1.8, 0.7, 0.6]), P.cone(0.08, 0.12, 4, '#6a98a8', [-0.24, 0, 0], 0.1, [0, 0, Math.PI / 2]), P.sphere(0.1, 6, '#9ac8d0', [0.05, 0.08, 0.04], 0.1, [1.6, 0.6, 0.6])]; break;
+    case 'hide': parts = [P.box(0.42, 0.08, 0.3, '#b08a5e', [0, 0, 0], 0.2), P.box(0.4, 0.06, 0.26, '#8e6a44', [0, 0.07, 0], 0.2)]; break;
     case 'berry': parts = [P.cyl(0.14, 0.1, 0.16, 8, '#a8864f', [0, 0, 0], 0.2), P.sphere(0.06, 5, '#c42a4a', [0.03, 0.08, 0], 0.1), P.sphere(0.06, 5, '#8a1a3a', [-0.04, 0.08, 0.03], 0.1)]; break;
     case 'meat': parts = [P.sphere(0.13, 7, '#a84a3a', [0, 0, 0], 0.15, [1.4, 0.8, 1]), P.cyl(0.02, 0.02, 0.2, 4, '#efe6d6', [0.2, 0, 0], 0, [0, 0, Math.PI / 2])]; break;
     case 'grain': parts = [P.cyl(0.09, 0.12, 0.5, 6, '#d8b85a', [0, 0, 0], 0.2, [0, 0, Math.PI / 2])]; break;
@@ -165,7 +195,7 @@ export function carryGeometry(kind) {
   return (CARRY[kind] = mergeParts(parts));
 }
 
-const HIT = { chop: 3.2, mine: 3.2, build: 5, gather: 3, farm: 4, fetch: 3, hunt: 2.4, eat: 3 };
+const HIT = { chop: 3.2, mine: 3.2, build: 5, gather: 3, farm: 4, fetch: 3, hunt: 2.4, eat: 3, strike: 4.5 };
 
 export class Character {
   static lowShadows = false;
@@ -219,8 +249,12 @@ export class Character {
     this.carryMesh = new THREE.Mesh(carryGeometry('wood'), this.mat);
     this.carryMesh.position.set(0, 0.25, 0.3); this.carryMesh.visible = false;
     torso.add(this.carryMesh);
+    this.shield = new THREE.Mesh(shieldGeometry(2), this.mat);
+    this.shield.position.set(0.06, -0.2, 0.05); this.shield.rotation.set(0, Math.PI / 2, 0); this.shield.visible = false; this.shield.castShadow = true;
+    this.elL.add(this.shield);
     this.root.scale.setScalar(L.height * (this.childScale || 1));
     this.setTool(this.toolKind || 'none');
+    this.setShield(this.shieldTier || 0);
   }
 
   setEra(era) { if (era !== this.era) { this.era = era; this.build(); } }
@@ -231,6 +265,11 @@ export class Character {
     if (kind !== 'none') this.tool.geometry = toolGeometry(kind, this.era);
     if (kind === 'basket' || kind === 'jug') { this.tool.rotation.x = 0; this.tool.position.set(0, -0.3, 0.02); }
     else { this.tool.rotation.x = Math.PI / 2; this.tool.position.set(0, -0.27, 0.02); }
+  }
+  setShield(tier) {
+    this.shieldTier = tier;
+    this.shield.visible = tier >= 2;
+    if (tier >= 2) this.shield.geometry = shieldGeometry(tier);
   }
   setCarry(kind) {
     if (!kind) { this.carryMesh.visible = false; this.carrying = null; return; }
@@ -266,7 +305,7 @@ export class Character {
       this.torso.rotation.y = s * 0.08; this.torso.rotation.x = a === 'run' ? 0.2 : 0.05;
       if (carry) { R(this.shL, -1.1, 0, 0.25); R(this.shR, -1.1, 0, -0.25); R(this.elL, -0.6); R(this.elR, -0.6); }
       else { this.shL.rotation.x = -s * amp * 0.9; this.shR.rotation.x = s * amp * 0.9; this.elL.rotation.x = -0.35; this.elR.rotation.x = -0.35; }
-      if (this.toolKind === 'spear' && !carry) { R(this.shR, -0.3, 0, -0.1); R(this.elR, -1.2); }
+      if ((this.toolKind === 'spear' || this.toolKind?.[0] === 'w' || this.toolKind === 'bone') && !carry) { R(this.shR, -0.3, 0, -0.1); R(this.elR, -1.2); }
     } else if (a === 'chop' || a === 'mine' || a === 'build') {
       // vung dụng cụ
       const sp = a === 'build' ? 5 : 3.2, ph = (t * sp) % (Math.PI * 2);
@@ -287,6 +326,17 @@ export class Character {
       const s = Math.sin(t * 2.4);
       R(this.shR, -2.6 + Math.max(0, s) * 0.6, 0, -0.2); R(this.elR, -0.3);
       R(this.shL, -1.3, 0, 0.4); this.torso.rotation.y = 0.3; this.hipL.rotation.x = -0.5; this.knL.rotation.x = 0.5; this.hipR.rotation.x = 0.3;
+    } else if (a === 'strike') {
+      // đánh cận chiến: vung vũ khí từ trên xuống, tay trái giơ khiên
+      const ph = (t * 4.5) % (Math.PI * 2), sw = Math.pow(Math.max(0, Math.sin(ph)), 0.5);
+      R(this.shR, -2.7 * (1 - sw) - 0.4 * sw, 0, -0.25); R(this.elR, -0.5 - (1 - sw) * 0.5);
+      R(this.shL, -1.2, 0.3, 0.3); R(this.elL, -1.0);
+      this.torso.rotation.x = 0.1 + sw * 0.25; this.torso.rotation.y = 0.25 - sw * 0.4;
+      this.hipL.rotation.x = -0.55; this.knL.rotation.x = 0.45; this.hipR.rotation.x = 0.35; this.knR.rotation.x = 0.2;
+      this.hips.position.y = 0.88;
+    } else if (a === 'dead') {
+      this.body.rotation.z = Math.PI / 2; this.body.position.set(0.9, 0.16, 0);
+      R(this.shL, -0.3, 0, 1.2); R(this.shR, 0.2, 0, -1.3); this.hipL.rotation.x = -0.2; this.knL.rotation.x = 0.3;
     } else if (a === 'eat' || a === 'drink') {
       const s = Math.max(0, Math.sin(t * 3));
       this.hips.position.y = 0.5; this.hipL.rotation.x = -1.5; this.hipR.rotation.x = -1.5; this.knL.rotation.x = 1.6; this.knR.rotation.x = 1.6;

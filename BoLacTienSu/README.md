@@ -34,9 +34,9 @@ rồi **Chia sẻ → Thêm vào MH chính** để chơi toàn màn hình như m
   chùm lá; gió làm lá lay động. Cây gần được vẽ chi tiết, cây xa dùng ảnh chụp sẵn của chính cây đó để giữ tốc độ khung hình.
 - **Nhân vật:** mỗi người dân có khuôn mặt (mắt, gờ mày, mũi, tai, tóc, râu), màu da, vóc dáng riêng; trang phục đổi theo
   4 thời kỳ; hoạt ảnh đi, chạy, chặt cây, đào đá, hái quả, làm ruộng, xây, săn, ăn, uống, ngủ, ngồi, nhảy múa.
-- **Tài nguyên:** gỗ, đá, quả mọng, thịt, ngũ cốc, nước, công cụ, đồng, sắt, đá quý.
-- **Công trình (12 loại, 2–4 cấp):** Lửa trại trung tâm, Nhà ở, Kho chứa, Trại đốn gỗ, Chòi hái lượm, Chòi lấy nước,
-  Mỏ đá (đá/đồng/sắt), Trại săn, Ruộng, Chuồng thú, Xưởng chế tạo, Tháp canh, Cột Tổ Tiên. Có giàn giáo khi xây, nâng cấp, phá bỏ.
+- **Tài nguyên:** gỗ, đá, đá lửa, quả mọng, thịt, cá, ngũ cốc, nước, da thú, công cụ, đồng, sắt, vàng, đá quý.
+- **Công trình (15 loại, 2–4 cấp):** Lửa trại trung tâm, Nhà ở, Kho chứa, Trại đốn gỗ, Chòi hái lượm, Chòi lấy nước,
+  Mỏ đá (đá / đá lửa / đồng / sắt / vàng), Trại săn, Chòi đánh cá, Doanh trại, Lò rèn vũ khí, Ruộng, Chuồng thú, Xưởng chế tạo, Tháp canh, Cột Tổ Tiên. Có giàn giáo khi xây, nâng cấp, phá bỏ.
 - **Dân cư tự động:** giao việc bằng nút +/−; dân tự đi làm, mang đồ về kho, ăn, uống, ngủ trong nhà ban đêm,
   tự ra sông uống / hái quả khi kho cạn, phụ xây công trình bị bỏ dở; đủ nhà + lương thực thì sinh con, trẻ lớn lên đi làm;
   có tuổi già. Có thể chọn một người và **Ra lệnh** trực tiếp (đi tới, thu hoạch, giúp xây, trinh sát).
@@ -44,11 +44,18 @@ rồi **Chia sẻ → Thêm vào MH chính** để chơi toàn màn hình như m
   (hổ ở rừng sâu, rắn ở bờ nước, dê trên núi). Thú dữ săn hươu, thỏ; ban ngày tránh người, ban đêm rình người ở xa lửa trại.
   Mỗi ngày có thể xảy ra: hổ / báo đột kích lúc chạng vạng, rắn bò vào làng, bầy sói, đàn thỏ kéo đến, đàn hươu di cư.
   Rắn cắn gây trúng độc; thợ săn tự đi xua đuổi / hạ thú dữ (hạ hổ được thịt và đá quý).
+- **Cá & chim:** hơn 500 đàn cá bơi, nhảy khỏi mặt nước ở sông, hồ, biển; ngư dân dùng giáo đâm cá. Các đàn chim bay lượn,
+  đáp xuống bãi cỏ mổ thóc và vụt bay khi có người lại gần; đại bàng bay vòng trên cao.
+- **20 bộ lạc ăn thịt người:** trại có hàng rào cọc nhọn, cột đầu lâu, lính canh vẽ mặt sọ trắng. Từ ngày 6, chúng kéo quân
+  đột kích lúc chạng vạng: dân thường chạy trốn vào nhà, chiến binh và thợ săn ra đánh, kẻ địch lọt vào sẽ cướp kho.
+  Cử chiến binh đi phá trại để thu vàng, đá quý, sắt và giải cứu người bị bắt. Trại càng xa càng mạnh.
+- **Vũ khí & giáp (Lò rèn):** Gậy gỗ → Giáo đá lửa → Rìu đá mài → Giáo đồng → Kiếm đồng → Kiếm sắt → Giáo vàng;
+  Áo da thú → Khiên gỗ bọc da → Giáp đồng → Giáp sắt → Giáp vàng. Vũ khí giúp đánh nhau, săn bắn và đánh cá; hiện trên tay nhân vật.
 - **Sinh tồn:** đói, khát, mệt, sức khoẻ, trúng độc; lửa trại là nơi an toàn ban đêm.
 - **Khám phá:** sương mù che bản đồ; trinh sát theo hướng hoặc chạm bản đồ nhỏ; nhiều hang động và di tích cổ (phần thưởng
   vĩnh viễn), mỏ đồng / sắt ở chân núi, 3 bộ lạc khác (giao thương, tặng quà, kết đồng minh → có người đến gia nhập).
 - **Thời kỳ:** Nguyên thuỷ → Đồ đá → Đồ đồng → Đồ sắt, mỗi thời kỳ mở khoá công trình, cấp nâng cấp, công cụ và trang phục.
-- **Nhiệm vụ:** 21 nhiệm vụ nối tiếp dẫn dắt người chơi, có phần thưởng.
+- **Nhiệm vụ:** 29 nhiệm vụ nối tiếp dẫn dắt người chơi, có phần thưởng.
 - **Lưu game:** tự lưu mỗi 45 giây và khi rời app (localStorage); sao chép / nhập **mã lưu** để chuyển sang máy khác.
 - **Âm thanh:** tổng hợp trực tiếp bằng Web Audio, không cần file âm thanh. Nhạc nền bộ lạc tự sáng tác theo thời gian thực
   (trống da, gõ tre, đàn đá, sáo trúc, tù và; thêm chiêng đồng từ Thời kỳ Đồ đồng), đổi tâm trạng theo ngày / đêm / mưa.
@@ -73,6 +80,8 @@ rồi **Chia sẻ → Thêm vào MH chính** để chơi toàn màn hình như m
 | `js/nav.js` | Lưới dẫn đường A* |
 | `js/villagers.js` | AI dân làng: nhu cầu, công việc, ngủ, lệnh |
 | `js/wildlife.js` | Thú hoang, thú dữ, rắn, sự kiện ngẫu nhiên |
+| `js/fauna.js` | Cá (đánh bắt được), đàn chim, đại bàng |
+| `js/enemies.js` | 20 bộ lạc ăn thịt người: đột kích, giao chiến, phá trại |
 | `js/buildings.js`, `js/models.js` | Công trình, đặt / xây / nâng cấp, mô hình từng cấp |
 | `js/explore.js`, `js/quests.js` | Khám phá, bộ lạc khác, nhiệm vụ |
 | `js/game.js` | Điều phối: kinh tế, dân số, chọn đối tượng, vòng lặp, lưu / tải |
