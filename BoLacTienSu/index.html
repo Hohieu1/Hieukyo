@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Bộ Lạc Tiền Sử 3D</title>
+<meta name="claude:search" content="Game 3D mô phỏng bộ lạc thời tiền sử: xây làng, giao việc cho dân, thu thập gỗ, đá, thức ăn, nước và kim loại, khám phá bản đồ phủ sương mù với hang động, di tích và bộ lạc khác. Thế giới rừng núi, sông, thác nước, ngày đêm và thời tiết; tiến từ thời nguyên thuỷ lên thời đồ đá, đồ đồng, đồ sắt. Thể loại xây dựng thành phố và sinh tồn, điều khiển cảm ứng.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bộ Lạc">
+<meta name="theme-color" content="#2b1d12">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&family=Patrick+Hand&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="loading">
+  <div class="logo">Bộ Lạc Tiền Sử</div>
+  <div class="bar"><i id="loadbar"></i></div>
+  <div id="loadtext">Đang tạo thế giới…</div>
+</div>
+
+<div id="hud" hidden>
+  <div id="top">
+    <button id="eraBtn" class="era" aria-label="Thời kỳ"><span id="eraName">Nguyên thuỷ</span><small id="eraProg"></small></button>
+    <div id="res" class="res"></div>
+    <div class="clock">
+      <button id="speedBtn" class="chip" aria-label="Tốc độ">x1</button>
+      <div class="time"><b id="clockTime">07:00</b><small id="clockDay">Ngày 1 · Nắng</small></div>
+    </div>
+  </div>
+  <div id="toasts"></div>
+  <div id="camBtns">
+    <button data-cam="rotl" aria-label="Xoay trái"><svg viewBox="0 0 24 24"><path d="M7 7h6a6 6 0 1 1-6 6" /><path d="M7 3v4h4" /></svg></button>
+    <button data-cam="rotr" aria-label="Xoay phải"><svg viewBox="0 0 24 24"><path d="M17 7h-6a6 6 0 1 0 6 6" /><path d="M17 3v4h-4" /></svg></button>
+    <button data-cam="in" aria-label="Phóng to"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></button>
+    <button data-cam="out" aria-label="Thu nhỏ"><svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg></button>
+    <button data-cam="home" aria-label="Về làng"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7" /><path d="M6 10v10h12V10" /></svg></button>
+  </div>
+  <div id="placeBar" hidden>
+    <div id="placeInfo"></div>
+    <div class="row">
+      <button id="placeCancel" class="btn ghost">Huỷ</button>
+      <button id="placeRot" class="btn ghost">Xoay</button>
+      <button id="placeOk" class="btn ok">Đặt ở đây</button>
+    </div>
+  </div>
+  <div id="orderBar" hidden><span id="orderText"></span><button id="orderCancel" class="btn ghost">Xong</button></div>
+  <section id="sheet" hidden>
+    <header><h2 id="sheetTitle"></h2><button id="sheetClose" aria-label="Đóng">✕</button></header>
+    <div id="sheetBody"></div>
+  </section>
+  <nav id="tabs">
+    <button data-tab="build"><svg viewBox="0 0 24 24"><path d="M3 20h18" /><path d="M5 20V11l7-6 7 6v9" /><path d="M10 20v-5h4v5" /></svg><span>Xây dựng</span></button>
+    <button data-tab="people"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" /><path d="M3 20c0-4 3-6 6-6s6 2 6 6" /><circle cx="17" cy="9" r="2.4" /><path d="M16 14c3 0 5 2 5 5" /></svg><span>Dân làng</span></button>
+    <button data-tab="quests"><svg viewBox="0 0 24 24"><path d="M6 3h10l3 3v15H6z" /><path d="M9 9h7M9 13h7M9 17h4" /></svg><span>Nhiệm vụ</span><i class="dot" id="questDot" hidden></i></button>
+    <button data-tab="explore"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg><span>Khám phá</span></button>
+    <button data-tab="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg><span>Menu</span></button>
+  </nav>
+</div>
+
+<div id="modal" hidden><div class="card"><h2 id="modalTitle"></h2><div id="modalBody"></div><div id="modalBtns" class="row"></div></div></div>
+
+<div id="start" hidden>
+  <div class="card">
+    <div class="logo">Bộ Lạc Tiền Sử</div>
+    <p>Dẫn dắt một bộ lạc nhỏ từ thời nguyên thuỷ đến thời đồ sắt.</p>
+    <button id="btnContinue" class="btn ok big" hidden>Chơi tiếp</button>
+    <button id="btnNew" class="btn big">Chơi mới</button>
+    <button id="btnHelp" class="btn ghost">Cách chơi</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
