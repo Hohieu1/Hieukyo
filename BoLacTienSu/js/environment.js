@@ -8,13 +8,13 @@ export const DAY_LENGTH = 240; // giây thực cho 1 ngày (tốc độ x1)
 
 const KEYS = [ // t, đỉnh trời, chân trời, màu nắng, cường độ nắng, ánh sáng môi trường
   [0.00, '#0a1024', '#1c2540', '#8fa8ff', 0.18, 0.28],
-  [0.21, '#101a3a', '#2a3050', '#8fa8ff', 0.15, 0.30],
-  [0.26, '#4a6aa0', '#f0a070', '#ffb070', 0.7, 0.55],
-  [0.33, '#5b9be0', '#c8e0f0', '#fff0d8', 2.2, 0.95],
+  [0.19, '#101a3a', '#2a3050', '#8fa8ff', 0.15, 0.30],
+  [0.235, '#4a6aa0', '#f0a070', '#ffb070', 0.7, 0.55],
+  [0.30, '#5b9be0', '#c8e0f0', '#fff0d8', 2.2, 0.95],
   [0.5, '#4a90e0', '#bfe0f5', '#fffaf0', 2.6, 1.05],
-  [0.67, '#5b9be0', '#c8e0f0', '#fff0d8', 2.2, 0.95],
-  [0.74, '#4a5a98', '#f08a5a', '#ff9050', 0.8, 0.55],
-  [0.79, '#121a3a', '#2a2848', '#8fa8ff', 0.15, 0.30],
+  [0.74, '#5b9be0', '#c8e0f0', '#fff0d8', 2.2, 0.95],
+  [0.81, '#4a5a98', '#f08a5a', '#ff9050', 0.8, 0.55],
+  [0.87, '#121a3a', '#2a2848', '#8fa8ff', 0.15, 0.30],
   [1.00, '#0a1024', '#1c2540', '#8fa8ff', 0.18, 0.28],
 ];
 const WEATHERS = {
@@ -101,7 +101,7 @@ export class Environment {
   }
 
   get hour() { return this.time * 24; }
-  get isNight() { const h = this.hour; return h < 5.5 || h > 19.5; }
+  get isNight() { const h = this.hour; return h < 5 || h > 21; }
   get weatherName() { return WEATHERS[this.weather].name; }
 
   setWeather(w) { this.weather = w; this.weatherTimer = 150 + Math.random() * 250; }
@@ -131,7 +131,8 @@ export class Environment {
     const grey = new THREE.Color('#8a949e').multiplyScalar(amb);
     top.lerp(grey, (1 - dim) * 1.2); hor.lerp(grey, (1 - dim));
 
-    const ang = (this.time - 0.25) * Math.PI * 2;  // 0 lúc 6h sáng
+    const tt = this.time, day0 = 0.215, day1 = 0.845;
+    const ang = tt >= day0 && tt <= day1 ? ((tt - day0) / (day1 - day0)) * Math.PI : Math.PI + (((tt - day1 + 1) % 1) / (1 - (day1 - day0))) * Math.PI;
     const sunDir = new THREE.Vector3(Math.cos(ang) * 0.85, Math.sin(ang), 0.45).normalize();
     const night = smoothstep(0.05, -0.12, sunDir.y);
     this.night = night;

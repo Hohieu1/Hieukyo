@@ -16,7 +16,7 @@ import { glowMat } from './models.js';
 
 const SAVE_KEY = 'bolac3d.save.v1';
 const SETTINGS_KEY = 'bolac3d.settings.v1';
-const START_RES = { wood: 40, stone: 5, berry: 30, meat: 10, grain: 0, water: 30, tools: 0, copper: 0, iron: 0, gem: 0 };
+const START_RES = { wood: 60, stone: 5, berry: 35, meat: 15, grain: 0, water: 40, tools: 0, copper: 0, iron: 0, gem: 0 };
 
 export class Game {
   constructor(canvas, setLoad) { this.canvas = canvas; this.setLoad = setLoad || (() => {}); }
@@ -158,7 +158,7 @@ export class Game {
   takeFood() {
     const k = [...FOODS].sort((a, b) => this.res[b] - this.res[a])[0];
     if (this.res[k] < 1) return null;
-    this.res[k] -= 1;
+    this.res[k] = Math.max(0, this.res[k] - 2);
     return k;
   }
   toolRecipe() { return [{ wood: 3, stone: 2 }, { wood: 3, stone: 2 }, { wood: 2, stone: 1, copper: 1 }, { wood: 2, stone: 1, iron: 1 }][this.era]; }

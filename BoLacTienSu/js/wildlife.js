@@ -59,11 +59,11 @@ export class Wildlife {
     }
     // sói ban đêm
     const night = g.env.isNight;
-    if (night && this.wolfNight !== g.env.day && g.env.hour > 21 && g.villagers.length >= 4) {
+    if (night && this.wolfNight !== g.env.day && g.env.hour > 21 && g.env.day >= 3 && g.villagers.length >= 4) {
       this.wolfNight = g.env.day;
-      if (Math.random() < 0.45) {
+      if (Math.random() < 0.35) {
         const p = this.randomSpot(45, 60);
-        if (p) { const n = 2 + Math.floor(Math.random() * 2); for (let i = 0; i < n; i++) this.spawn('wolf', p.x + i, p.z + i).wolf = true; g.ui?.toast('Bầy sói đang lảng vảng gần làng! Thợ săn sẽ xua đuổi chúng.', 'bad'); g.stats.wolves++; }
+        if (p) { const n = 2; for (let i = 0; i < n; i++) this.spawn('wolf', p.x + i, p.z + i).wolf = true; g.ui?.toast('Bầy sói đang lảng vảng gần làng! Thợ săn sẽ xua đuổi chúng.', 'bad'); g.stats.wolves++; }
       }
     }
     const vill = g.villagers;
@@ -106,26 +106,35 @@ export class Wildlife {
 
   wolfAI(e, dt, night) {
     const g = this.game;
-    if (!night) { // trời sáng: bỏ đi
+    if (!night || (e.bites || 0) >= 2) { // trời sáng hoặc đã no: bỏ đi
       if (!e.leaving) { const a = Math.atan2(e.x, e.z); e.target = { x: Math.sin(a) * 120, z: Math.cos(a) * 120 }; e.leaving = true; }
-      if (Math.hypot(e.x, e.z) > 70) { this.remove(e); return 0; }
+      if (Math.hypot(e.x, e.z) > 75 || !night) { if (!night || Math.hypot(e.x, e.z) > 75) { this.remove(e); return 0; } }
       return 5;
     }
     e.cool = (e.cool || 0) - dt;
-    // tìm người gần nhất ngoài nhà
-    let tv = null, bd = 900;
-    for (const v of g.villagers) { if (!v.char.root.visible) continue; const d = (v.pos.x - e.x) ** 2 + (v.pos.z - e.z) ** 2; if (d < bd) { bd = d; tv = v; } }
+    const c = g.campfire();
+    const fireR = 11 + (c.level || 0) * 2;
+    // tìm người gần nhất đang ở ngoài, xa lửa trại (sói sợ lửa)
+    let tv = null, bd = 1600;
+    for (const v of g.villagers) {
+      if (!v.char.root.visible || Math.hypot(v.pos.x - c.x, v.pos.z - c.z) < fireR) continue;
+      const d = (v.pos.x - e.x) ** 2 + (v.pos.z - e.z) ** 2; if (d < bd) { bd = d; tv = v; }
+    }
     if (tv) {
       e.target = { x: tv.pos.x, z: tv.pos.z };
       if (bd < 2.5 && e.cool <= 0) {
-        e.cool = 6;
-        tv.health -= 30;
+        e.cool = 8; e.bites = (e.bites || 0) + 1;
+        tv.health -= 22; tv.bitten = true;
         g.ui?.toast(`${tv.name} bị sói tấn công!`, 'bad');
         if (g.res.meat > 0) g.res.meat = Math.max(0, g.res.meat - 3);
+        // người bị cắn chạy về lửa trại
+        tv.clear(); tv.asleep = false; tv.status = 'Chạy về lửa trại!';
+        tv.goto(c.x + (Math.random() - 0.5) * 4, c.z + (Math.random() - 0.5) * 4, { run: true });
       }
       return 4.2;
     }
-    if (!e.target) { const a = Math.random() * 6.28; e.target = { x: e.x * 0.8 + Math.cos(a) * 6, z: e.z * 0.8 + Math.sin(a) * 6 }; }
+    // lảng vảng ngoài vòng lửa
+    if (!e.target || Math.hypot(e.target.x - c.x, e.target.z - c.z) < fireR) { const a = Math.random() * 6.28, r = fireR + 6 + Math.random() * 10; e.target = { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }; }
     return 2.5;
   }
   penAI(e, dt) {

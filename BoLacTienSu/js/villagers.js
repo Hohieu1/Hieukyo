@@ -74,9 +74,9 @@ export class Villager {
     const g = this.game;
     // nhu cầu
     const D = DAY_LENGTH;
-    if (!this.asleep) this.energy -= dt * 100 / (D * 0.8);
-    this.hunger -= dt * 100 / (D * 1.5);
-    this.thirst -= dt * 100 / (D * 1.2);
+    if (!this.asleep) this.energy -= dt * 100 / (D * 1.0);
+    this.hunger -= dt * 100 / (D * 1.0);
+    this.thirst -= dt * 100 / (D * 0.85);
     this.hunger = Math.max(0, this.hunger); this.thirst = Math.max(0, this.thirst); this.energy = Math.max(0, Math.min(100, this.energy));
     if (this.hunger <= 0 || this.thirst <= 0) this.health -= dt * 100 / (D * 1.2);
     else if (this.hunger > 30 && this.thirst > 30) this.health = Math.min(100, this.health + dt * 100 / D);
@@ -84,7 +84,7 @@ export class Villager {
     this.age += dt / D;
     if (prevChild !== this.isChild) { this.updateLook(); g.onGrownUp(this); }
     else if (this.isChild) this.char.setChildScale(0.55 + 0.45 * (this.age / ADULT_DAYS));
-    if (this.health <= 0) return g.killVillager(this, this.hunger <= 0 ? 'chết đói' : 'chết khát');
+    if (this.health <= 0) return g.killVillager(this, this.bitten && this.hunger > 0 && this.thirst > 0 ? 'chết vì vết thương do sói cắn' : this.hunger <= 0 ? 'chết đói' : 'chết khát');
     if (this.age > this.lifespan) return g.killVillager(this, 'qua đời vì tuổi già');
 
     // mở sương mù quanh người
@@ -207,7 +207,7 @@ export class Villager {
       const f = v.game.takeFood();
       if (!f) return false;
       v.status = 'Đang ăn';
-      v.anim('eat', 3, { tool: 'none', face: v.game.campfire() }).do((vv) => { vv.hunger = Math.min(100, vv.hunger + (f === 'meat' ? 70 : 55)); vv.updateLook(); });
+      v.anim('eat', 3, { tool: 'none', face: v.game.campfire() }).do((vv) => { vv.hunger = Math.min(100, vv.hunger + (f === 'meat' ? 60 : 50)); vv.updateLook(); });
     });
   }
   planDrink() {
@@ -216,8 +216,8 @@ export class Villager {
     this.status = 'Đi uống nước';
     this.goto(s.x, s.z).do((v) => {
       if (v.game.res.water < 1) return false;
-      v.game.res.water -= 1;
-      v.anim('drink', 2, { tool: 'jug' }).do((vv) => { vv.thirst = Math.min(100, vv.thirst + 60); vv.updateLook(); });
+      v.game.res.water = Math.max(0, v.game.res.water - 2);
+      v.anim('drink', 2, { tool: 'jug' }).do((vv) => { vv.thirst = Math.min(100, vv.thirst + 55); vv.updateLook(); });
     });
   }
   planSleep() {
