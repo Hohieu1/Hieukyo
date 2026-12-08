@@ -53,7 +53,7 @@ export function createHeightFn(seed) {
     const dr = riverDist(x, z);
     if (dr < 12) {
       let bed = -2.0 - N.noise(x * 0.1, z * 0.1) * 0.4;
-      for (const f of FORDS) { const df = Math.hypot(x - f[0], z - f[1]); if (df < 7) bed = lerp(-0.25, bed, smoothstep(3, 7, df)); }
+      for (const f of FORDS) { const df = Math.hypot(x - f[0], z - f[1]); if (df < 11) bed = lerp(-0.2, bed, smoothstep(6.5, 11, df)); }
       y = lerp(bed, y, smoothstep(3.2, 10, dr));
     }
     return y;

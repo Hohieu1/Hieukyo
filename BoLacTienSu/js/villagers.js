@@ -1,0 +1,412 @@
+// Dân làng: nhu cầu (đói, khát, mệt), công việc tự động, ngủ đêm, lớn lên, sinh sản, nhận lệnh trực tiếp.
+import * as THREE from 'three';
+import { Character, randomLook } from './character.js';
+import { DAY_LENGTH } from './environment.js';
+import { JOBS, FOODS, TOOL_BONUS, randomName } from './data.js';
+import { FOW } from './fow.js';
+
+let NEXT_ID = 1;
+export function setNextVillagerId(n) { NEXT_ID = Math.max(NEXT_ID, n); }
+const YEARS_PER_DAY = 7;
+const ADULT_DAYS = 2;
+
+export class Villager {
+  constructor(game, d = {}) {
+    this.game = game;
+    this.id = d.id || NEXT_ID++;
+    setNextVillagerId(this.id + 1);
+    this.female = d.female ?? Math.random() < 0.5;
+    this.name = d.name || randomName(this.female);
+    this.seed = d.seed ?? Math.floor(Math.random() * 1e9);
+    this.age = d.age ?? 3 + Math.random() * 2;     // tính theo ngày game
+    this.lifespan = d.lifespan ?? 12 + Math.random() * 3;
+    this.hunger = d.hunger ?? 80; this.thirst = d.thirst ?? 80; this.energy = d.energy ?? 90; this.health = d.health ?? 100;
+    this.job = d.job || 'idle';
+    this.workplace = d.workplace ?? null;
+    this.home = d.home ?? null;
+    this.carry = d.carry || null;
+    this.pos = new THREE.Vector3(d.x ?? 0, 0, d.z ?? 0);
+    this.heading = d.heading ?? Math.random() * 6.28;
+    this.look = randomLook(this.seed, this.female);
+    this.char = new Character(this.look, game.era);
+    this.char.root.userData.villager = this;
+    game.scene.add(this.char.root);
+    this.actions = []; this.cur = null; this.order = null;
+    this.status = 'Đang nghỉ';
+    this.speed = 2.6;
+    this.revealT = Math.random();
+    this.thinkCooldown = Math.random() * 0.5;
+    this.asleep = false;
+    this.updateLook();
+    this.place();
+  }
+  get isChild() { return this.age < ADULT_DAYS; }
+  get years() { return Math.floor(this.age * YEARS_PER_DAY); }
+  get jobName() { return this.isChild ? 'Trẻ em' : JOBS[this.job]?.name || this.job; }
+
+  updateLook() {
+    this.char.setEra(this.game.era);
+    this.char.setChildScale(this.isChild ? 0.55 + 0.45 * (this.age / ADULT_DAYS) : 1);
+    this.char.setTool(this.isChild ? 'none' : (this.cur?.tool || JOBS[this.job]?.tool || 'none'));
+    this.char.setCarry(this.carry?.type || null);
+  }
+  place() {
+    const w = this.game.world;
+    this.pos.y = Math.max(w.h(this.pos.x, this.pos.z), -0.35);
+    this.char.root.position.copy(this.pos);
+    this.char.root.rotation.y = this.heading;
+  }
+
+  // ---------------- Hàng đợi hành động ----------------
+  clear() {
+    if (this.cur?.release) this.cur.release();
+    for (const a of this.actions) if (a.release) a.release();
+    this.actions = []; this.cur = null; this.path = null;
+    this.releaseReservation();
+  }
+  releaseReservation() { if (this.reserved) { this.reserved.res = Math.max(0, (this.reserved.res || 1) - 1); this.reserved = null; } }
+  reserve(node) { this.releaseReservation(); node.res = (node.res || 0) + 1; this.reserved = node; }
+  goto(x, z, o = {}) { this.actions.push({ t: 'goto', x, z, ...o }); return this; }
+  anim(name, time, o = {}) { this.actions.push({ t: 'anim', name, time, ...o }); return this; }
+  do(fn) { this.actions.push({ t: 'do', fn }); return this; }
+
+  update(dt) {
+    const g = this.game;
+    // nhu cầu
+    const D = DAY_LENGTH;
+    if (!this.asleep) this.energy -= dt * 100 / (D * 0.8);
+    this.hunger -= dt * 100 / (D * 1.5);
+    this.thirst -= dt * 100 / (D * 1.2);
+    this.hunger = Math.max(0, this.hunger); this.thirst = Math.max(0, this.thirst); this.energy = Math.max(0, Math.min(100, this.energy));
+    if (this.hunger <= 0 || this.thirst <= 0) this.health -= dt * 100 / (D * 1.2);
+    else if (this.hunger > 30 && this.thirst > 30) this.health = Math.min(100, this.health + dt * 100 / D);
+    const prevChild = this.isChild;
+    this.age += dt / D;
+    if (prevChild !== this.isChild) { this.updateLook(); g.onGrownUp(this); }
+    else if (this.isChild) this.char.setChildScale(0.55 + 0.45 * (this.age / ADULT_DAYS));
+    if (this.health <= 0) return g.killVillager(this, this.hunger <= 0 ? 'chết đói' : 'chết khát');
+    if (this.age > this.lifespan) return g.killVillager(this, 'qua đời vì tuổi già');
+
+    // mở sương mù quanh người
+    this.revealT -= dt;
+    if (this.revealT <= 0 && !this.asleep) { this.revealT = 0.5; FOW.reveal(this.pos.x, this.pos.z, this.job === 'scout' ? 16 : 10); }
+
+    // hành động hiện tại
+    if (!this.cur) {
+      if (this.actions.length) this.start(this.actions.shift());
+      else {
+        this.thinkCooldown -= dt;
+        if (this.thinkCooldown <= 0) { this.thinkCooldown = 0.3 + Math.random() * 0.3; this.think(); }
+        this.char.anim = 'idle';
+      }
+    }
+    if (this.cur) this.step(dt);
+    this.char.update(dt, this.moving ? this.speed : 0);
+  }
+
+  start(a) {
+    this.cur = a;
+    this.moving = false;
+    if (a.t === 'goto') {
+      const p = this.game.nav.findPath(this.pos.x, this.pos.z, a.x, a.z);
+      if (!p) return this.fail('Không tìm được đường');
+      this.path = p; this.pathI = 0;
+    } else if (a.t === 'anim') {
+      a.left = a.time;
+      if (a.face) this.faceTo(a.face.x, a.face.z);
+      if (a.tool) this.char.setTool(a.tool);
+    }
+  }
+  fail(msg) {
+    this.lastFail = msg;
+    this.clear();
+    if (this.order) { this.order = null; this.game.ui?.toast(`${this.name}: ${msg}`, 'bad'); }
+  }
+  faceTo(x, z) { this.heading = Math.atan2(x - this.pos.x, z - this.pos.z); this.char.root.rotation.y = this.heading; }
+
+  step(dt) {
+    const a = this.cur;
+    if (a.t === 'do') {
+      this.cur = null;
+      const r = a.fn(this);
+      if (r === false) this.clear();
+      return;
+    }
+    if (a.t === 'anim') {
+      this.char.anim = a.name;
+      a.left -= dt;
+      const stop = a.tick ? a.tick(dt, this) : false;
+      if (a.left <= 0 || stop) this.cur = null;
+      return;
+    }
+    if (a.t === 'goto') {
+      const w = this.game.world;
+      const p = this.path[this.pathI];
+      if (!p) { this.cur = null; this.moving = false; return; }
+      const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
+      const inWater = w.h(this.pos.x, this.pos.z) < 0.1;
+      const sp = (a.run ? 4.2 : this.speed) * (inWater ? 0.55 : 1) * (this.isChild ? 0.8 : 1) * (this.carry ? 0.9 : 1);
+      const stepLen = sp * dt;
+      if (d <= stepLen) {
+        this.pos.x = p.x; this.pos.z = p.z; this.pathI++;
+        if (this.pathI >= this.path.length) { this.cur = null; this.moving = false; this.char.anim = 'idle'; }
+      } else {
+        this.pos.x += (dx / d) * stepLen; this.pos.z += (dz / d) * stepLen;
+        const want = Math.atan2(dx, dz);
+        let diff = want - this.heading; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
+        this.heading += diff * Math.min(1, dt * 10);
+      }
+      this.moving = true;
+      this.char.anim = a.run ? 'run' : 'walk';
+      if (a.reveal) { this.revealT -= dt; }
+      this.place();
+    }
+  }
+
+  // ---------------- Bộ não: tự quyết định việc tiếp theo ----------------
+  think() {
+    const g = this.game;
+    this.asleep = false;
+    this.char.root.visible = true;
+    if (this.order) { this.order = null; this.status = 'Hoàn thành lệnh'; }
+    const night = g.env.isNight;
+    // đang mang đồ → đem về kho trước
+    if (this.carry && !this.isChild) return this.planDeposit();
+    if (night && !this.isChild && !(this.job === 'hunt' && g.wolvesActive())) return this.planSleep();
+    if (night && this.isChild) return this.planSleep();
+    if (this.thirst < 40 && g.res.water >= 1) return this.planDrink();
+    if (this.hunger < 40 && g.foodTotal() >= 1) return this.planEat();
+    if (this.energy < 12) return this.planRest();
+    if (this.isChild) return this.planPlay();
+    if (this.job === 'scout') return this.planScout();
+    if (this.job === 'builder' || this.job === 'idle') { if (this.planBuild()) return; }
+    const plan = {
+      wood: () => this.planHarvest('tree'), berry: () => this.planHarvest('bush'), stone: () => this.planHarvest('rock'),
+      water: () => this.planWater(), hunt: () => this.planHunt(), farm: () => this.planFarm(), herd: () => this.planHerd(), craft: () => this.planCraft(),
+    }[this.job];
+    if (plan && this.workBuilding()) { if (plan() !== false) return; }
+    else if (plan && !this.workBuilding()) { this.job = 'idle'; this.workplace = null; this.updateLook(); }
+    // không có việc: giúp xây hoặc la cà quanh lửa trại
+    if (this.planBuild()) return;
+    this.planIdle();
+  }
+  workBuilding() { return this.game.buildings.get(this.workplace); }
+  toolMult() { const g = this.game; return g.res.tools > 0 ? TOOL_BONUS[g.era] : 1; }
+
+  planDeposit() {
+    const s = this.game.nearestStorage(this.pos.x, this.pos.z);
+    if (!s) { this.carry = null; this.updateLook(); return; }
+    this.status = 'Mang ' + this.game.resName(this.carry.type) + ' về kho';
+    this.goto(s.x, s.z).do((v) => { v.game.deposit(v); });
+  }
+  planEat() {
+    const s = this.game.nearestStorage(this.pos.x, this.pos.z);
+    if (!s) return;
+    this.status = 'Đi ăn';
+    this.goto(s.x, s.z).do((v) => {
+      const f = v.game.takeFood();
+      if (!f) return false;
+      v.status = 'Đang ăn';
+      v.anim('eat', 3, { tool: 'none', face: v.game.campfire() }).do((vv) => { vv.hunger = Math.min(100, vv.hunger + (f === 'meat' ? 70 : 55)); vv.updateLook(); });
+    });
+  }
+  planDrink() {
+    const s = this.game.nearestStorage(this.pos.x, this.pos.z);
+    if (!s) return;
+    this.status = 'Đi uống nước';
+    this.goto(s.x, s.z).do((v) => {
+      if (v.game.res.water < 1) return false;
+      v.game.res.water -= 1;
+      v.anim('drink', 2, { tool: 'jug' }).do((vv) => { vv.thirst = Math.min(100, vv.thirst + 60); vv.updateLook(); });
+    });
+  }
+  planSleep() {
+    const g = this.game;
+    let home = g.buildings.get(this.home);
+    if (!home || home.state === 'construct') { g.assignHome(this); home = g.buildings.get(this.home); }
+    if (home && home.state !== 'construct') {
+      const door = home.door();
+      this.status = 'Về nhà ngủ';
+      this.goto(door.x, door.z).do((v) => {
+        v.asleep = true; v.char.root.visible = false; v.status = 'Đang ngủ trong nhà';
+        v.anim('sleep', 9999, { tick: (dt, vv) => { vv.energy = Math.min(100, vv.energy + dt * 100 / (DAY_LENGTH * 0.25)); return !vv.game.env.isNight; } })
+          .do((vv) => { vv.asleep = false; vv.char.root.visible = true; });
+      });
+    } else {
+      const c = g.campfire();
+      const a = Math.random() * 6.28, r = 4 + Math.random() * 3;
+      this.status = 'Ngủ ngoài trời (thiếu nhà)';
+      this.goto(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r).do((v) => {
+        v.asleep = true;
+        v.anim('sleep', 9999, { tool: 'none', tick: (dt, vv) => { vv.energy = Math.min(100, vv.energy + dt * 100 / (DAY_LENGTH * 0.4)); return !vv.game.env.isNight; } })
+          .do((vv) => { vv.asleep = false; vv.updateLook(); });
+      });
+    }
+  }
+  planRest() {
+    const c = this.game.campfire(), a = Math.random() * 6.28;
+    this.status = 'Nghỉ mệt';
+    this.goto(c.x + Math.cos(a) * 3, c.z + Math.sin(a) * 3).anim('sit', 8, { tool: 'none', face: c, tick: (dt, v) => { v.energy = Math.min(100, v.energy + dt * 6); return false; } }).do((v) => v.updateLook());
+  }
+  planPlay() {
+    const g = this.game, home = g.buildings.get(this.home) || g.campfire();
+    const a = Math.random() * 6.28, r = 3 + Math.random() * 4;
+    this.status = 'Đang chơi đùa';
+    this.goto(home.x + Math.cos(a) * r, home.z + Math.sin(a) * r).anim(Math.random() < 0.5 ? 'dance' : 'idle', 2 + Math.random() * 3);
+  }
+  planIdle() {
+    const g = this.game, c = g.campfire();
+    const h = g.env.hour;
+    const a = Math.random() * 6.28, r = 3.5 + Math.random() * 6;
+    this.status = this.job === 'idle' ? 'Rảnh rỗi' : 'Không có việc phù hợp';
+    if (h > 17.5 && Math.random() < 0.6) {
+      this.status = 'Quây quần bên lửa trại';
+      return this.goto(c.x + Math.cos(a) * 3.2, c.z + Math.sin(a) * 3.2).anim(Math.random() < 0.3 ? 'dance' : 'sit', 6, { tool: 'none', face: c }).do((v) => v.updateLook());
+    }
+    this.goto(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r).anim(Math.random() < 0.3 ? 'talk' : 'idle', 2 + Math.random() * 3);
+  }
+  planBuild() {
+    const g = this.game;
+    const site = g.nearestConstruction(this.pos.x, this.pos.z);
+    if (!site) return false;
+    const p = site.workPoint(this.pos.x, this.pos.z);
+    this.status = 'Xây ' + site.name;
+    this.goto(p.x, p.z).anim('build', 8, { tool: 'hammer', face: site, tick: (dt) => site.addWork(dt * this.toolMult()) }).do((v) => v.updateLook());
+    return true;
+  }
+  planHarvest(kind) {
+    const g = this.game, b = this.workBuilding();
+    let mode = 'stone';
+    if (kind === 'rock') mode = b.mode || 'stone';
+    const node = g.findNode(kind, b.x, b.z, mode, this);
+    if (!node) {
+      this.status = kind === 'rock' && mode !== 'stone' ? `Chưa tìm thấy mỏ ${g.resName(mode)} (khám phá thêm)` : 'Hết tài nguyên gần trại';
+      return false;
+    }
+    this.reserve(node);
+    const ang = Math.atan2(this.pos.x - node.x, this.pos.z - node.z);
+    const off = kind === 'rock' ? 0.8 + node.s * 0.8 : kind === 'tree' ? 0.9 : 1.1;
+    const tx = node.x + Math.sin(ang) * off, tz = node.z + Math.cos(ang) * off;
+    const type = kind === 'tree' ? 'wood' : kind === 'bush' ? 'berry' : node.type;
+    const anim = kind === 'tree' ? 'chop' : kind === 'bush' ? 'gather' : 'mine';
+    const base = kind === 'tree' ? 6 : kind === 'bush' ? 4 : 7;
+    this.status = { tree: 'Đi chặt cây', bush: 'Đi hái quả', rock: 'Đi đào ' + g.resName(type).toLowerCase() }[kind];
+    this.goto(tx, tz).do((v) => {
+      if (!node.alive || node.amount <= 0) { v.releaseReservation(); return false; }
+      v.status = { tree: 'Đang chặt cây', bush: 'Đang hái quả', rock: 'Đang đào ' + g.resName(type).toLowerCase() }[kind];
+    }).anim(anim, base / this.toolMult(), { face: node, tool: JOBS[this.job].tool })
+      .do((v) => {
+        v.releaseReservation();
+        const n = g.harvestNode(kind, node, kind === 'rock' && type !== 'stone' ? 3 : 5 + g.era);
+        if (n <= 0) return false;
+        v.carry = { type, amount: n }; v.updateLook();
+      });
+  }
+  planWater() {
+    const g = this.game, b = this.workBuilding();
+    const sp = g.nearestShore(b.x, b.z);
+    if (!sp) { this.status = 'Không có nguồn nước gần chòi'; return false; }
+    this.status = 'Đi lấy nước';
+    this.goto(sp.x, sp.z).anim('fetch', 2.5 / this.toolMult(), { face: { x: sp.x + (sp.x - b.x), z: sp.z + (sp.z - b.z) }, tool: 'jug' })
+      .do((v) => { v.carry = { type: 'water', amount: 5 + g.era }; v.updateLook(); });
+  }
+  planHunt() {
+    const g = this.game, b = this.workBuilding();
+    const prey = g.wildlife.findPrey(b.x, b.z, 70);
+    if (!prey) { this.status = 'Không thấy thú săn (khám phá thêm)'; return false; }
+    prey.hunted = this.id;
+    this.status = 'Đi săn ' + (prey.kind === 'deer' ? 'hươu' : 'lợn rừng');
+    let tries = 0;
+    const approach = (v) => {
+      if (!prey.alive || prey.dead) { prey.hunted = 0; return false; }
+      const d = Math.hypot(prey.x - v.pos.x, prey.z - v.pos.z);
+      if (d > 7 && tries++ < 4) {
+        const ang = Math.atan2(v.pos.x - prey.x, v.pos.z - prey.z);
+        v.actions.unshift({ t: 'goto', x: prey.x + Math.sin(ang) * 5, z: prey.z + Math.cos(ang) * 5, run: tries > 1 }, { t: 'do', fn: approach });
+        return;
+      }
+      if (d > 10) { prey.hunted = 0; return false; }
+      v.status = 'Phóng giáo!';
+      v.actions.unshift({ t: 'anim', name: 'hunt', time: 1.1 / Math.min(1.5, v.toolMult()), face: prey, tool: 'spear' }, {
+        t: 'do', fn: (vv) => {
+          if (!prey.alive) return false;
+          g.wildlife.kill(prey);
+          vv.actions.unshift({ t: 'goto', x: prey.x, z: prey.z }, { t: 'anim', name: 'gather', time: 3, face: prey }, {
+            t: 'do', fn: (w) => { g.wildlife.remove(prey); w.carry = { type: 'meat', amount: prey.kind === 'deer' ? 9 + g.era * 2 : 7 + g.era * 2 }; w.updateLook(); },
+          });
+        },
+      });
+    };
+    this.do(approach);
+  }
+  planFarm() {
+    const g = this.game, b = this.workBuilding();
+    if (b.state === 'construct') return false;
+    const px = b.x + (Math.random() - 0.5) * 5, pz = b.z + (Math.random() - 0.5) * 5;
+    this.status = b.growth >= 1 ? 'Thu hoạch lúa' : 'Chăm sóc ruộng';
+    if (b.growth >= 1) {
+      return this.goto(px, pz).anim('gather', 3, { tool: 'hoe' }).do((v) => {
+        if (b.growth < 1) return false;
+        b.growth = 0; v.carry = { type: 'grain', amount: Math.round((10 + g.era * 3) * (g.bonus.farm || 1)) }; v.updateLook();
+      });
+    }
+    this.goto(px, pz).anim('farm', 6, { tool: 'hoe', tick: (dt) => { b.growth = Math.min(1, b.growth + dt * 0.022 * this.toolMult() * (g.bonus.farm || 1) * (g.env.weather === 'rain' ? 1.5 : 1)); return b.growth >= 1; } });
+  }
+  planHerd() {
+    const g = this.game, b = this.workBuilding();
+    if (b.state === 'construct') return false;
+    const px = b.x + (Math.random() - 0.5) * 4, pz = b.z + (Math.random() - 0.5) * 4;
+    this.status = 'Chăn dê';
+    this.goto(px, pz).anim('farm', 6, { tool: 'none', tick: (dt) => { b.growth = Math.min(1, b.growth + dt * 0.02 * this.toolMult()); return false; } })
+      .do((v) => { if (b.growth >= 1) { b.growth = 0; v.carry = { type: 'meat', amount: 6 + g.era * 2 }; v.updateLook(); } });
+  }
+  planCraft() {
+    const g = this.game, b = this.workBuilding();
+    if (b.state === 'construct') return false;
+    const need = g.toolRecipe();
+    if (!g.has(need)) { this.status = 'Thiếu nguyên liệu làm công cụ'; return false; }
+    if (g.res.tools >= g.cap('tools')) { this.status = 'Kho công cụ đã đầy'; return false; }
+    this.status = 'Đang làm công cụ';
+    const p = b.workPoint(this.pos.x, this.pos.z);
+    this.goto(p.x, p.z).do((v) => { if (!g.pay(need)) return false; }).anim('build', 10, { tool: 'hammer', face: b })
+      .do((v) => { g.addRes('tools', 1 + (g.era >= 2 ? 1 : 0), v.pos); });
+  }
+  planScout() {
+    const g = this.game;
+    const t = this.scoutTarget;
+    if (!t) { this.job = this.prevJob || 'idle'; this.updateLook(); return this.planIdle(); }
+    this.status = 'Đi trinh sát';
+    this.scoutTarget = null;
+    this.goto(t.x, t.z, { run: false }).do((v) => {
+      FOW.reveal(v.pos.x, v.pos.z, 18);
+      if (t.poi) g.explore.visit(t.poi, v);
+      else { g.ui?.toast(`${v.name} đã trinh sát xong một vùng mới`, 'good'); v.job = v.prevJob || 'idle'; v.updateLook(); }
+    });
+  }
+
+  // lệnh trực tiếp từ người chơi
+  commandMove(x, z) {
+    this.clear(); this.asleep = false; this.char.root.visible = true;
+    this.order = 'move'; this.status = 'Đi theo lệnh';
+    this.goto(x, z, { run: true }).anim('idle', 4);
+  }
+  commandHarvest(kind, node) {
+    this.clear(); this.order = 'harvest'; this.asleep = false; this.char.root.visible = true;
+    const type = kind === 'tree' ? 'wood' : kind === 'bush' ? 'berry' : node.type;
+    const tool = { wood: 'axe', berry: 'basket' }[type] || 'pick';
+    const anim = kind === 'tree' ? 'chop' : kind === 'bush' ? 'gather' : 'mine';
+    const ang = Math.atan2(this.pos.x - node.x, this.pos.z - node.z), off = kind === 'rock' ? 0.8 + node.s * 0.8 : 1;
+    this.status = 'Thu ' + this.game.resName(type).toLowerCase() + ' theo lệnh';
+    this.goto(node.x + Math.sin(ang) * off, node.z + Math.cos(ang) * off).anim(anim, 5, { face: node, tool })
+      .do((v) => { const n = v.game.harvestNode(kind, node, 5); if (n <= 0) return false; v.carry = { type, amount: n }; v.updateLook(); })
+      .do((v) => v.planDeposit());
+  }
+
+  serialize() {
+    return { id: this.id, name: this.name, female: this.female, seed: this.seed, age: this.age, lifespan: this.lifespan, hunger: this.hunger, thirst: this.thirst, energy: this.energy, health: this.health,
+      job: this.job === 'scout' ? (this.prevJob || 'idle') : this.job, workplace: this.workplace, home: this.home, carry: this.carry, x: this.pos.x, z: this.pos.z, heading: this.heading };
+  }
+  dispose() { this.clear(); this.game.scene.remove(this.char.root); }
+}
+
+export { FOODS };
