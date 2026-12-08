@@ -481,7 +481,7 @@ export class UI {
       case 'era': if (g.advanceEra()) this.refreshSheet(); return;
       case 'scoutdir': { const p = g.explore.frontier(+d.a); if (!p) return this.toast('Hướng này đã khám phá hết'); g.explore.sendScout(p.x, p.z); return this.refreshSheet(); }
       case 'depfocus': { const dp = this.deposits()[+d.i]; g.rig.follow = null; g.rig.focus(dp.x, dp.z, 40); return this.closeSheet(); }
-      case 'nestfocus': { const n = g.dinos.nests[+d.i]; if (!n) return; g.rig.follow = null; g.rig.focus(n.x, n.z, 30); this.closeSheet(); return g.select(n); }
+      case 'nestfocus': { const n = g.dinos.nests[+d.i]; if (!n) return; g.rig.follow = null; g.rig.focus(n.x, n.z, 34); this.closeSheet(); return g.select(n); }
       case 'poifocus': { const p = g.world.pois[+d.id]; g.rig.focus(p.x, p.z, 40); return this.closeSheet(); }
       case 'poisend': { const p = g.world.pois[+d.id]; g.explore.sendScout(p.x, p.z, p); return this.closeSheet(); }
       case 'trade': return g.explore.openTribe(+d.id);

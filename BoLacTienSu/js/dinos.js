@@ -125,7 +125,8 @@ class DinoRig {
 // ---------------- Tổ trứng ----------------
 const nestMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 function nestMesh(L, eggs) {
-  const p = [], r = 0.5 + Math.min(1.6, L * 0.09), er = 0.09 + Math.min(0.22, L * 0.016);
+  // trứng phóng to hơn thật cho dễ thấy trong game
+  const p = [], r = 0.8 + Math.min(1.8, L * 0.1), er = 0.2 + Math.min(0.3, L * 0.025);
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * Math.PI * 2;
     p.push(P.cyl(0.035, 0.05, r * 0.9, 4, i % 3 ? '#8a6a3e' : '#6e5230', [Math.cos(a) * r * 0.82, 0.12, Math.sin(a) * r * 0.82], 0.2, [Math.PI / 2, -a + 0.6, 0.3]));
@@ -137,7 +138,20 @@ function nestMesh(L, eggs) {
   }
   const m = new THREE.Mesh(mergeParts(p, { ao: 1 }), nestMat);
   m.castShadow = true; m.receiveShadow = true;
+  if (eggs > 0) { const s = new THREE.Sprite(eggIcon()); s.scale.set(1.3, 1.6, 1); s.position.y = r + 2.6; s.name = 'icon'; m.add(s); }
   return m;
+}
+// biểu tượng quả trứng lơ lửng trên tổ còn trứng
+let EGG_ICON = null;
+function eggIcon() {
+  if (EGG_ICON) return EGG_ICON;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 80;
+  const x = c.getContext('2d');
+  x.beginPath(); x.ellipse(32, 44, 22, 30, 0, 0, 7);
+  x.fillStyle = '#fff4d2'; x.fill(); x.lineWidth = 5; x.strokeStyle = '#7a4a1a'; x.stroke();
+  x.fillStyle = '#c9a46a'; for (const [a, b, r] of [[24, 34, 4], [40, 50, 5], [30, 60, 3], [42, 30, 3]]) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return (EGG_ICON = new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
 }
 
 let UID = 1;
@@ -235,7 +249,19 @@ export class Dinos {
     }
   }
   addNest(sp, x, z, eggs) {
-    if (!this.game.nav.walkable(x, z)) return null;
+    // chọn chỗ trống ít cây gần đó, rồi dọn cây bụi quanh tổ cho dễ thấy
+    const w = this.world;
+    let best = null;
+    for (let k = 0; k < 10; k++) {
+      const a = k * 2.4, r = k ? 2 + k * 1.5 : 0, xx = x + Math.cos(a) * r, zz = z + Math.sin(a) * r;
+      if (!this.game.nav.walkable(xx, zz) || w.h(xx, zz) < 0.6) continue;
+      const f = w.forestDensity(xx, zz) + w.slope(xx, zz);
+      if (!best || f < best.f) best = { x: xx, z: zz, f };
+      if (f < 0.3) break;
+    }
+    if (!best) return null;
+    x = best.x; z = best.z;
+    w.clearArea(x, z, 3.5, true);
     const n = { isNest: true, sp, x, z, eggs: eggs ?? 2 + Math.floor(Math.random() * 3), max: 5, regrow: 0, r: 1.2, mesh: null, taken: 0 };
     n.name = `Tổ trứng ${DINOS[sp].name}`;
     this.nests.push(n);
@@ -245,7 +271,7 @@ export class Dinos {
   nestVisual(n) {
     if (n.mesh) { this.game.scene.remove(n.mesh); n.mesh.geometry.dispose(); }
     n.mesh = nestMesh(SPEC[n.sp].L, Math.round(n.eggs));
-    n.mesh.position.set(n.x, this.world.h(n.x, n.z), n.z);
+    n.mesh.position.set(n.x, this.world.h(n.x, n.z) + 0.05, n.z);
     n.mesh.visible = false;
     this.game.scene.add(n.mesh);
   }
