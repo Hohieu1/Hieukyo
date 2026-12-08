@@ -13,6 +13,7 @@ import { Quests } from './quests.js';
 import { UI } from './ui.js';
 import { RES, RES_KEYS, FOODS, BUILDINGS, ERAS, JOBS } from './data.js';
 import { Character } from './character.js';
+import { loadHumans } from './humans.js';
 import { glowMat } from './models.js';
 import { ANIMAL_NAMES } from './wildlife.js';
 import { GameAudio } from './audio.js';
@@ -24,6 +25,8 @@ const SAVE_KEY = 'bolac3d.save.v2';      // v2: bản đồ lớn — bản lưu
 const OLD_SAVE_KEY = 'bolac3d.save.v1';
 const SETTINGS_KEY = 'bolac3d.settings.v1';
 const START_RES = { wood: 60, stone: 5, berry: 35, meat: 15, grain: 0, water: 40, tools: 0, copper: 0, iron: 0, gem: 0, fish: 0, hide: 0, flint: 0, gold: 0 };
+
+const _frus = new THREE.Frustum(), _m4 = new THREE.Matrix4();
 
 export class Game {
   constructor(canvas, setLoad) { this.canvas = canvas; this.setLoad = setLoad || (() => {}); }
@@ -45,6 +48,8 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 900);
     this.world = new World(this.scene, 1337, low, r);
     await this.world.build((p, t) => this.setLoad(0.12 + p * 0.68, t));
+    this.setLoad(0.8, 'Đang gọi dân làng…');
+    await loadHumans('./models/', (p) => this.setLoad(0.8 + p * 0.02, 'Đang gọi dân làng…'));
     this.setLoad(0.82, 'Đang tạo bầu trời…'); await tick();
     this.env = new Environment(this.scene, r, this.quality);
     this.rig = new CameraRig(this.camera, this.canvas, this.world);
@@ -481,6 +486,9 @@ export class Game {
     let rdt = Math.min(0.05, this.clock.getDelta());
     const dt = this.paused || !this.started ? 0 : rdt * this.speed;
     this.rig.update(rdt);
+    this.camera.updateMatrixWorld();
+    _frus.setFromProjectionMatrix(_m4.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    Character.view = { cam: this.camera.position, frustum: _frus };
     const sub = Math.max(1, Math.ceil(dt / 0.05));
     for (let i = 0; i < sub; i++) this.sim(dt / sub);
     if (!this.started) this.env.update(rdt * 0.3, this.rig.target, this.rig.dist);

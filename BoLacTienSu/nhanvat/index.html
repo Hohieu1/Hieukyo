@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Dân làng nam — mẫu nhân vật</title>
+<title>Nhân vật bộ lạc tiền sử</title>
 <style>
   :root { --bg:#1d1a16; --panel:rgba(28,24,19,.82); --ink:#efe6d8; --mute:#b5a690; --acc:#d9a35b; --line:rgba(239,230,216,.14); }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -35,11 +35,12 @@
 <body>
 <canvas id="c"></canvas>
 <header>
-  <h1>Dân làng nam — mẫu thử chất lượng</h1>
+  <h1 id="title">Nhân vật bộ lạc tiền sử</h1>
   <p>Kéo để xoay · chụm hai ngón để phóng to</p>
 </header>
 <div id="load"><div><div id="msg">Đang tải nhân vật…</div><div id="bar"><i></i></div></div></div>
 <div class="dock">
+  <div class="row" id="who"><span class="lbl">Nhân vật</span></div>
   <div class="row" id="body"><span class="lbl">Cơ thể</span></div>
   <div class="row" id="face"><span class="lbl">Khuôn mặt</span></div>
   <div class="row" id="view"><span class="lbl">Góc nhìn</span></div>
@@ -83,18 +84,25 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.minDistance = 0.35; controls.maxDistance = 8;
 controls.maxPolarAngle = Math.PI * 0.53;
 
-const VIEWS = {
-  full: { pos: [0.9, 1.25, 4.2], tgt: [0, 0.92, 0] },
-  face: { pos: [0.18, 1.62, 0.78], tgt: [0, 1.58, 0] },
-};
-let camTween = null;
-function goView(k) {
-  const v = VIEWS[k];
-  camTween = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(),
-               p1: new THREE.Vector3(...v.pos), t1: new THREE.Vector3(...v.tgt) };
-}
-camera.position.set(...VIEWS.full.pos); controls.target.set(...VIEWS.full.tgt);
+camera.position.set(0.9, 1.25, 4.2); controls.target.set(0, 0.92, 0);
 
+// mô hình từng nhân vật; trang đã đăng thay bằng địa chỉ tài sản
+const MODEL_URL = window.MODEL_URL || {};
+const WHO = [['man', 'Dân làng nam'], ['woman', 'Dân làng nữ'], ['boy', 'Bé trai'], ['girl', 'Bé gái'], ['warrior', 'Chiến binh'], ['cannibal', 'Bộ lạc ăn thịt người']];
+const BODY = [['idle','Đứng'],['walk','Đi bộ'],['run','Chạy'],['chop','Chặt cây'],['pickup','Nhặt đồ'],['work','Hái lượm'],['hammer','Đóng búa'],
+              ['fight','Đâm giáo'],['strike','Đánh rìu'],['carry','Vác đồ'],['talk','Nói chuyện'],['sit','Ngồi'],['eat','Ăn'],['dance','Nhảy múa'],['sleep','Ngủ'],['dead','Ngã xuống']];
+const FACE = [['face_idle','Tự nhiên'],['face_talk','Nói'],['face_smile','Cười'],['face_angry','Giận'],['face_effort','Gắng sức'],['face_shout','Hét'],['face_sleep','Nhắm mắt']];
+const PAIR = { chop: 'face_effort', fight: 'face_shout', strike: 'face_angry', hammer: 'face_effort', pickup: 'face_effort', work: 'face_effort',
+               talk: 'face_talk', eat: 'face_talk', dance: 'face_smile', sleep: 'face_sleep', dead: 'face_sleep' };
+const TOOL = { chop: 'Axe', strike: 'Axe', fight: 'Spear' };
+const MOVE = { walk: 1.37, run: 3.5, carry: 1.37 };   // m/s, để nền trôi theo bước chân
+
+let VIEWS = {}, camTween = null;
+function goView(k) {
+  const v = VIEWS[k]; if (!v) return;
+  camTween = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: v.pos.clone(), t1: v.tgt.clone() };
+  mark('view', k);
+}
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h;
@@ -102,44 +110,65 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-const BODY = [['idle','Đứng'],['walk','Đi bộ'],['run','Chạy'],['chop','Chặt cây'],['pickup','Nhặt đồ'],['work','Làm việc'],['fight','Chiến đấu'],['carry','Mang vác']];
-const FACE = [['face_idle','Tự nhiên'],['face_talk','Nói'],['face_smile','Cười'],['face_angry','Giận'],['face_effort','Gắng sức'],['face_shout','Hét']];
-const PAIR = { chop: 'face_effort', fight: 'face_shout', pickup: 'face_effort', work: 'face_effort', carry: 'face_effort' };
-const MOVE = { walk: 1.25, run: 3.6 };   // m/s, để nền trôi theo bước chân
-
-let mixer, actions = {}, curBody, curFace, tools = {}, model;
+const loader = new GLTFLoader();
+const cache = {};
+let cur = null, mixer, actions = {}, curBody, curFace, tools = {}, model, curView = 'full';
 const load = document.getElementById('load'), bar = document.querySelector('#bar i'), msg = document.getElementById('msg');
 
-new GLTFLoader().load('./models/danlang_nam.glb', (gltf) => {
-  model = gltf.scene;
-  model.traverse((o) => {
+function prepare(gltf) {
+  const m = gltf.scene;
+  m.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) {
-      const n = m.name || '';
-      if (n === 'Hair') { m.transparent = false; m.depthWrite = true; m.alphaTest = 0.28; m.alphaToCoverage = true; m.side = THREE.DoubleSide; m.roughness = 0.62; m.envMapIntensity = 0.35; m.polygonOffset = true; m.polygonOffsetFactor = -4; m.polygonOffsetUnits = -8; }
-      else if (n === 'Cornea') { m.transparent = true; m.opacity = 0.12; m.depthWrite = false; m.roughness = 0.03; o.castShadow = false; }
-      else if (n === 'Eyebrows' || n === 'Eyelashes') { m.transparent = true; m.depthWrite = false; m.alphaTest = 0.02; o.castShadow = false; }
-      else if (m.alphaTest > 0) { m.alphaToCoverage = true; m.side = THREE.DoubleSide; }
+    for (const mt of mats) {
+      const n = mt.name || '';
+      if (n === 'Hair') { mt.transparent = false; mt.depthWrite = true; mt.alphaTest = 0.28; mt.alphaToCoverage = true; mt.side = THREE.DoubleSide; mt.roughness = 0.62; mt.envMapIntensity = 0.35; }
+      else if (n === 'Cornea') { mt.transparent = true; mt.opacity = 0.12; mt.depthWrite = false; mt.roughness = 0.03; o.castShadow = false; }
+      else if (n === 'Eyebrows' || n === 'Eyelashes') { mt.transparent = true; mt.depthWrite = false; mt.alphaTest = 0.02; o.castShadow = false; }
+      else if (mt.alphaTest > 0) { mt.alphaToCoverage = true; mt.side = THREE.DoubleSide; }
       if (n === 'Eyes') o.castShadow = false;
     }
-    if (/^(Body0|Pelt0)/.test(o.name)) o.castShadow = false;
+    if (/^(Beard|PeltFuzz|Body0|Pelt0)/.test(o.name)) o.castShadow = false;
   });
-  model.traverse((o) => { if (o.name === 'Axe' || o.name === 'Spear') tools[o.name] = o; });
-  scene.add(model);
-  mixer = new THREE.AnimationMixer(model);
-  for (const clip of gltf.animations) {
-    const a = mixer.clipAction(clip);
-    if (clip.name.startsWith('face_')) a.setEffectiveWeight(1);
-    actions[clip.name] = a;
-  }
-  buildUI();
-  playBody('idle'); playFace('face_idle');
-  load.classList.add('gone');
-}, (e) => {
-  if (e.total) bar.style.width = (100 * e.loaded / e.total).toFixed(0) + '%';
-}, (err) => { msg.textContent = 'Không tải được mô hình: ' + err.message; });
+  return gltf;
+}
+
+function show(kind) {
+  if (kind === cur) return;
+  cur = kind; mark('who', kind);
+  document.getElementById('title').textContent = WHO.find((w) => w[0] === kind)[1];
+  const go = (gltf) => {
+    if (model) { scene.remove(model); mixer.stopAllAction(); }
+    model = gltf.scene; scene.add(model);
+    tools = {};
+    let head = null;
+    model.traverse((o) => { if (o.name === 'Axe' || o.name === 'Spear') tools[o.name] = o; if (o.isBone && o.name === 'head') head = o; });
+    mixer = new THREE.AnimationMixer(model); actions = {};
+    for (const clip of gltf.animations) {
+      const a = mixer.clipAction(clip);
+      if (clip.name === 'dead') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+      actions[clip.name] = a;
+    }
+    // góc máy theo chiều cao nhân vật
+    model.updateMatrixWorld(true);
+    const hp = new THREE.Vector3(); if (head) head.getWorldPosition(hp); else hp.set(0, 1.58, 0);
+    const H = hp.y + 0.2;
+    VIEWS = {
+      full: { pos: new THREE.Vector3(0.9, H * 0.7, H * 2.4), tgt: new THREE.Vector3(0, H * 0.52, 0) },
+      face: { pos: new THREE.Vector3(0.18, hp.y + 0.06, hp.z + 0.78), tgt: new THREE.Vector3(0, hp.y + 0.02, hp.z) },
+    };
+    curBody = null; curFace = null;
+    playBody('idle'); playFace('face_idle');
+    goView(curView);
+    load.classList.add('gone');
+  };
+  if (cache[kind]) return go(cache[kind]);
+  load.classList.remove('gone'); msg.textContent = 'Đang tải ' + WHO.find((w) => w[0] === kind)[1].toLowerCase() + '…'; bar.style.width = '0';
+  loader.load(MODEL_URL[kind] || `./models/${kind}.glb`, (g) => { cache[kind] = prepare(g); if (cur === kind) go(cache[kind]); },
+    (e) => { if (e.total) bar.style.width = (100 * e.loaded / e.total).toFixed(0) + '%'; },
+    (err) => { msg.textContent = 'Không tải được mô hình: ' + err.message; });
+}
 
 function fade(prev, next, t = 0.3) {
   next.reset().setEffectiveWeight(1).fadeIn(t).play();
@@ -148,9 +177,8 @@ function fade(prev, next, t = 0.3) {
 function playBody(k) {
   if (!actions[k]) return;
   fade(actions[curBody], actions[k]); curBody = k;
-  if (tools.Axe) tools.Axe.visible = k === 'chop';
-  if (tools.Spear) tools.Spear.visible = k === 'fight';
-  if (PAIR[k]) playFace(PAIR[k]); else if (['face_effort','face_shout'].includes(curFace)) playFace('face_idle');
+  for (const [n, o] of Object.entries(tools)) o.visible = TOOL[k] === n;
+  if (PAIR[k]) playFace(PAIR[k]); else if (Object.values(PAIR).includes(curFace)) playFace('face_idle');
   mark('body', k);
 }
 function playFace(k) {
@@ -158,23 +186,24 @@ function playFace(k) {
   fade(actions[curFace], actions[k], 0.25); curFace = k; mark('face', k);
 }
 function mark(row, k) {
-  for (const b of document.querySelectorAll(`#${row} button`)) b.classList.toggle('on', b.dataset.k === k);
+  for (const b of document.querySelectorAll(`#${row} button`)) if (b.dataset.k !== 'spin') b.classList.toggle('on', b.dataset.k === k);
 }
-function buildUI() {
+(function buildUI() {
   const add = (row, k, label, fn) => {
     const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.onclick = () => fn(k);
     document.getElementById(row).append(b);
   };
+  WHO.forEach(([k, l]) => add('who', k, l, show));
   BODY.forEach(([k, l]) => add('body', k, l, playBody));
   FACE.forEach(([k, l]) => add('face', k, l, playFace));
-  add('view', 'full', 'Toàn thân', (k) => { goView(k); mark('view', k); });
-  add('view', 'face', 'Cận mặt', (k) => { goView(k); mark('view', k); });
+  add('view', 'full', 'Toàn thân', (k) => { curView = k; goView(k); });
+  add('view', 'face', 'Cận mặt', (k) => { curView = k; goView(k); });
   add('view', 'spin', 'Tự xoay', () => {
     controls.autoRotate = !controls.autoRotate;
     document.querySelector('#view [data-k=spin]').classList.toggle('on', controls.autoRotate);
   });
-  mark('view', 'full');
-}
+})();
+show(new URLSearchParams(location.search).get('who') || 'man');
 
 // nền đất có vân để thấy nhân vật đi/chạy
 const tex = (() => {

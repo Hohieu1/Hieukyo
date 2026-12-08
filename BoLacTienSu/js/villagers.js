@@ -31,7 +31,7 @@ export class Villager {
     this.pos = new THREE.Vector3(d.x ?? 0, 0, d.z ?? 0);
     this.heading = d.heading ?? Math.random() * 6.28;
     this.look = randomLook(this.seed, this.female);
-    this.char = new Character(this.look, game.era);
+    this.char = new Character(this.look, game.era, { kind: this.kindOf() });
     this.char.onHit = (a) => this.game.audio?.work(a, this.pos.x, this.pos.z);
     this.char.root.userData.villager = this;
     game.scene.add(this.char.root);
@@ -44,12 +44,14 @@ export class Villager {
     this.updateLook();
     this.place();
   }
+  kindOf() { return this.isChild ? (this.female ? 'girl' : 'boy') : this.female ? 'woman' : this.job === 'warrior' ? 'warrior' : 'man'; }
   get isChild() { return this.age < ADULT_DAYS; }
   get years() { return Math.floor(this.age < ADULT_DAYS ? (this.age / ADULT_DAYS) * 15 : 15 + (this.age - ADULT_DAYS) * 2.2); }
   get jobName() { return this.isChild ? 'Trẻ em' : JOBS[this.job]?.name || this.job; }
 
   updateLook() {
     const g = this.game;
+    this.char.setKind(this.kindOf());
     this.char.setEra(g.era);
     this.char.setChildScale(this.isChild ? 0.55 + 0.45 * (this.age / ADULT_DAYS) : 1);
     let tool = this.isChild ? 'none' : (this.cur?.tool || JOBS[this.job]?.tool || 'none');

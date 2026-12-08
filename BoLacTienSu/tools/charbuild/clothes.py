@@ -99,7 +99,8 @@ def radial_hit(bvh, center, ang, z, far=0.6):
 
 
 # ------------------------------------------------------------------ dựng
-def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel, to_b, make_mesh, attach):
+def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel, to_b, make_mesh, attach, outfit=None):
+    O = outfit or dict(kilt=0.38, pelt='sash', wraps=True, cuffs=True, necklace='teeth5')
     cb = to_b(coords)
     body_b = cb[:13380]
     Wb = W[:13380]
@@ -117,8 +118,9 @@ def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel
     root = J('root')
     center = np.array([0.0, (hipL[1] + J('upperleg01.R')[1]) / 2 - 0.005])
     waist_z = J('spine04')[2] + 0.01
-    hem_z = kneeL[2] + (hipL[2] - kneeL[2]) * 0.38
-    tex_leather = pbr_set('hide', 'brown_leather', tint=(1.05, 0.88, 0.7), sat=0.8, rough_mul=1.0, rough_add=0.08)
+    S = J('upperarm01.L')[2] / 1.386          # tỉ lệ so với người nam mẫu (trẻ em nhỏ hơn)
+    hem_z = kneeL[2] + (hipL[2] - kneeL[2]) * O['kilt']
+    tex_leather = pbr_set('hidedark' if O.get('kilt_dark') else 'hide', 'brown_leather', tint=(0.62, 0.5, 0.42) if O.get('kilt_dark') else (1.05, 0.88, 0.7), sat=0.8, rough_mul=1.0, rough_add=0.08)
     tex_dark = pbr_set('strap', 'fabric_leather_02', tint=(0.62, 0.47, 0.36), sat=0.8, rough_add=0.05)
     tex_fur = pbr_set('fur', 'curly_teddy_natural', tint=(0.5, 0.39, 0.29), sat=0.75, rough_add=0.1)
     tex_wrap = pbr_set('wrap', 'fabric_leather_02', tint=(0.85, 0.66, 0.5), sat=0.8, rough_add=0.1)
@@ -143,6 +145,7 @@ def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel
         n = 0.5 * math.sin(3 * a + phase[0]) + 0.3 * math.sin(7 * a + phase[1])
         return -0.045 * (1 - tri) - 0.012 * n + 0.07 * slit
     A0, SPAN = math.pi / 2 - 0.12, 2 * math.pi + 0.34   # bắt đầu ở hông trái, quấn quanh, chồng mép 0.34 rad
+    prev_r = {}
     for j in range(NZ + 1):
         t = j / NZ
         for i in range(NA + 1):
@@ -152,6 +155,8 @@ def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel
             ze = hem_z + hem_off(a)
             z = zb + (ze - zb) * t
             r = radial_hit(skirt_bvh, center, a, z, 0.3) or radial_hit(body_bvh, center, a, z, 0.3) or 0.16
+            r = max(r, prev_r.get(i, 0))           # vải rủ thẳng xuống, không bó vào giữa hai chân
+            prev_r[i] = r
             # nếp gấp: rủ xuống càng sâu ở dưới, nếp nhỏ dồn dưới thắt lưng
             fold = (0.55 * math.sin(11 * a + phase[2]) + 0.3 * math.sin(19 * a + phase[3] + t * 2) + 0.15 * math.sin(31 * a)) * (0.004 + 0.016 * t ** 1.3)
             gather = 0.0035 * math.sin(36 * a) * (1 - t) ** 3
@@ -217,11 +222,30 @@ def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel
     SK.make_pbr(belt, 'Strap', tex_dark[0], tex_dark[1], tex_dark[2], normal_strength=1.0, double=True)
     made['Belt'] = belt
 
-    # ---------- 3) tấm lông thú vắt vai trái, chéo ngực xuống hông phải
     bfq = [f[0] for f, g in zip(faces, groups) if g == 'body']
     tf = np.array([f if len(f) == 4 else f + [f[-1]] for f in bfq])
     tc = cb[tf].mean(1)       # tâm mặt (Blender)
     shL = J('shoulder01.L'); shR = J('shoulder01.R'); chest = J('spine02')
+    if O.get('pelt') == 'sash':
+        _pelt_sash(made, tf, tc, cb, body_b, Wb, J, shL, center, waist_z, arm, bone_names, attach, tex_fur)
+    elif O.get('pelt') == 'mantle':
+        _pelt_mantle(made, tf, tc, cb, body_b, Wb, W, J, S, arm, bone_names, attach, tex_fur)
+    if O.get('chest'):
+        _chest_wrap(made, tf, tc, cb, body_b, Wb, W, J, S, arm, bone_names, attach, tex_leather)
+    if O.get('wraps'):
+        _leg_wraps(made, tf, tc, cb, body_b, Wb, J, S, body_bvh, arm, bone_names, attach, tex_wrap)
+    if O.get('cuffs'):
+        _cuffs(made, tf, tc, cb, body_b, Wb, J, arm, bone_names, attach, tex_dark)
+    _necklace(made, body_bvh, body_b, Wb, J, S, arm, bone_names, attach, O.get('necklace', 'teeth5'))
+    if O.get('headband'):
+        _headband(made, objs, body_b, Wb, J, S, arm, bone_names, attach, tex_dark, O['headband'])
+    objs.update(made)
+    return made
+
+
+def _pelt_sash(made, tf, tc, cb, body_b, Wb, J, shL, center, waist_z, arm, bone_names, attach, tex_fur):
+    """Tấm lông thú vắt vai trái, chéo ngực xuống hông phải."""
+    chest = J('spine02')
     p0 = shL + np.array([0.0, 0.0, 0.05]); p1 = np.array([center[0] - 0.1 * np.sign(shL[0]) * -1, chest[1], waist_z + 0.02])
     p1[0] = -abs(shL[0]) * 0.55 * np.sign(shL[0])
     p1[1] = p0[1]
@@ -256,9 +280,12 @@ def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel
     made['Pelt'] = pelt
     made['PeltFuzz'] = _fur_shells(pelt, arm, Wp, bone_names, attach, tex_fur[0])
 
-    # ---------- 4) xà cạp quấn chân + dây buộc chéo
+
+
+def _leg_wraps(made, tf, tc, cb, body_b, Wb, J, S, body_bvh, arm, bone_names, attach, tex_wrap):
+    """Xà cạp da quấn cẳng chân + dây buộc xoắn."""
     ankle = J('foot.L')
-    shin_top = ankle[2] + 0.17
+    shin_top = ankle[2] + 0.17 * S
     sel = tc[:, 2] < shin_top
     wf = tf[sel]
     used = np.unique(wf); remap = {int(o): n for n, o in enumerate(used)}
@@ -277,7 +304,7 @@ def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel
     # dây buộc xoắn quanh cẳng chân
     cords = []
     for side in ('L', 'R'):
-        a0 = J('foot.' + side); top = a0[2] + 0.16
+        a0 = J('foot.' + side); top = a0[2] + 0.16 * S
         pts = []
         for k in range(90):
             t = k / 89; z = a0[2] + 0.015 + (top - a0[2] - 0.015) * t
@@ -293,7 +320,10 @@ def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel
     SK.make_pbr(cords[0], 'Cord', (0.16, 0.11, 0.07), rough=0.8)
     made['Cords'] = cords[0]
 
-    # ---------- 5) bao cổ tay da
+
+
+def _cuffs(made, tf, tc, cb, body_b, Wb, J, arm, bone_names, attach, tex_dark):
+    """Bao cổ tay da."""
     cuffs = []
     for side in ('L', 'R'):
         w = J('wrist.' + side); e = J('lowerarm01.' + side)
@@ -317,7 +347,10 @@ def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel
         SK.make_pbr(cuff, 'Cuff', tex_dark[0], tex_dark[1], tex_dark[2], double=True)
         made['Cuffs'] = cuff
 
-    # ---------- 6) vòng cổ dây da + răng thú
+
+
+def _necklace(made, body_bvh, body_b, Wb, J, S, arm, bone_names, attach, kind):
+    """Vòng cổ dây da: răng thú (5/9), xương (bones), hạt (beads) hoặc một chiếc nanh (tooth1)."""
     nk = J('neck01'); nz = nk[2] + 0.01
     pts = []
     for k in range(80):
@@ -327,9 +360,15 @@ def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel
     pts.append(pts[0])
     neck = _tube('Necklace', pts, 0.0024)
     teeth = []
-    for q, a in enumerate(np.linspace(-0.5, 0.5, 5)):
+    n, spread, L0, col = {'teeth5': (5, 0.5, 0.034, None), 'teeth9': (9, 0.85, 0.042, None), 'bones': (11, 1.0, 0.05, None),
+                          'beads': (13, 1.1, 0.0, None), 'tooth1': (1, 0.0, 0.03, None)}[kind]
+    for q, a in enumerate(np.linspace(-spread, spread, n)):
         p = np.array(pts[int((a / (2 * math.pi)) % 1 * 80)])
-        teeth.append(_tooth(f'Tooth{q}', p + np.array([0, -0.004, -0.004]), 0.034 - 0.008 * abs(a) * 2, a))
+        if kind == 'beads':
+            teeth.append(_blob(f'Tooth{q}', p + np.array([0, -0.003, -0.006]), (0.0065 * S, 0.0055 * S, 0.0065 * S), 0.1, seed=q))
+        else:
+            L = (L0 - 0.008 * abs(a) * 2) * S * (1.35 if kind == 'bones' and q % 2 == 0 else 1.0)
+            teeth.append(_tooth(f'Tooth{q}', p + np.array([0, -0.004, -0.004]), L, a))
     bpy.ops.object.select_all(action='DESELECT')
     for o in teeth: o.select_set(True)
     bpy.context.view_layer.objects.active = teeth[0]; bpy.ops.object.join()
@@ -338,10 +377,172 @@ def build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel
     SK.make_pbr(neck, 'Thong', (0.12, 0.08, 0.05), rough=0.75)
     Wt = weights_nearest(teeth[0], body_b, Wb, k=12)
     attach(teeth[0], arm, Wt, bone_names)
-    SK.make_pbr(teeth[0], 'Bone', (0.78, 0.72, 0.6), rough=0.45)
+    SK.make_pbr(teeth[0], 'Bone', (0.55, 0.32, 0.22) if kind == 'beads' else (0.78, 0.72, 0.6), rough=0.45)
     made['Necklace'] = neck; made['Teeth2'] = teeth[0]
-    objs.update(made)
-    return made
+
+
+def _arm_weight(W, tf, bone_names, prefixes):
+    cols = [i for i, b in enumerate(bone_names) if b.startswith(prefixes)]
+    return W[tf][:, :, cols].sum(-1).mean(1)
+
+
+def _skin_piece(name, tf, sel, cb, body_b, Wb, arm, bone_names, attach, off, uv, thick, smooth=None):
+    """Lấy một vùng mặt của lưới thân, đẩy ra ngoài theo pháp tuyến, làm dày, gắn xương.
+    smooth=(mặt thân, số lần, khe hở): làm phẳng như tấm da căng (không ôm sát khe), rồi đẩy ra ngoài da."""
+    pf_all = tf[sel]
+    used = np.unique(pf_all); remap = {int(o): n for n, o in enumerate(used)}
+    pv = cb[used].copy()
+    ob = mesh_from(name, pv, [_uniq([remap[int(i)] for i in f]) for f in pf_all])
+    nrm = np.array([v.normal for v in ob.data.vertices])
+    o = off(pv) if callable(off) else off
+    ob.data.vertices.foreach_set('co', (pv + nrm * np.asarray(o).reshape(-1, 1)).astype(np.float32).ravel())
+    if smooth:
+        faces_all, it, gap = smooth
+        bm = bmesh.new(); bm.from_mesh(ob.data)
+        for _ in range(it):
+            bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if not v.is_boundary], factor=0.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        bm.to_mesh(ob.data); bm.free()
+        tree = BVHTree.FromPolygons([tuple(p) for p in body_b], [tuple(_uniq(list(f))) for f in faces_all])
+        for v in ob.data.vertices:
+            loc, nrm, _, _ = tree.find_nearest(v.co)
+            if loc is None: continue
+            d = (v.co - loc).dot(nrm)
+            if d < gap: v.co = v.co + nrm * (gap - d)
+        ob.data.update()
+    uv(ob)
+    solidify(ob, thick)
+    Wx = weights_nearest(ob, body_b, Wb, k=6)
+    attach(ob, arm, Wx, bone_names)
+    return ob, Wx
+
+
+def _pelt_mantle(made, tf, tc, cb, body_b, Wb, W, J, S, arm, bone_names, attach, tex_fur):
+    """Áo choàng lông thú phủ hai vai, sau lưng dài hơn trước ngực, mép lởm chởm."""
+    shL, shR = J('shoulder01.L'), J('shoulder01.R'); nk = J('neck01'); sp = J('spine02')
+    armw = _arm_weight(W, tf, bone_names, ('upperarm', 'lowerarm', 'wrist', 'finger'))
+    ang = np.arctan2(tc[:, 0], tc[:, 1] - sp[1])
+    jag = 0.028 * S * np.sin(ang * 11 + 0.7) + 0.016 * S * np.sin(ang * 23 + 2.1)
+    back = tc[:, 1] > sp[1] + 0.02 * S
+    zt = (shL[2] + shR[2]) / 2
+    lo = np.where(back, zt - 0.3 * S, zt - 0.11 * S) + jag
+    near_sh = np.minimum(np.linalg.norm(tc - shL, axis=1), np.linalg.norm(tc - shR, axis=1)) < 0.12 * S
+    sel = (tc[:, 2] > lo) & (tc[:, 2] < nk[2] + 0.03 * S) & ((armw < 0.3) | near_sh)
+    pelt, Wp = _skin_piece('Pelt', tf, sel, cb, body_b, Wb, arm, bone_names, attach,
+                           lambda pv: 0.011 + 0.004 * RNG.random(len(pv)), lambda ob: _planar_uv(ob, 0.3), 0.007)
+    SK.make_pbr(pelt, 'Fur', tex_fur[0], tex_fur[1], tex_fur[2], normal_strength=1.4, double=True)
+    made['Pelt'] = pelt
+    made['PeltFuzz'] = _fur_shells(pelt, arm, Wp, bone_names, attach, tex_fur[0], layers=6, length=0.018)
+
+
+def _chest_wrap(made, tf, tc, cb, body_b, Wb, W, J, S, arm, bone_names, attach, tex):
+    """Dải da thú quấn ngực (nữ, bé gái)."""
+    sp2 = J('spine02'); ua = J('upperarm01.L')
+    armw = _arm_weight(W, tf, bone_names, ('upperarm', 'lowerarm', 'shoulder01'))
+    ang = np.arctan2(tc[:, 0], tc[:, 1] - sp2[1])
+    z_lo = sp2[2] - 0.035 * S + 0.01 * S * np.sin(ang * 9 + 1.0)
+    z_hi = ua[2] - 0.03 * S
+    sel = (tc[:, 2] > z_lo) & (tc[:, 2] < z_hi) & (armw < 0.3)
+    wrap, _ = _skin_piece('Chest', tf, sel, cb, body_b, Wb, arm, bone_names, attach, 0.004, lambda ob: _cyl_uv(ob, 0.25), 0.004,
+                          smooth=(tf, 14, 0.009 * S))
+    m = SK.make_pbr(wrap, 'ChestHide', tex[0], tex[1], tex[2], normal_strength=1.0, double=True)
+    made['Chest'] = wrap
+
+
+def _taper(name, pts, r0, r1, seg=8):
+    """Ống thuôn dọc theo đường cong (sừng, cán)."""
+    vs, fs = [], []
+    pts = [np.array(p, float) for p in pts]; n = len(pts)
+    for k, p in enumerate(pts):
+        tdir = pts[min(k + 1, n - 1)] - pts[max(k - 1, 0)]; tdir /= np.linalg.norm(tdir) + 1e-9
+        a = np.cross(tdir, [0, 0, 1.0])
+        if np.linalg.norm(a) < 1e-3: a = np.cross(tdir, [1.0, 0, 0])
+        a /= np.linalg.norm(a); b = np.cross(tdir, a)
+        r = r0 + (r1 - r0) * (k / (n - 1)) ** 0.9
+        for q in range(seg):
+            th = q / seg * 2 * math.pi
+            vs.append(tuple(p + (a * math.cos(th) + b * math.sin(th)) * r))
+    for k in range(n - 1):
+        for q in range(seg):
+            a0 = k * seg + q; a1 = k * seg + (q + 1) % seg
+            fs.append((a0, a1, a1 + seg, a0 + seg))
+    fs.append(tuple(range(seg - 1, -1, -1)))
+    return mesh_from(name, vs, fs)
+
+
+def _feather(name, base, d, length, width, seed=0):
+    """Lông vũ: sống lông + phiến lông thuôn hai bên, hơi cong."""
+    rng = np.random.default_rng(seed)
+    d = d / np.linalg.norm(d)
+    side = np.cross(d, [0, 1.0, 0]); side /= np.linalg.norm(side) + 1e-9
+    bend = np.cross(side, d)
+    vs, fs = [], []
+    nn = 14
+    for k in range(nn + 1):
+        t = k / nn
+        c = base + d * length * t + bend * 0.12 * length * t * t
+        w = width * (math.sin(math.pi * min(1, t * 1.15)) ** 0.7) * (0.25 if t < 0.12 else 1) * (1 + 0.1 * rng.standard_normal())
+        notch = 0.6 if abs(t - 0.55 - 0.1 * seed % 0.3) < 0.04 else 1.0
+        vs += [tuple(c - side * w * notch), tuple(c), tuple(c + side * w)]
+    for k in range(nn):
+        a = 3 * k
+        fs += [(a, a + 1, a + 4, a + 3), (a + 1, a + 2, a + 5, a + 4)]
+    ob = mesh_from(name, vs, fs)
+    solidify(ob, 0.0012)
+    return ob
+
+
+def _headband(made, objs, body_b, Wb, J, S, arm, bone_names, attach, tex_dark, kind):
+    """Băng đầu da, ôm ngoài tóc; gắn lông vũ (chiến binh) hoặc sừng xương (bộ lạc ăn thịt người)."""
+    from mathutils.bvhtree import BVHTree
+    dg = bpy.context.evaluated_depsgraph_get()
+    trees = [BVHTree.FromObject(objs[n], dg) for n in ('Body', 'Hair') if n in objs]
+    hd = J('head'); eye = J('eye.L')
+    c0 = np.array([0.0, hd[1] + 0.012 * S, eye[2] + 0.06 * S])
+    pts = []
+    for k in range(64):
+        a = k / 64 * 2 * math.pi
+        d = Vector((math.sin(a), -math.cos(a), 0))
+        cz = Vector((c0[0], c0[1], c0[2] + 0.025 * S * (1 - math.cos(a)) / 2))
+        best = 0.08 * S
+        for t in trees:
+            hit = t.ray_cast(cz + d * 0.3, -d, 0.3)
+            if hit[0] is not None: best = max(best, (hit[0] - cz).length)
+        pts.append(tuple(cz + d * (best + 0.005 * S)))
+    pts.append(pts[0])
+    parts = [_tube('Headband', pts, 0.0075 * S, seg=7)]
+    SK.make_pbr(parts[0], 'Band', tex_dark[0], tex_dark[1], tex_dark[2], double=True)
+    back = np.array(pts[32]); P = np.array(pts)
+    if kind == 'feathers':
+        cols = [(0.82, 0.78, 0.7), (0.45, 0.16, 0.08), (0.8, 0.76, 0.68)]
+        for q, (dx, tilt) in enumerate(((-0.025, -0.35), (0.0, 0.0), (0.025, 0.35))):
+            d = np.array([math.sin(tilt) * 0.5, 0.55, 1.0])
+            f = _feather(f'Feather{q}', back + np.array([dx * S, 0.004, 0.005]), d, (0.2 - 0.03 * abs(q - 1)) * S, 0.018 * S, seed=q)
+            SK.make_pbr(f, f'Feather{q}', cols[q], rough=0.6, double=True)
+            parts.append(f)
+    elif kind == 'horns':
+        for sgn, idx in ((1, 16), (-1, 48)):
+            b0 = np.array(pts[idx])
+            out = np.array([sgn * 1.0, 0.1, 0.0]); up = np.array([0, 0, 1.0])
+            hp = []
+            for k in range(12):
+                t = k / 11
+                dirv = out * (1 - t) * 0.8 + up * (0.3 + t)
+                hp.append(b0 + (out * 0.06 * t + up * 0.17 * t * t + up * 0.04 * t) * S)
+            h = _taper(f'Horn{sgn}', hp, 0.017 * S, 0.002 * S)
+            SK.make_pbr(h, 'HornBone', (0.8, 0.75, 0.64), rough=0.5)
+            parts.append(h)
+        # mảnh xương sọ nhỏ giữa trán
+        fr = np.array(pts[0])
+        sk = _blob('BoneCharm', fr + np.array([0, -0.006 * S, 0.0]), (0.016 * S, 0.008 * S, 0.02 * S), 0.3, seed=4)
+        SK.make_pbr(sk, 'HornBone2', (0.8, 0.75, 0.64), rough=0.5)
+        parts.append(sk)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts: o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join()
+    band = parts[0]; band.name = 'Headband'
+    Wh = weights_nearest(band, body_b, Wb, k=14)
+    attach(band, arm, Wh, bone_names)
+    made['Headband'] = band
 
 
 def _uniq(f):

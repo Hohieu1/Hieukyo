@@ -1,5 +1,7 @@
-"""Dựng nhân vật dân làng nam thời tiền sử bằng Blender (bpy) từ dữ liệu MakeHuman CC0, rồi xuất GLB.
-Chạy:  MH_DATA=... MH_ASSETS=... PH_TEX=... python build.py out.glb [render.png]"""
+"""Dựng nhân vật thời tiền sử bằng Blender (bpy) từ dữ liệu MakeHuman CC0, rồi xuất GLB.
+Chạy:  MH_DATA=... MH_ASSETS=... PH_TEX=... CB_VARIANT=man python build.py out.glb [game.glb]
+Biến thể: xem variants.py (man, woman, boy, girl, warrior, cannibal).
+Tệp thứ hai (nếu có) là bản nhẹ cho game: lưới giảm, bỏ lớp lông dạng vỏ, bỏ lông mi/lưỡi."""
 import os, sys, math, json
 import numpy as np
 import bpy, bmesh
@@ -11,9 +13,12 @@ import clothes as CL
 import anims as AN
 import skin as SK
 import tools as TL
+from variants import VARIANTS
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'villager_male.glb'
-RENDER = sys.argv[2] if len(sys.argv) > 2 else None
+GAME_OUT = sys.argv[2] if len(sys.argv) > 2 else None
+VARIANT = os.environ.get('CB_VARIANT', 'man')
+V = VARIANTS[VARIANT]
 WORK = os.environ.get('CB_WORK', '/tmp/cb')
 os.makedirs(WORK, exist_ok=True)
 
@@ -48,7 +53,7 @@ def make_mesh(name, verts, faces, uvs=None, face_uv_idx=None, smooth=True):
 
 
 # ------------------------------------------------------------------ người
-PROFILE = dict(gender=1.0, age=0.5, muscle=0.68, weight=0.52, height=0.56, proportions=0.8, race={'asian': 0.85, 'african': 0.15})
+PROFILE = V['profile']
 
 
 def build():
@@ -56,7 +61,7 @@ def build():
     sc = bpy.context.scene
     base_v, base_vt, faces, groups = mh.read_obj(os.path.join(mh.MH, '3dobjs', 'base.obj'))
     tg = mh.macro_targets(**PROFILE)
-    tg += SK.face_targets()
+    tg += V['face']
     coords = mh.apply_targets(base_v, tg)
     # đặt chân chạm đất
     body_idx = [i for i, g in enumerate(groups) if g == 'body']
@@ -99,22 +104,24 @@ def build():
     bf = [faces[i] for i in body_idx]
     body = make_mesh('Body', to_b(coords[:13380]), [f[0] for f in bf], base_vt, [f[1] for f in bf])
     attach(body, arm, W[:13380], bone_names)
-    sk = SK.skin_material(body, coords, skel)
+    sk = SK.skin_material(body, coords, skel, skin_file=V['skin'], tone=V['tone'], has_beard=V['beard'], paint=V['paint'])
+    SK.HAIR_COL = V['hair_col']
 
     # ---------------- mắt, lông mày, lông mi, răng, lưỡi, tóc
     parts = [
         (os.path.join(mh.MH, 'eyes/high-poly/high-poly.mhclo'), os.path.join(mh.MH, 'eyes/materials/brown.mhmat'), 'Eyes'),
-        (os.path.join(mh.ASSETS, 'eyebrows/eyebrow010/eyebrow010.mhclo'), None, 'Eyebrows'),
-        (os.path.join(mh.ASSETS, 'eyelashes/eyelashes01/eyelashes01.mhclo'), None, 'Eyelashes'),
+        (os.path.join(mh.ASSETS, f"eyebrows/{V['brows']}/{V['brows']}.mhclo"), None, 'Eyebrows'),
+        (os.path.join(mh.ASSETS, f"eyelashes/{V['lashes']}/{V['lashes']}.mhclo"), None, 'Eyelashes'),
         (os.path.join(mh.ASSETS, 'teeth/teeth_base/teeth_base.mhclo'), None, 'Teeth'),
         (os.path.join(mh.ASSETS, 'tongue/tongue01/tongue01.mhclo'), None, 'Tongue'),
-        (os.path.join(mh.ASSETS, 'hair/short02/short02.mhclo'), None, 'Hair'),
+        (os.path.join(mh.ASSETS, f"hair/{V['hair']}/{V['hair']}.mhclo"), None, 'Hair'),
     ]
-    objs = {'Body': body, 'Beard': SK.beard_shells(body, sk['beard_v'], sk['beard_uv'])}
+    objs = {'Body': body}
+    if V['beard']: objs['Beard'] = SK.beard_shells(body, sk['beard_v'], sk['beard_uv'])
     for clo, mat, name in parts:
         objs[name] = add_proxy(clo, mat, name, coords, W, bone_names, arm, body if name == 'Hair' else None)
     # ---------------- quần áo tiền sử
-    CL.build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel, to_b, make_mesh, attach)
+    CL.build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel, to_b, make_mesh, attach, V['outfit'])
     # ---------------- hoạt ảnh thân + mặt
     AN.build_actions(arm, skel)
     objs.update(TL.build_tools(arm))
@@ -190,11 +197,36 @@ def export(arm, path):
         export_extras=False, export_lights=False, export_cameras=False)
 
 
+def make_game_lod(arm):
+    """Bản nhẹ cho game: bỏ lớp vỏ lông/râu, lông mi, lưỡi; giảm lưới thân và quần áo (giữ trọng số xương)."""
+    drop = ('Beard', 'PeltFuzz', 'Eyelashes', 'Tongue', 'Teeth', 'Cords')
+    for o in list(bpy.context.scene.objects):
+        if o.name in drop or o.name.startswith('Fuzz'):
+            bpy.data.objects.remove(o, do_unlink=True)
+    # mắt: bỏ lớp giác mạc trong suốt (bớt một lần vẽ mỗi người)
+    eyes = bpy.context.scene.objects.get('Eyes')
+    if eyes and len(eyes.data.materials) > 1:
+        bm = bmesh.new(); bm.from_mesh(eyes.data)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 1], context='FACES')
+        bm.to_mesh(eyes.data); bm.free()
+        eyes.data.materials.pop(index=1)
+    ratios = {'Body': 0.4, 'Kilt': 0.35, 'Wraps': 0.35, 'Pelt': 0.45, 'Chest': 0.45, 'Belt': 0.5, 'Hair': 0.7, 'Eyes': 0.5}
+    for o in bpy.context.scene.objects:
+        r = ratios.get(o.name)
+        if o.type != 'MESH' or not r: continue
+        bpy.context.view_layer.objects.active = o
+        m = o.modifiers.new('Dec', 'DECIMATE'); m.ratio = r; m.use_collapse_triangulate = True
+        bpy.ops.object.modifier_move_to_index(modifier='Dec', index=0)
+        bpy.ops.object.modifier_apply(modifier='Dec')
+        print('LOD', o.name, len(o.data.polygons))
+
+
 if __name__ == '__main__':
     arm, objs = build()
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(WORK, 'villager.blend'))
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(WORK, f'{VARIANT}.blend'))
     export(arm, OUT)
     print('EXPORTED', OUT, os.path.getsize(OUT) // 1024, 'KB')
-    if RENDER:
-        import render
-        render.preview(arm, objs, RENDER)
+    if GAME_OUT:
+        make_game_lod(arm)
+        export(arm, GAME_OUT)
+        print('EXPORTED', GAME_OUT, os.path.getsize(GAME_OUT) // 1024, 'KB')

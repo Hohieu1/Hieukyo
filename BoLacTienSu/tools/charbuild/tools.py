@@ -142,8 +142,45 @@ def build_tools(arm):
     spear = _join([shaft, tip, sl], 'Spear')
     _parent_to_bone(spear, arm, 'wrist.R')
     out['Spear'] = spear
+    # điểm cầm cho game: GripSpear (dọc cán giáo), các điểm khác bên dưới
+    up = Vector((0, 0, 1)); side = h.cross(up).normalized(); z = side.cross(h).normalized()
+    _empty('GripSpear', _frame(pR, side, h, z), arm, 'wrist.R')
+    # ---------- điểm cầm dụng cụ một tay (rìu, cuốc, búa, gậy): theo cán rìu lúc chặt
+    arm.animation_data.action = bpy.data.actions['chop']
+    sc.frame_set(25); bpy.context.view_layer.update()
+    pR, pL = palm(arm, 'R'), palm(arm, 'L')
+    h = (pR - pL).normalized()
+    _empty('GripAxe', _frame(pR, h.cross(bdir).normalized(), h, bdir), arm, 'wrist.R')
+    # ---------- khiên ở cẳng tay trái, mặt khiên hướng ra ngoài
+    arm.animation_data.action = bpy.data.actions['idle']; sc.frame_set(1); bpy.context.view_layer.update()
+    pb = arm.pose.bones
+    e = arm.matrix_world @ pb['lowerarm01.L'].head; w = arm.matrix_world @ pb['wrist.L'].head
+    y = (w - e).normalized(); zz = Vector((1, 0, 0)); zz = (zz - y * zz.dot(y)).normalized()
+    _empty('ShieldL', _frame((e + w) / 2 + zz * 0.05, y.cross(zz), y, zz), arm, 'lowerarm02.L')
+    # ---------- đồ mang vác trên vai phải (khúc gỗ dọc theo hướng đi)
+    arm.animation_data.action = bpy.data.actions['carry']; sc.frame_set(1); bpy.context.view_layer.update()
+    c = palm(arm, 'R') + Vector((0.0, 0.0, 0.07))
+    _empty('CarryPt', _frame(c, Vector((0, -1, 0)), Vector((0, 0, 1)), Vector((-1, 0, 0))), arm, 'clavicle.R')
     arm.animation_data.action = bpy.data.actions['idle']; sc.frame_set(1)
     return out
+
+
+def _frame(o, x, y, z):
+    m = Matrix((tuple(x) + (0,), tuple(y) + (0,), tuple(z) + (0,), (0, 0, 0, 1))).transposed()
+    m.translation = o
+    return m
+
+
+def _empty(name, M, arm, bone):
+    """Nút rỗng gắn vào xương, đặt đúng vị trí/hướng thế giới M ở khung hiện tại."""
+    ob = bpy.data.objects.new(name, None); ob.empty_display_size = 0.05
+    bpy.context.scene.collection.objects.link(ob)
+    pb = arm.pose.bones[bone]
+    tail = Matrix.Translation((0, arm.data.bones[bone].length, 0))
+    ob.parent = arm; ob.parent_type = 'BONE'; ob.parent_bone = bone
+    ob.matrix_parent_inverse = Matrix.Identity(4)
+    ob.matrix_basis = (arm.matrix_world @ pb.matrix @ tail).inverted() @ M
+    return ob
 
 
 def _uv_box(ob, s=0.06):

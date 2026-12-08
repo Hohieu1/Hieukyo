@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeParts, P } from './geo.js';
 import { mulberry32 } from './noise.js';
+import { HUMANS, HumanRig, hasModel, modelHeight, bodyClipFor, faceClipFor, clipSpeed, isSpearTool } from './humans.js';
 
 const SKINS = ['#e0ac7e', '#c98e5f', '#a8714a', '#8a5a3a', '#d9a273', '#b57d52'];
 const HAIRS = ['#2a1b12', '#3b2416', '#1a1410', '#5a3a1e', '#7a4f26', '#2e2622'];
@@ -195,14 +196,19 @@ export function carryGeometry(kind) {
   return (CARRY[kind] = mergeParts(parts));
 }
 
+const _p = new THREE.Vector3(), _s = new THREE.Sphere();
 const HIT = { chop: 3.2, mine: 3.2, build: 5, gather: 3, farm: 4, fetch: 3, hunt: 2.4, eat: 3, strike: 4.5 };
 
+// Người trong game: dùng mô hình GLB chất lượng cao (humans.js) nếu đã tải được,
+// nếu không thì dựng hình đơn giản bằng khối như trước.
 export class Character {
   static lowShadows = false;
+  static view = null;   // { cam: Vector3, frustum: Frustum } do game cập nhật mỗi khung hình
   constructor(look, era = 0, opts = {}) {
     this.look = look;
     this.era = era;
     this.outfit = opts.outfit || null;
+    this.kind = opts.kind || (look.war ? 'cannibal' : look.female ? 'woman' : 'man');
     this.root = new THREE.Group();
     this.body = new THREE.Group();          // dùng để nằm ngủ / cúi người
     this.root.add(this.body);
@@ -215,6 +221,8 @@ export class Character {
   }
 
   build() {
+    this.useModel = HUMANS.ready && hasModel(this.kind);
+    if (this.useModel) return this.buildModel();
     for (const m of this.meshes) { m.geometry.dispose(); m.parent && m.parent.remove(m); }
     this.meshes = [];
     this.body.clear();
@@ -257,14 +265,65 @@ export class Character {
     this.setShield(this.shieldTier || 0);
   }
 
-  setEra(era) { if (era !== this.era) { this.era = era; this.build(); } }
-  setChildScale(s) { this.childScale = s; this.root.scale.setScalar(this.look.height * s); }
+  // ---------------- mô hình GLB
+  buildModel() {
+    if (this.rig) { this.body.remove(this.rig.object); this.rig.dispose(); }
+    this.meshes = [];
+    this.body.clear();
+    const rig = this.rig = new HumanRig(this.kind);
+    this.body.add(rig.object);
+    rig.tint(this.look, this.era);
+    if (Character.lowShadows) rig.object.traverse((o) => { if (o.isMesh && o.name !== 'Body' && o.name !== 'Kilt') o.castShadow = false; });
+    const n = rig.nodes;
+    this.tool = new THREE.Mesh(toolGeometry('none', 0), this.mat); this.tool.castShadow = true; this.tool.visible = false;
+    (n.GripAxe || rig.object).add(this.tool);
+    this.carryMesh = new THREE.Mesh(carryGeometry('wood'), this.mat); this.carryMesh.visible = false;
+    (n.CarryPt || rig.object).add(this.carryMesh);
+    this.shield = new THREE.Mesh(shieldGeometry(2), this.mat); this.shield.visible = false; this.shield.castShadow = true;
+    (n.ShieldL || rig.object).add(this.shield);
+    this.applyScale();
+    this.setTool(this.toolKind || 'none');
+    this.setShield(this.shieldTier || 0);
+    this.setCarry(this.carrying || null);
+    this.lastAnim = null;
+  }
+  setKind(kind) { if (kind !== this.kind) { this.kind = kind; this.build(); } }
+  applyScale() {
+    const s = this.childScale || 1, L = this.look;
+    if (!this.useModel) { this.root.scale.setScalar(L.height * s); return; }
+    const child = this.kind === 'boy' || this.kind === 'girl';
+    // người lớn: chiều cao riêng quanh dáng mẫu; trẻ em: lớn dần theo tuổi
+    const k = child ? Math.min(1.12, (s * 1.72) / modelHeight(this.kind)) : L.height / (L.female ? 0.965 : 1.025);
+    this.root.scale.setScalar(k);
+  }
+
+  setEra(era) {
+    if (era === this.era) return;
+    this.era = era;
+    if (this.useModel) { this.rig.tint(this.look, era); this.setTool(this.toolKind || 'none'); } else this.build();
+  }
+  setChildScale(s) { this.childScale = s; this.applyScale(); }
   setTool(kind) {
+    if (this.useModel) return this.setToolModel(kind);
     this.toolKind = kind;
     this.tool.visible = kind !== 'none';
     if (kind !== 'none') this.tool.geometry = toolGeometry(kind, this.era);
     if (kind === 'basket' || kind === 'jug') { this.tool.rotation.x = 0; this.tool.position.set(0, -0.3, 0.02); }
     else { this.tool.rotation.x = Math.PI / 2; this.tool.position.set(0, -0.27, 0.02); }
+  }
+  setToolModel(kind) {
+    this.toolKind = kind;
+    const n = this.rig.nodes, spear = isSpearTool(kind);
+    // rìu và giáo đá dựng sẵn trong GLB; các dụng cụ khác dùng hình đơn giản đặt vào điểm cầm
+    if (n.Axe) n.Axe.visible = kind === 'axe';
+    if (n.Spear) n.Spear.visible = spear;
+    const other = kind !== 'none' && kind !== 'axe' && !spear;
+    this.tool.visible = other;
+    if (other) {
+      this.tool.geometry = toolGeometry(kind, this.era);
+      if (kind === 'basket' || kind === 'jug') { this.tool.rotation.set(-Math.PI / 2, 0, 0); this.tool.position.set(0, 0, 0.06); }
+      else { this.tool.rotation.set(0, 0, 0); this.tool.position.set(0, -0.12, 0); }
+    }
   }
   setShield(tier) {
     this.shieldTier = tier;
@@ -279,7 +338,32 @@ export class Character {
   }
 
   // Hoạt ảnh thủ tục. speed: tốc độ di chuyển (đơn vị/giây)
+  updateModel(dt, speed) {
+    if (!this.root.visible) return;
+    // tiết kiệm CPU trên điện thoại: người ở xa hoặc ngoài khung hình cập nhật thưa hơn
+    this.skipT = (this.skipT || 0) + dt;
+    const V = Character.view;
+    if (V) {
+      _p.setFromMatrixPosition(this.root.matrixWorld);
+      _s.center.copy(_p); _s.center.y += 0.9; _s.radius = 1.6;
+      const d = _p.distanceTo(V.cam), inView = V.frustum.intersectsSphere(_s);
+      const every = !inView ? 0.4 : d > 80 ? 0.12 : d > 40 ? 0.05 : 0;
+      if (this.skipT < every) return;
+    }
+    dt = this.skipT; this.skipT = 0;
+    const rig = this.rig, a = this.anim, moving = speed > 0.05;
+    const body = bodyClipFor(a, { carrying: !!this.carrying, moving, tool: this.toolKind });
+    rig.play(body, faceClipFor(a));
+    const act = rig.body;
+    if (act) {
+      const cs = clipSpeed(body);
+      act.timeScale = cs ? (moving ? THREE.MathUtils.clamp(speed / cs, 0.6, 2.2) : (body === 'carry' ? 0 : 1)) : 1;
+    }
+    if (rig.update(dt) && this.onHit) this.onHit(a);
+  }
+
   update(dt, speed = 0) {
+    if (this.useModel) return this.updateModel(dt, speed);
     this.animT += dt;
     const t = this.animT, a = this.anim;
     // báo nhịp chạm của dụng cụ để phát tiếng (chặt, đào, xây, hái…)

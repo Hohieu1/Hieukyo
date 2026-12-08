@@ -1,5 +1,5 @@
 """Nén lại ảnh trong GLB để tải nhanh trên điện thoại (giữ nguyên lưới, xương, hoạt ảnh).
-Chạy:  python repack.py in.glb out.glb"""
+Chạy:  python repack.py in.glb out.glb [--game]"""
 import sys, json, struct, io
 from PIL import Image
 
@@ -9,11 +9,20 @@ RULES = {
     'beard_shell': (1024, 'PNG', 0), 'fur_shell': (1024, 'PNG', 0), 'hair_color': (1024, 'PNG', 0),
 }
 DEFAULT = (1024, 'JPEG', 80)
+# bản nhẹ cho game trên điện thoại
+GAME_RULES = {
+    'skin_color': (1024, 'JPEG', 84), 'skin_normal': (512, 'JPEG', 80), 'skin_orm': (256, 'JPEG', 80),
+    'hair_color': (512, 'PNG', 0), 'hair_normal': (256, 'JPEG', 80), 'eye_brown': (256, 'JPEG', 84),
+}
+GAME_DEFAULT = (512, 'JPEG', 78)
 
 
 def recode(data, name, mime):
     im = Image.open(io.BytesIO(data)); im.load()
-    side, fmt, q = RULES.get(name, DEFAULT)
+    if GAME:
+        side, fmt, q = GAME_RULES.get(name, (256, 'JPEG', 78) if name.endswith(('_orm', '_n')) else GAME_DEFAULT)
+    else:
+        side, fmt, q = RULES.get(name, DEFAULT)
     if fmt == 'JPEG' and mime == 'image/png' and im.mode in ('RGBA', 'LA'):
         fmt = 'PNG'
     if max(im.size) > side:
@@ -57,5 +66,9 @@ def main(src, dst):
     print('repacked', len(b) // 1024, '→', total // 1024, 'KB')
 
 
+GAME = False
+
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    args = [a for a in sys.argv[1:] if a != '--game']
+    GAME = '--game' in sys.argv
+    main(args[0], args[1])

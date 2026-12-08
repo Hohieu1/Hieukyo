@@ -190,17 +190,66 @@ def vertex_masks(coords, skel):
     wr = _bone(skel, coords, 'wrist.L')
     hand = _smooth(np.abs(v[:, 0]), abs(wr[0]) - 0.6, abs(wr[0]) - 0.1)
     dirt = np.maximum(dirt, hand * 0.55)
-    return dict(beard=beard, scalp=scalp, dirt=dirt, lips=lips)
+    return dict(beard=beard, scalp=scalp, dirt=dirt, lips=lips,
+                _geo=dict(eye_y=eye_y, eye_l=eye_l, eye_r=eye_r, mouth=mouth, nose=nose, zc=zc, chin_y=chin_y, neck=neck, face=face))
 
 
-def skin_material(body, coords, skel, skin_file='young_lightskinned_male_diffuse3.png', tone=(0.60, 0.42, 0.30)):
+def paint_masks(coords, skel, kind, geo):
+    """Vẽ mình bằng đất son / phấn trắng (hệ MakeHuman, dm; mặt hướng +z).
+    Trả về (mặt nạ màu, mặt nạ đen) theo đỉnh."""
+    v = coords[:13380]
+    x, y, z = v[:, 0], v[:, 1], v[:, 2]; ax = np.abs(x)
+    face = geo['face'].astype(np.float32); eye_y = geo['eye_y']; zc = geo['zc']; mouth = geo['mouth']; nose = geo['nose']
+    front = _smooth(z, zc - 0.05, zc + 0.25)
+    sp1 = _bone(skel, coords, 'spine01'); sp3 = _bone(skel, coords, 'spine03')
+    neck = geo['neck']
+    torso_front = (y < neck[1] - 0.15) & (y > sp3[1] - 0.3) & (z > sp1[2] - 0.05) & (ax < 1.3)
+    col = np.zeros(len(v), np.float32); blk = np.zeros(len(v), np.float32)
+    if kind == 'ochre':
+        # hai vạch ngang dưới mắt, một vạch trán, ba vạch chéo trên ngực, vòng bắp tay
+        band = lambda c, w: 1 - _smooth(np.abs(y - c), w * 0.6, w)
+        col += face * front * band(eye_y - 0.2, 0.06) * (ax > 0.12) * (ax < 0.62)
+        col += face * front * band(eye_y - 0.34, 0.05) * (ax > 0.16) * (ax < 0.6)
+        col += face * front * band(eye_y + 0.55, 0.06) * (ax < 0.45)
+        for k in range(3):
+            c = sp1[1] - 0.25 - k * 0.42
+            col += torso_front * (1 - _smooth(np.abs(y - c + 0.35 * (x / 1.3)), 0.07, 0.12)) * (ax < 1.1)
+        ua = _bone(skel, coords, 'upperarm02.L')
+        arm = ax > abs(ua[0]) - 0.2
+        col += arm * (1 - _smooth(np.abs(y - ua[1] + 0.2), 0.08, 0.13)) * (y > neck[1] - 1.6)
+    elif kind == 'skull':
+        # mặt phấn trắng, hốc mắt và mũi đen, vạch răng trên môi, xương sườn trắng trên ngực
+        col += face * _smooth(z, zc - 0.25, zc + 0.05) * (y > mouth[1] - 0.45) * (1 - _smooth(ax, 0.62, 0.75))
+        for e in (geo['eye_l'], geo['eye_r']):
+            d = np.sqrt(((x - e[0]) / 0.3) ** 2 + ((y - e[1] + 0.02) / 0.24) ** 2)
+            blk = np.maximum(blk, (1 - _smooth(d, 0.75, 1.0)) * (z > e[2] - 0.35))
+        dn = np.sqrt((x / 0.17) ** 2 + ((y - nose[1] - 0.02) / 0.12) ** 2)
+        blk = np.maximum(blk, (1 - _smooth(dn, 0.7, 1.0)) * (z > nose[2] - 0.25))
+        teeth = (np.abs(np.sin(x * 26)) < 0.35) * (1 - _smooth(np.abs(y - mouth[1]), 0.08, 0.14)) * (ax < 0.24) * (z > mouth[2] - 0.2)
+        blk = np.maximum(blk, teeth * 0.9)
+        for k in range(4):
+            c = sp1[1] - 0.3 - k * 0.3
+            col += torso_front * (1 - _smooth(np.abs(y - c - 0.12 * (ax / 1.0) ** 2), 0.05, 0.09)) * (ax > 0.12) * (ax < 1.05)
+        col += torso_front * (1 - _smooth(ax, 0.05, 0.1))
+    return np.clip(col, 0, 1), np.clip(blk, 0, 1)
+
+
+HAIR_COL = (0.085, 0.062, 0.046)
+PAINT_COL = {'ochre': (0.5, 0.13, 0.06), 'skull': (0.86, 0.83, 0.76)}
+
+
+def skin_material(body, coords, skel, skin_file='young_lightskinned_male_diffuse3.png', tone=(0.60, 0.42, 0.30), has_beard=True, paint=None):
     from PIL import Image
     tex = os.path.join(mh.ASSETS, 'skins', 'textures', skin_file)
     base = load_img(tex, TEX)[..., :3]
     m = vertex_masks(coords, skel)
     mk = bake_vertex_masks(body, np.stack([m['beard'], m['scalp'], m['dirt']], -1), 'masks1')
     mk2 = bake_vertex_masks(body, np.stack([m['lips'], np.zeros_like(m['lips']), np.zeros_like(m['lips'])], -1), 'masks2')
+    if paint:
+        pc, pb = paint_masks(coords, skel, paint, m['_geo'])
+        mk3 = bake_vertex_masks(body, np.stack([pc, pb, np.zeros_like(pc)], -1), 'masks3')
     beard, scalp, dirt, lips = mk[..., 0], mk[..., 1], mk[..., 2], mk2[..., 0]
+    if not has_beard: beard = beard * 0
     save_img(np.clip(mk[..., :3], 0, 1), os.path.join(WORK, 'dbg_masks.png'))
     beard = np.clip(blur(beard, 3), 0, 1); scalp = np.clip(blur(scalp, 4), 0, 1)
     dirt = np.clip(blur(dirt, 6), 0, 1); lips = np.clip(blur(lips, 2), 0, 1)
@@ -229,6 +278,17 @@ def skin_material(body, coords, skel, skin_file='young_lightskinned_male_diffuse
     dn = np.clip(0.5 + 0.5 * noise(S, 10, 9), 0, 1)
     dm = np.clip(dirt * (0.35 + 0.65 * dn), 0, 1) * 0.55
     col = col * (1 - dm[..., None]) + np.array([0.28, 0.2, 0.13]) * dm[..., None] * (0.7 + 0.3 * lum)
+    # vẽ mình: lớp màu khô, loang, sát da (giữ nếp da bên dưới)
+    paint_m = np.zeros((S, S), np.float32)
+    if paint:
+        pc = np.clip(blur(mk3[..., 0], 2.5), 0, 1); pb = np.clip(blur(mk3[..., 1], 2), 0, 1)
+        grain = np.clip(0.75 + 0.35 * noise(S, 3, 31) + 0.15 * noise(S, 0.8, 32), 0, 1)
+        pa = np.clip(pc * grain * 1.15, 0, 1)
+        pcol = np.array(PAINT_COL[paint]) * (0.85 + 0.15 * lum / (lum.mean() + 1e-3))
+        col = col * (1 - pa[..., None]) + pcol * pa[..., None]
+        ba = np.clip(pb * grain * 1.1, 0, 1)
+        col = col * (1 - ba[..., None] * 0.92) + np.array([0.025, 0.02, 0.018]) * ba[..., None] * 0.92
+        paint_m = np.maximum(pa, ba)
     # bóng hốc
     col *= (0.72 + 0.28 * ao)[..., None]
     col = np.clip(col, 0, 1)
@@ -238,7 +298,7 @@ def skin_material(body, coords, skel, skin_file='young_lightskinned_male_diffuse
     hgt = pores * (1 - 0.6 * lips) + stub * (beard + scalp) * 0.4
     nrm = height_to_normal(hgt, 0.6)
     # ----- độ nhám: da 0.58, chữ T bóng hơn, môi 0.38, râu/da đầu nhám
-    rough = 0.58 + 0.06 * noise(S, 4, 21) - 0.18 * lips + 0.15 * np.maximum(beard, scalp) + 0.1 * dirt
+    rough = 0.58 + 0.06 * noise(S, 4, 21) - 0.18 * lips + 0.15 * np.maximum(beard, scalp) + 0.1 * dirt + 0.25 * paint_m
     rough = np.clip(rough, 0.25, 0.95)
     # vùng ngoài đảo UV: kéo màu để tránh đường nối
     island = (ao > 0.01).astype(np.float32)
@@ -298,7 +358,8 @@ def make_pbr(ob, name, color, normal=None, orm=None, rough=None, metal=0.0, alph
     return mat
 
 
-def recolor_hair(src, dst, col=(0.085, 0.062, 0.046)):
+def recolor_hair(src, dst, col=None):
+    col = col or HAIR_COL
     a = load_img(src)
     rgb, al = a[..., :3], a[..., 3] if a.shape[-1] == 4 else np.ones(a.shape[:2])
     lum = rgb.mean(-1, keepdims=True)

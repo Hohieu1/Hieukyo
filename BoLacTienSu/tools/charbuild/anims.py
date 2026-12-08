@@ -54,6 +54,8 @@ class Rig:
                 if p.name == 'head': self.head_desc.add(b.name); break
                 p = p.parent
         self.body = [b.name for b in arm.data.bones if b.name not in self.head_desc]
+        # tỉ lệ chiều cao so với người nam mẫu: mọi toạ độ đích (tay, hông) nhân với S
+        self.S = arm.data.bones['upperarm01.L'].head_local.z / 1.386
         self.face = sorted(self.head_desc)
 
     # ---- phép quay trong trục khung xương lúc nghỉ
@@ -77,9 +79,15 @@ class Rig:
             acc = acc @ P.get(b.name, Quaternion())
         return pos, acc
 
-    def ik_arm(self, P, root, s, target, pole=None):
-        """IK hai đoạn: đặt cổ tay vào target (khung xương), khuỷu hướng về pole."""
+    def sc(self, v):
+        return None if v is None else Vector(v) * self.S
+
+    def ik_arm(self, P, root, s, target, pole=None, raw=False):
+        """IK hai đoạn: đặt cổ tay vào target (khung xương), khuỷu hướng về pole.
+        target, root theo kích thước người nam mẫu (tự nhân S); raw=True: target đã là toạ độ thật."""
         B = self.arm.data.bones
+        root = self.sc(root)
+        if not raw: target = Vector(target) * self.S
         ua, la, wr = f'upperarm01.{s}', f'lowerarm01.{s}', f'wrist.{s}'
         P.pop(ua, None); P.pop(f'upperarm02.{s}', None); P.pop(la, None); P.pop(f'lowerarm02.{s}', None)
         S, accp = self.fk(P, root, ua)
@@ -203,7 +211,7 @@ def write_action(R, name, nframes, fn, loop=True, bones=None):
             pb.keyframe_insert('rotation_quaternion', frame=f + 1)
         if 'root' in bones:
             pb = arm.pose.bones['root']
-            pb.location = R.rest['root'].inverted() @ Vector(root or (0, 0, 0))
+            pb.location = R.rest['root'].inverted() @ (Vector(root or (0, 0, 0)) * R.S)
             pb.keyframe_insert('location', frame=f + 1)
     act.use_fake_user = True
     arm.animation_data.action = None
@@ -384,6 +392,174 @@ def carry_pose(R, t):
     return P, root
 
 
+# ------------------------------------------------------------------ các hoạt ảnh sinh hoạt cho game
+def _sit_legs(R, P):
+    for s in 'LR':
+        sg = 1 if s == 'L' else -1
+        P[f'upperleg01.{s}'] = R.about(BACK, sg * 9) @ R.bend(f'upperleg01.{s}', 122, FWD)
+        P[f'lowerleg01.{s}'] = R.bend(f'lowerleg01.{s}', 84, BACK)
+        P[f'foot.{s}'] = R.bend(f'foot.{s}', 30, DOWN)
+    P['spine05'] = R.bend('spine05', -6, FWD)
+    P['spine03'] = R.bend('spine03', 14, FWD)
+    P['spine01'] = R.bend('spine01', 8, FWD)
+    return (0, 0.04, -0.845)
+
+
+def sit_pose(R, t):
+    """Ngồi bệt bên lửa trại, gối co, hai tay gác lên gối."""
+    p = 2 * math.pi * t
+    P = base_pose(R, {})
+    root = _sit_legs(R, P)
+    br = math.sin(p * 4)
+    P['spine02'] = R.bend('spine02', -1.2 * br, FWD)
+    P['neck01'] = R.about(UP, 16 * math.sin(p + 0.6)) @ R.bend('neck01', -6, FWD)
+    P['head'] = R.bend('head', 3 * math.sin(p * 2), FWD)
+    for s in 'LR':
+        sg = 1 if s == 'L' else -1
+        knee, _ = R.fk(P, R.sc(root), f'lowerleg01.{s}')
+        R.ik_arm(P, root, s, knee + Vector((-sg * 0.03, -0.07, 0.03)) * R.S + Vector((0, 0, 0.01 * br * R.S)), pole=(sg * 0.9, 0.2, -0.4), raw=True)
+        fingers(R, P, s, 30, 15)
+    return P, root
+
+
+def eat_pose(R, t):
+    """Ngồi ăn: tay trái giữ thức ăn trước ngực, tay phải đưa lên miệng, nhai."""
+    P = base_pose(R, {})
+    root = _sit_legs(R, P)
+    k = seg(t, [(0, 0), (0.3, 1), (0.58, 1), (0.85, 0), (1, 0)])
+    P['neck01'] = R.bend('neck01', -4 + 8 * k, FWD)
+    P['head'] = R.bend('head', 6 * k, FWD)
+    head, acc = R.fk(P, R.sc(root), 'head')
+    mouth = head + acc @ (Vector((0.0, -0.1, -0.03)) * R.S)
+    bowl = Vector((0.02, -0.36, 0.42))
+    R.ik_arm(P, root, 'L', bowl, pole=(0.9, 0.2, -0.5))
+    hand = (bowl * R.S + Vector((-0.06, 0.02, 0.04)) * R.S).lerp(mouth + Vector((-0.02, -0.05, -0.04)) * R.S, k)
+    R.ik_arm(P, root, 'R', hand, pole=(-0.9, 0.1, -0.6), raw=True)
+    grip(R, P, 'L', 0.55); grip(R, P, 'R', 0.75)
+    return P, root
+
+
+def sleep_pose(R, t):
+    """Ngủ nằm nghiêng bên phải, co người, thở chậm."""
+    p = 2 * math.pi * t
+    P = base_pose(R, {})
+    br = math.sin(p * 2)
+    P['root'] = R.about(FWD, 90)
+    P['spine05'] = R.bend('spine05', 10, FWD)
+    P['spine03'] = R.bend('spine03', 12 + 1.5 * br, FWD)
+    P['spine01'] = R.bend('spine01', 6, FWD)
+    P['neck01'] = R.bend('neck01', 14, FWD) @ R.about(LEFT, 0)
+    P['head'] = R.bend('head', 8, FWD)
+    for s in 'LR':
+        sg = 1 if s == 'L' else -1
+        P[f'upperleg01.{s}'] = R.bend(f'upperleg01.{s}', 55 + (8 if s == 'L' else 0), FWD)
+        P[f'lowerleg01.{s}'] = R.bend(f'lowerleg01.{s}', 75, BACK)
+        P[f'foot.{s}'] = R.bend(f'foot.{s}', 20, DOWN)
+        P[f'upperarm01.{s}'] = R.aim(f'upperarm01.{s}', Vector((sg * 0.15, -0.9, -0.3)).normalized())
+        P[f'lowerarm01.{s}'] = R.bend(f'lowerarm01.{s}', 95, UP)
+        fingers(R, P, s, 35, 20)
+    return P, (0.0, 0.0, -0.76)
+
+
+def dead_pose(R, t):
+    """Ngã ngửa ra sau rồi nằm bất động (không lặp)."""
+    k = ease(min(1, t / 0.7)) ** 1.4
+    kn = math.sin(min(1, t / 0.5) * math.pi) * (1 - k)
+    P = base_pose(R, {})
+    P['root'] = R.about(LEFT, -88 * k)
+    P['spine03'] = R.bend('spine03', -6 * k, FWD)
+    P['neck01'] = R.about(UP, 28 * k) @ R.bend('neck01', -10 * k, FWD)
+    for s in 'LR':
+        sg = 1 if s == 'L' else -1
+        P[f'upperleg01.{s}'] = R.about(BACK, sg * 10 * k) @ R.bend(f'upperleg01.{s}', 35 * kn - 9 * k, FWD)
+        P[f'lowerleg01.{s}'] = R.bend(f'lowerleg01.{s}', 70 * kn + (10 if s == 'L' else 3) * k, BACK)
+        P[f'upperarm01.{s}'] = R.aim(f'upperarm01.{s}', Vector((sg * (0.2 + 0.75 * k), -0.25 * kn, -1 + 0.8 * k)).normalized())
+        P[f'lowerarm01.{s}'] = R.bend(f'lowerarm01.{s}', 25 + 20 * k * (1 if s == 'L' else 0.3), FWD)
+        fingers(R, P, s, 25 + 15 * k, 15)
+    return P, (0, 0.05 * k, -0.855 * k - 0.15 * kn)
+
+
+def dance_pose(R, t):
+    """Nhảy quanh lửa: dậm chân luân phiên, hai tay giơ cao vung theo nhịp."""
+    p = 2 * math.pi * t
+    P = base_pose(R, {})
+    for s in 'LR':
+        sg = 1 if s == 'L' else -1
+        ph = p if s == 'L' else p + math.pi
+        lift = max(0, math.sin(ph))
+        P[f'upperleg01.{s}'] = R.about(BACK, sg * 6) @ R.bend(f'upperleg01.{s}', 10 + 50 * lift, FWD)
+        P[f'lowerleg01.{s}'] = R.bend(f'lowerleg01.{s}', 14 + 75 * lift, BACK)
+        P[f'foot.{s}'] = R.bend(f'foot.{s}', 12 * lift, DOWN)
+        pump = math.sin(ph * 2)
+        P[f'upperarm01.{s}'] = R.aim(f'upperarm01.{s}', Vector((sg * (0.55 + 0.15 * pump), -0.25, 0.75 + 0.15 * pump)).normalized())
+        P[f'lowerarm01.{s}'] = R.bend(f'lowerarm01.{s}', 40 + 25 * pump, UP)
+        fingers(R, P, s, 20, 10)
+    P['spine05'] = R.bend('spine05', 8, FWD)
+    P['spine03'] = R.about(UP, 12 * math.sin(p)) @ R.about(BACK, 6 * math.sin(p))
+    P['neck01'] = R.bend('neck01', 8 * math.sin(2 * p), FWD)
+    return P, (0.02 * math.sin(p), 0, -0.05 - 0.05 * abs(math.cos(p)))
+
+
+def talk_pose(R, t):
+    """Đứng nói chuyện: tay phải khoa tay, gật đầu, đổi chân."""
+    p = 2 * math.pi * t
+    P, root = idle_pose(R, t)
+    g = math.sin(p * 2); g2 = math.sin(p * 3 + 1)
+    P['upperarm01.R'] = R.aim('upperarm01.R', Vector((-0.3 - 0.1 * g2, -0.45 - 0.15 * g, -0.82)).normalized())
+    P['lowerarm01.R'] = R.bend('lowerarm01.R', 75 + 20 * g, FWD)
+    P['wrist.R'] = R.bend('wrist.R', 15 * g2, Vector((0, 0, 1)))
+    fingers(R, P, 'R', 12 + 10 * g, 8)
+    P['upperarm01.L'] = R.aim('upperarm01.L', Vector((0.25, -0.2 - 0.1 * g2, -0.9)).normalized())
+    P['lowerarm01.L'] = R.bend('lowerarm01.L', 30 + 15 * max(0, g2), FWD)
+    P['neck01'] = R.about(UP, 10 * math.sin(p)) @ R.bend('neck01', 5 * math.sin(p * 4), FWD)
+    P['head'] = R.bend('head', 4 * math.sin(p * 4 + 0.5), FWD)
+    return P, root
+
+
+def strike_pose(R, t):
+    """Đánh gậy/rìu một tay từ trên xuống, tay trái che (hoặc giữ khiên)."""
+    P = base_pose(R, {})
+    a = seg(t, [(0, 0), (0.38, 1), (0.52, -1), (0.66, -1), (1, 0)])
+    up = max(a, 0); dn = max(-a, 0)
+    P['root'] = R.about(UP, 14 * up - 16 * dn)
+    P['spine05'] = R.bend('spine05', 4 + 10 * dn, FWD)
+    P['spine03'] = R.about(UP, 16 * up - 20 * dn) @ R.bend('spine03', -6 * up + 18 * dn, FWD)
+    P['spine01'] = R.about(UP, 8 * up - 10 * dn)
+    P['neck01'] = R.about(UP, -18 * up + 22 * dn) @ R.bend('neck01', -4, FWD)
+    P['upperleg01.L'] = R.bend('upperleg01.L', 24 + 10 * dn, FWD) @ R.about(BACK, 5)
+    P['lowerleg01.L'] = R.bend('lowerleg01.L', 26 + 10 * dn, BACK)
+    P['upperleg01.R'] = R.bend('upperleg01.R', -14 - 6 * dn, FWD) @ R.about(BACK, -5)
+    P['lowerleg01.R'] = R.bend('lowerleg01.R', 20, BACK)
+    P['foot.R'] = R.bend('foot.R', 12, DOWN)
+    root = (0.0, -0.04 * dn, -0.06 - 0.03 * dn)
+    hR = seg(t, [(0, (-0.2, -0.3, 1.22)), (0.38, (-0.22, 0.06, 1.82)), (0.45, (-0.14, -0.36, 1.66)),
+                 (0.52, (-0.06, -0.62, 1.0)), (0.66, (-0.06, -0.6, 0.98)), (1.0, (-0.2, -0.3, 1.22))])
+    R.ik_arm(P, root, 'R', hR, pole=(-0.9, 0.5, -0.4))
+    R.ik_arm(P, root, 'L', (0.14, -0.36 + 0.06 * up, 1.28), pole=(0.9, 0.1, -0.7))
+    grip(R, P, 'R'); fingers(R, P, 'L', 50, 25)
+    return P, root
+
+
+def hammer_pose(R, t):
+    """Ngồi xổm đóng cọc / dựng nhà: tay phải nện búa, tay trái giữ."""
+    P = base_pose(R, {})
+    P['spine05'] = R.bend('spine05', 20, FWD)
+    P['spine03'] = R.bend('spine03', 18, FWD)
+    P['neck01'] = R.bend('neck01', -8, FWD)
+    P['head'] = R.bend('head', 12, FWD)
+    for s in 'LR':
+        sg = 1 if s == 'L' else -1
+        P[f'upperleg01.{s}'] = R.about(BACK, sg * 10) @ R.bend(f'upperleg01.{s}', 80 if s == 'L' else 60, FWD)
+        P[f'lowerleg01.{s}'] = R.bend(f'lowerleg01.{s}', 100 if s == 'L' else 120, BACK)
+        P[f'foot.{s}'] = R.bend(f'foot.{s}', -20, DOWN)
+    root = (0, 0.06, -0.42)
+    k = seg(t, [(0, 0), (0.55, 1), (0.72, 0), (1, 0)])
+    R.ik_arm(P, root, 'R', (-0.12, -0.46 + 0.04 * k, 0.32 + 0.32 * k), pole=(-0.9, 0.3, -0.3))
+    R.ik_arm(P, root, 'L', (0.06, -0.48, 0.3), pole=(0.9, 0.2, -0.4))
+    grip(R, P, 'R'); grip(R, P, 'L', 0.7)
+    return P, root
+
+
 # ------------------------------------------------------------------ mặt
 def load_face_units():
     mhd = os.environ['MH_DATA']
@@ -495,6 +671,14 @@ def build_actions(arm, skel):
     write_action(R, 'work', 40, lambda t: work_pose(R, t))
     write_action(R, 'fight', 30, lambda t: fight_pose(R, t))
     write_action(R, 'carry', 32, lambda t: carry_pose(R, t))
+    write_action(R, 'sit', 150, lambda t: sit_pose(R, t))
+    write_action(R, 'eat', 60, lambda t: eat_pose(R, t))
+    write_action(R, 'sleep', 120, lambda t: sleep_pose(R, t))
+    write_action(R, 'dead', 36, lambda t: dead_pose(R, t), loop=False)
+    write_action(R, 'dance', 40, lambda t: dance_pose(R, t))
+    write_action(R, 'talk', 90, lambda t: talk_pose(R, t))
+    write_action(R, 'strike', 28, lambda t: strike_pose(R, t))
+    write_action(R, 'hammer', 24, lambda t: hammer_pose(R, t))
     U = load_face_units()
     face_action(R, U, 'face_idle', 6, [(0, {'neutral': 1}), (2.0, {'lookL': 0.5}), (2.6, {'neutral': 1}), (4.2, {'lookR': 0.4, 'lookD': 0.3}), (4.8, {'neutral': 1})], blinks=(1.1, 3.4, 5.5))
     face_action(R, U, 'face_talk', 2.4, [(0, {'talkM': 1}), (0.25, {'talkA': 1}), (0.5, {'talkE': 1}), (0.72, {'talkO': 1}), (0.95, {'talkA': 0.7}),
@@ -503,6 +687,7 @@ def build_actions(arm, skel):
     face_action(R, U, 'face_angry', 3, [(0, {'angry': 1}), (1.5, {'angry': 0.85, 'lookR': 0.2})], blinks=(2.2,))
     face_action(R, U, 'face_effort', 40 / FPS, [(0, {'effort': 0.6}), (0.5, {'effort': 1.0, 'shout': 0.3}), (0.75, {'effort': 0.8})])
     face_action(R, U, 'face_shout', 1.0, [(0, {'angry': 0.8}), (0.45, {'shout': 1.0}), (0.65, {'shout': 1.0}), (0.9, {'angry': 0.8})])
+    face_action(R, U, 'face_sleep', 2.0, [(0, {'blink': 1.0}), (1.0, {'blink': 1.0, 'talkM': 0.2})])
     # tư thế nghỉ hiển thị trong Blender
     arm.animation_data.action = bpy.data.actions['idle']
     return R
