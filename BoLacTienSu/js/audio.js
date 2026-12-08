@@ -325,6 +325,18 @@ export class GameAudio {
       os.start(s); lfo.start(s); os.stop(s + 2.8); lfo.stop(s + 2.8);
     }
   }
+  // tiếng gầm: tiếng ồn trầm qua bộ lọc + dao động méo
+  roar(t, dest, v = 1, pitch = 1) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(), sh = c.createWaveShaper();
+    const curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 4); }
+    sh.curve = curve;
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(70 * pitch, t); o.frequency.linearRampToValueAtTime(110 * pitch, t + 0.35); o.frequency.linearRampToValueAtTime(55 * pitch, t + 1.4);
+    f.type = 'lowpass'; f.frequency.setValueAtTime(500 * pitch, t); f.frequency.linearRampToValueAtTime(1200 * pitch, t + 0.3); f.frequency.linearRampToValueAtTime(300 * pitch, t + 1.4); f.Q.value = 4;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.35 * v, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5 / pitch);
+    o.connect(sh); sh.connect(f); f.connect(g); g.connect(dest);
+    o.start(t); o.stop(t + 1.6);
+    this.burst(t, 1.2 / pitch, dest, 'bandpass', 400 * pitch, 1.5, 0.5 * v, 0.1, this.brown);
+  }
   thunder() {
     const t = this.ctx.currentTime, o = this.out(rnd(-0.6, 0.6), this.ambBus, 0.8);
     this.burst(t, 0.15, o, 'lowpass', 2000, 0.5, 0.5, 0.005, this.noise);
@@ -369,6 +381,10 @@ export class GameAudio {
         break;
       case 'dawn': this.horn(hz(0, -1), t, 1.2, o, 0.16); this.horn(hz(3, -1), t + 1.0, 1.8, o, 0.16); break;
       case 'wolf': this.howl(0.3, 1); break;
+      case 'tiger': this.roar(t, o, 1); break;
+      case 'leopard': this.roar(t, o, 0.6, 1.7); break;
+      case 'bite': this.burst(t, 0.12, o, 'bandpass', 900, 1, 0.5); this.roar(t, o, 0.35, 2.2); break;
+      case 'snake': this.burst(t, 1.1, o, 'highpass', 5000, 0.8, 0.22, 0.15); break;
       case 'discover': [0, 3, 7].forEach((d, i) => this.osc('triangle', hz(d, 1), t + i * 0.16, 1.2, o, 0.07, 0.01)); break;
       case 'trade':
         for (let i = 0; i < 4; i++) this.osc('triangle', rnd(2500, 3500), t + i * 0.06, 0.1, o, 0.06, 0.001);

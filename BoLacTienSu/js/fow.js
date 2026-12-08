@@ -1,14 +1,15 @@
 // Sương mù chiến tranh (fog of war): vùng chưa khám phá bị phủ mây mù trắng xám.
 import * as THREE from 'three';
+import { WORLD } from './config.js';
 
-const N = 128;            // độ phân giải lưới
-const WORLD = 256;
-const CELL = WORLD / N;   // 2 đơn vị mỗi ô
+const CELL = 2;           // 2 đơn vị mỗi ô
+const N = WORLD / CELL;   // độ phân giải lưới
 
 const data = new Uint8Array(N * N);
 const tex = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.UnsignedByteType);
 tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
 tex.needsUpdate = true;
+let seen = 0, flushT = 0;
 
 export const FOW = {
   N, CELL, data, tex,
@@ -26,7 +27,8 @@ export const FOW = {
       for (let i = Math.max(0, Math.floor(ci - rc - 1)); i <= Math.min(N - 1, Math.ceil(ci + rc + 1)); i++) {
         const d = Math.hypot(i + 0.5 - ci, j + 0.5 - cj);
         const v = Math.round(Math.max(0, Math.min(1, (rc - d) / 1.5 + 0.5)) * 255);
-        if (v > data[j * N + i]) { data[j * N + i] = v; changed++; }
+        const k = j * N + i, o = data[k];
+        if (v > o) { if (o <= 128 && v > 128) seen++; data[k] = v; changed++; }
       }
     if (changed) { this.dirty = true; if (this.onReveal) this.onReveal(x, z, r); }
     return changed;
@@ -36,23 +38,39 @@ export const FOW = {
     if (i < 0 || j < 0 || i >= N || j >= N) return false;
     return data[j * N + i] > 128;
   },
-  percent() {
-    let s = 0;
-    for (let i = 0; i < data.length; i++) if (data[i] > 128) s++;
-    return s / data.length;
+  percent() { return seen / data.length; },
+  // tải kết cấu lên GPU tối đa ~6 lần/giây (bản đồ lớn)
+  flush(force) {
+    const now = performance.now();
+    if (this.dirty && (force || now - flushT > 160)) { tex.needsUpdate = true; this.dirty = false; flushT = now; }
   },
-  flush() { if (this.dirty) { tex.needsUpdate = true; this.dirty = false; } },
+  recount() { seen = 0; for (let i = 0; i < data.length; i++) if (data[i] > 128) seen++; },
+  // nén: (giá trị lượng tử 0..15, độ dài chạy) — bản đồ chủ yếu là 0 hoặc 255 nên rất gọn
   serialize() {
-    let s = '';
-    for (let i = 0; i < data.length; i++) s += String.fromCharCode(data[i]);
-    return btoa(s);
+    const out = [];
+    let cur = data[0] >> 4, run = 0;
+    const push = () => { while (run > 0) { const n = Math.min(run, 4095); out.push(String.fromCharCode(cur * 4096 + n)); run -= n; } };
+    for (let i = 0; i < data.length; i++) { const q = data[i] >> 4; if (q !== cur) { push(); cur = q; } run++; }
+    push();
+    const s = out.join('');
+    let bin = '';
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); bin += String.fromCharCode(c >> 8, c & 255); }
+    return 'R' + btoa(bin);
   },
   load(b64) {
-    const s = atob(b64);
-    for (let i = 0; i < data.length && i < s.length; i++) data[i] = s.charCodeAt(i);
+    data.fill(0);
+    if (b64 && b64[0] === 'R') {
+      const bin = atob(b64.slice(1));
+      let k = 0;
+      for (let i = 0; i + 1 < bin.length; i += 2) {
+        const c = (bin.charCodeAt(i) << 8) | bin.charCodeAt(i + 1), q = c >> 12, n = c & 4095, v = q === 15 ? 255 : q * 17;
+        data.fill(v, k, Math.min(data.length, k + n)); k += n;
+      }
+    }
+    this.recount();
     tex.needsUpdate = true;
   },
-  reset() { data.fill(0); tex.needsUpdate = true; },
+  reset() { data.fill(0); seen = 0; tex.needsUpdate = true; },
 };
 
 // Gắn hiệu ứng sương mù (và gió lay cho lá cây) vào material có sẵn của three.js

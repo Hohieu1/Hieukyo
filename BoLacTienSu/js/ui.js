@@ -5,6 +5,7 @@ import { TRIBES } from './explore.js';
 import { FOW } from './fow.js';
 import { Villager } from './villagers.js';
 import { Building } from './buildings.js';
+import { WORLD, HALF } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -188,8 +189,9 @@ export class UI {
 
   vExplore() {
     const g = this.g;
-    let h = `<p class="note">Đã khám phá ${Math.round(g.explorePct() * 100)}% bản đồ. Chạm vào vùng xám trên bản đồ để cử trinh sát tới đó.</p><!--split-->
-      <div style="position:relative;width:min(100%,340px);aspect-ratio:1;margin:0 auto"><canvas id="mini" width="256" height="256" style="width:100%;height:100%;border-radius:12px;touch-action:none"></canvas></div>
+    let h = `<p class="note">Đã khám phá ${(g.explorePct() * 100).toFixed(g.explorePct() < 0.1 ? 1 : 0)}% bản đồ. Chạm vào vùng xám trên bản đồ để cử trinh sát tới đó.</p><!--split-->
+      <div style="position:relative;width:min(100%,340px);aspect-ratio:1;margin:0 auto"><canvas id="mini" width="360" height="360" style="width:100%;height:100%;border-radius:12px;touch-action:none"></canvas></div>
+      <div class="row" style="justify-content:center;margin-top:6px"><button class="btn ${this.miniZoom ? '' : 'ok'}" data-act="minizoom" data-z="0">Toàn bản đồ</button><button class="btn ${this.miniZoom ? 'ok' : ''}" data-act="minizoom" data-z="1">Quanh đây</button></div>
       <div class="row" style="justify-content:center;margin-top:8px">${[['Bắc', Math.PI], ['Đông', Math.PI / 2], ['Nam', 0], ['Tây', -Math.PI / 2]].map(([n, a]) => `<button class="btn" data-act="scoutdir" data-a="${a}">Trinh sát hướng ${n}</button>`).join('')}</div>`;
     const found = g.world.pois.filter((p) => p.discovered);
     h += '<!--split--><div class="sec">Địa danh đã thấy</div><div class="list">';
@@ -202,53 +204,64 @@ export class UI {
     }
     return h + '</div>';
   }
+  // bản đồ nhỏ: xem toàn bản đồ hoặc phóng to vùng quanh camera
+  miniView() {
+    const S = this.miniZoom ? 360 : WORLD, t = this.g.rig.target;
+    const cx = this.miniZoom ? Math.max(-HALF + S / 2, Math.min(HALF - S / 2, t.x)) : 0, cz = this.miniZoom ? Math.max(-HALF + S / 2, Math.min(HALF - S / 2, t.z)) : 0;
+    return { S, x0: cx - S / 2, z0: cz - S / 2 };
+  }
   bindMini() {
     const c = $('mini');
     if (!c) return;
     c.onclick = (e) => {
-      const r = c.getBoundingClientRect();
-      const x = ((e.clientX - r.left) / r.width) * 256 - 128, z = ((e.clientY - r.top) / r.height) * 256 - 128;
+      const r = c.getBoundingClientRect(), v = this.miniView();
+      const x = v.x0 + ((e.clientX - r.left) / r.width) * v.S, z = v.z0 + ((e.clientY - r.top) / r.height) * v.S;
       const g = this.g;
-      if (FOW.explored(x, z)) { g.rig.focus(x, z); this.closeSheet(); }
+      if (FOW.explored(x, z)) { g.rig.follow = null; g.rig.focus(x, z); this.closeSheet(); }
       else if (g.explore.sendScout(x, z)) this.refreshSheet();
     };
   }
   drawMini() {
     const c = $('mini');
     if (!c) return;
-    const g = this.g, w = g.world, ctx = c.getContext('2d');
+    const g = this.g, w = g.world, ctx = c.getContext('2d'), M = 576, CW = c.width;
     if (!this.miniBase) {
-      const img = ctx.createImageData(256, 256);
-      for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
-        const h = w.hgrid[j * 257 + i], k = (j * 256 + i) * 4;
+      const img = new ImageData(M, M), GW = w.G + 1, step = WORLD / M / 2;
+      for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+        const h = w.hgrid[Math.round(j * step) * GW + Math.round(i * step)], k = (j * M + i) * 4;
         let col;
-        if (h < 0) col = [50, 110, 150]; else if (h < 0.8) col = [200, 185, 130]; else if (h > 22) col = [235, 238, 240]; else if (h > 10) col = [130, 122, 112];
-        else { const f = w.forestDensity(i - 128, j - 128); col = [90 - f * 40, 150 - f * 40, 60 - f * 15]; }
+        if (h < -2.5) col = [38, 92, 140]; else if (h < 0) col = [55, 120, 160]; else if (h < 0.8) col = [200, 185, 130]; else if (h > 24) col = [235, 238, 240]; else if (h > 11) col = [130, 122, 112];
+        else { const f = w.forestDensity(i * 2 - HALF, j * 2 - HALF); col = [92 - f * 50, 150 - f * 45, 60 - f * 20]; }
         img.data[k] = col[0]; img.data[k + 1] = col[1]; img.data[k + 2] = col[2]; img.data[k + 3] = 255;
       }
       this.miniBase = img;
+      this.miniCv = document.createElement('canvas'); this.miniCv.width = this.miniCv.height = M;
     }
-    const img = new ImageData(new Uint8ClampedArray(this.miniBase.data), 256, 256);
-    const F = FOW.data;
-    for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
-      const e = F[(j >> 1) * 128 + (i >> 1)] / 255, k = (j * 256 + i) * 4;
-      if (e < 1) { const m = 1 - e; img.data[k] = img.data[k] * e + 70 * m; img.data[k + 1] = img.data[k + 1] * e + 66 * m; img.data[k + 2] = img.data[k + 2] * e + 64 * m; }
+    const img = new ImageData(new Uint8ClampedArray(this.miniBase.data), M, M);
+    const F = FOW.data, FN = FOW.N, d = img.data;
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+      const e = F[j * FN + i] / 255, k = (j * M + i) * 4;
+      if (e < 1) { const m = 1 - e; d[k] = d[k] * e + 70 * m; d[k + 1] = d[k + 1] * e + 66 * m; d[k + 2] = d[k + 2] * e + 64 * m; }
     }
-    ctx.putImageData(img, 0, 0);
-    const P = (x) => x + 128;
+    this.miniCv.getContext('2d').putImageData(img, 0, 0);
+    const v = this.miniView(), sc = CW / v.S;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.miniCv, (v.x0 + HALF) / 2, (v.z0 + HALF) / 2, v.S / 2, v.S / 2, 0, 0, CW, CW);
+    const PX = (x) => (x - v.x0) * sc, PZ = (z) => (z - v.z0) * sc;
     ctx.strokeStyle = '#ffd27a88'; ctx.lineWidth = 1;
     const cf = g.campfire();
-    ctx.beginPath(); ctx.arc(P(cf.x), P(cf.z), g.territory(), 0, 7); ctx.stroke();
-    for (const b of g.buildings.list) { ctx.fillStyle = b.type === 'campfire' ? '#ff9a40' : '#e8c890'; ctx.fillRect(P(b.x) - 2, P(b.z) - 2, 4, 4); }
+    ctx.beginPath(); ctx.arc(PX(cf.x), PZ(cf.z), g.territory() * sc, 0, 7); ctx.stroke();
+    const bs = Math.max(2, 4 * sc);
+    for (const b of g.buildings.list) { ctx.fillStyle = b.type === 'campfire' ? '#ff9a40' : '#e8c890'; ctx.fillRect(PX(b.x) - bs / 2, PZ(b.z) - bs / 2, bs, bs); }
     for (const p of w.pois) if (p.discovered) {
       ctx.fillStyle = { cave: '#222', ruin: '#d8c070', tribe: '#5ab4e8' }[p.type];
-      ctx.beginPath(); ctx.arc(P(p.x), P(p.z), 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(PX(p.x), PZ(p.z), 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
     }
-    for (const v of g.villagers) { ctx.fillStyle = v.job === 'scout' ? '#ff5050' : '#fff'; ctx.fillRect(P(v.pos.x) - 1, P(v.pos.z) - 1, 2.5, 2.5); }
+    for (const vv of g.villagers) { ctx.fillStyle = vv.job === 'scout' ? '#ff5050' : '#fff'; ctx.fillRect(PX(vv.pos.x) - 1.5, PZ(vv.pos.z) - 1.5, 3, 3); }
     // khung camera
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
-    const t = g.rig.target, s = g.rig.dist * 0.5;
-    ctx.strokeRect(P(t.x) - s, P(t.z) - s * 0.7, s * 2, s * 1.4);
+    const t = g.rig.target, s = Math.max(3, g.rig.dist * 0.5 * sc);
+    ctx.strokeRect(PX(t.x) - s, PZ(t.z) - s * 0.7, s * 2, s * 1.4);
   }
 
   vMenu() {
@@ -362,6 +375,7 @@ export class UI {
       case 'export': return this.exportSave();
       case 'import': return this.importSave();
       case 'q': g.setQuality(d.q); return this.refreshSheet();
+      case 'minizoom': this.miniZoom = d.z === '1'; this.refreshSheet(); return this.drawMini();
       case 'help': return this.help();
       case 'newgame': return this.confirm('Chơi mới từ đầu?', 'Bộ lạc hiện tại sẽ bị xoá.', () => g.newGame());
       case 'order': this.ordering = true; $('orderText').textContent = `Chạm vào bản đồ để ra lệnh cho ${sel.name}`; $('orderBar').hidden = false; return this.closeSheet();

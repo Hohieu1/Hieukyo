@@ -12,14 +12,14 @@ export class CameraRig {
     this.goal = this.target.clone();
     this.yaw = 0.6; this.goalYaw = 0.6;
     this.dist = 42; this.goalDist = 42;
-    this.minDist = 10; this.maxDist = 110;
+    this.minDist = 10; this.maxDist = 130;
     this.vel = new THREE.Vector2();
     this.pointers = new Map();
     this.keys = new Set();
     this.follow = null;
     this.onTap = null;
     this.enabled = true;
-    this.bound = 110;
+    this.bound = 560;
     this._plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this._ray = new THREE.Raycaster();
     this.bind();

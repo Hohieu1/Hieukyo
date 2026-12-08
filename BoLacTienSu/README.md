@@ -27,8 +27,11 @@ rồi **Chia sẻ → Thêm vào MH chính** để chơi toàn màn hình như m
 
 ## Hệ thống trong game
 
-- **Thế giới:** địa hình sinh thủ tục 256×256 với núi tuyết, đồi, rừng 3 loài cây, sông có chỗ lội, hồ, thác nước,
-  đá, bụi quả, cỏ hoa; ngày đêm (1 ngày = 4 phút), nắng / nhiều mây / mưa / sương mù.
+- **Thế giới siêu rộng:** bản đồ sinh thủ tục 1152×1152 (rộng gấp ~20 lần trước) với dãy núi tuyết, đồi, 6 con sông uốn khúc
+  có chỗ lội, 7 hồ, biển phía nam, thác nước; ~30.000 cây, 6.500 tảng đá, 4.400 bụi quả; ngày đêm (1 ngày = 4 phút),
+  nắng / nhiều mây / mưa / sương mù. Bản đồ nhỏ có chế độ "Toàn bản đồ" / "Quanh đây".
+- **Cây cối giống thật:** 4 loài (thông, sồi, cây rừng nhiệt đới cao, bạch dương) dựng bằng thân, cành có vỏ cây và hàng nghìn
+  chùm lá; gió làm lá lay động. Cây gần được vẽ chi tiết, cây xa dùng ảnh chụp sẵn của chính cây đó để giữ tốc độ khung hình.
 - **Nhân vật:** mỗi người dân có khuôn mặt (mắt, gờ mày, mũi, tai, tóc, râu), màu da, vóc dáng riêng; trang phục đổi theo
   4 thời kỳ; hoạt ảnh đi, chạy, chặt cây, đào đá, hái quả, làm ruộng, xây, săn, ăn, uống, ngủ, ngồi, nhảy múa.
 - **Tài nguyên:** gỗ, đá, quả mọng, thịt, ngũ cốc, nước, công cụ, đồng, sắt, đá quý.
@@ -37,24 +40,31 @@ rồi **Chia sẻ → Thêm vào MH chính** để chơi toàn màn hình như m
 - **Dân cư tự động:** giao việc bằng nút +/−; dân tự đi làm, mang đồ về kho, ăn, uống, ngủ trong nhà ban đêm,
   tự ra sông uống / hái quả khi kho cạn, phụ xây công trình bị bỏ dở; đủ nhà + lương thực thì sinh con, trẻ lớn lên đi làm;
   có tuổi già. Có thể chọn một người và **Ra lệnh** trực tiếp (đi tới, thu hoạch, giúp xây, trinh sát).
-- **Sinh tồn:** đói, khát, mệt, sức khoẻ; bầy sói xuất hiện ban đêm (sợ lửa trại), thợ săn xua đuổi.
-- **Khám phá:** sương mù che bản đồ; trinh sát theo hướng hoặc chạm bản đồ nhỏ; 3 hang động, 2 di tích cổ (phần thưởng
-  vĩnh viễn), mỏ đồng / sắt ở chân núi, 2 bộ lạc khác (giao thương, tặng quà, kết đồng minh → có người đến gia nhập).
+- **Thú hoang & sự kiện ngẫu nhiên:** hươu, lợn rừng, thỏ (nhảy), dê, rắn độc, sói, báo, hổ sống khắp bản đồ theo vùng
+  (hổ ở rừng sâu, rắn ở bờ nước, dê trên núi). Thú dữ săn hươu, thỏ; ban ngày tránh người, ban đêm rình người ở xa lửa trại.
+  Mỗi ngày có thể xảy ra: hổ / báo đột kích lúc chạng vạng, rắn bò vào làng, bầy sói, đàn thỏ kéo đến, đàn hươu di cư.
+  Rắn cắn gây trúng độc; thợ săn tự đi xua đuổi / hạ thú dữ (hạ hổ được thịt và đá quý).
+- **Sinh tồn:** đói, khát, mệt, sức khoẻ, trúng độc; lửa trại là nơi an toàn ban đêm.
+- **Khám phá:** sương mù che bản đồ; trinh sát theo hướng hoặc chạm bản đồ nhỏ; nhiều hang động và di tích cổ (phần thưởng
+  vĩnh viễn), mỏ đồng / sắt ở chân núi, 3 bộ lạc khác (giao thương, tặng quà, kết đồng minh → có người đến gia nhập).
 - **Thời kỳ:** Nguyên thuỷ → Đồ đá → Đồ đồng → Đồ sắt, mỗi thời kỳ mở khoá công trình, cấp nâng cấp, công cụ và trang phục.
-- **Nhiệm vụ:** 19 nhiệm vụ nối tiếp dẫn dắt người chơi, có phần thưởng.
+- **Nhiệm vụ:** 21 nhiệm vụ nối tiếp dẫn dắt người chơi, có phần thưởng.
 - **Lưu game:** tự lưu mỗi 45 giây và khi rời app (localStorage); sao chép / nhập **mã lưu** để chuyển sang máy khác.
 - **Âm thanh:** tổng hợp trực tiếp bằng Web Audio, không cần file âm thanh. Nhạc nền bộ lạc tự sáng tác theo thời gian thực
   (trống da, gõ tre, đàn đá, sáo trúc, tù và; thêm chiêng đồng từ Thời kỳ Đồ đồng), đổi tâm trạng theo ngày / đêm / mưa.
   Âm thanh môi trường theo vị trí camera: gió, sông, thác, mưa, sấm, chim, dế, lửa trại, sói tru. Tiếng chặt cây, đào đá,
   xây, hái, cuốc đất, múc nước của từng người dân to nhỏ và lệch trái / phải theo vị trí. Có tiếng cho xây xong, nhiệm vụ,
   em bé chào đời, lên thời kỳ… Chỉnh âm lượng trong Menu, nút loa để tắt nhanh. Trên iPhone, âm thanh bắt đầu sau lần chạm đầu tiên.
-- **Hiệu năng:** cây, đá, cỏ dùng InstancedMesh; mỗi người dân ~11 lần vẽ nhờ gộp hình; chế độ đồ hoạ Thấp cho điện thoại.
+- **Hiệu năng:** bản đồ chia ô 128×128, chỉ vẽ ô gần camera; địa hình 2 mức chi tiết; cây gần chi tiết / cây xa ảnh giả;
+  cỏ sinh dần quanh camera; thú ở xa cập nhật thưa; lưu game chỉ ghi những gì đã thay đổi. Chế độ đồ hoạ Thấp cho điện thoại.
 
 ## Cấu trúc code
 
 | File | Vai trò |
 |---|---|
-| `js/world.js` | Địa hình, nước, thác, rừng, đá, bụi quả, cỏ, hang động, di tích, trại bộ lạc |
+| `js/config.js` | Kích thước bản đồ |
+| `js/world.js` | Địa hình, sông hồ biển, thác, đá, bụi quả, cỏ, hang động, di tích, trại bộ lạc |
+| `js/trees.js` | Dựng cây giống thật, ảnh giả cho cây xa, quản lý rừng |
 | `js/fow.js` | Sương mù khám phá (gắn vào shader của mọi vật thể) |
 | `js/environment.js` | Bầu trời, mặt trời / trăng, sao, ngày đêm, mây, mưa |
 | `js/audio.js` | Nhạc nền và hiệu ứng âm thanh (Web Audio) |
@@ -62,7 +72,7 @@ rồi **Chia sẻ → Thêm vào MH chính** để chơi toàn màn hình như m
 | `js/character.js` | Người tiền sử và động vật 3D + hoạt ảnh |
 | `js/nav.js` | Lưới dẫn đường A* |
 | `js/villagers.js` | AI dân làng: nhu cầu, công việc, ngủ, lệnh |
-| `js/wildlife.js` | Hươu, lợn rừng, sói, dê |
+| `js/wildlife.js` | Thú hoang, thú dữ, rắn, sự kiện ngẫu nhiên |
 | `js/buildings.js`, `js/models.js` | Công trình, đặt / xây / nâng cấp, mô hình từng cấp |
 | `js/explore.js`, `js/quests.js` | Khám phá, bộ lạc khác, nhiệm vụ |
 | `js/game.js` | Điều phối: kinh tế, dân số, chọn đối tượng, vòng lặp, lưu / tải |

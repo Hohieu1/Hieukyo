@@ -14,9 +14,11 @@ import { UI } from './ui.js';
 import { RES, RES_KEYS, FOODS, BUILDINGS, ERAS, JOBS } from './data.js';
 import { Character } from './character.js';
 import { glowMat } from './models.js';
+import { ANIMAL_NAMES } from './wildlife.js';
 import { GameAudio } from './audio.js';
 
-const SAVE_KEY = 'bolac3d.save.v1';
+const SAVE_KEY = 'bolac3d.save.v2';      // v2: bản đồ lớn — bản lưu v1 (bản đồ nhỏ) không dùng được nữa
+const OLD_SAVE_KEY = 'bolac3d.save.v1';
 const SETTINGS_KEY = 'bolac3d.settings.v1';
 const START_RES = { wood: 60, stone: 5, berry: 35, meat: 15, grain: 0, water: 40, tools: 0, copper: 0, iron: 0, gem: 0 };
 
@@ -38,12 +40,12 @@ export class Game {
     r.shadowMap.enabled = true; r.shadowMap.type = low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 900);
-    this.setLoad(0.2, 'Đang dựng núi rừng, sông suối…'); await tick();
-    this.world = new World(this.scene, 1337, low);
-    this.setLoad(0.55, 'Đang tạo bầu trời…'); await tick();
+    this.world = new World(this.scene, 1337, low, r);
+    await this.world.build((p, t) => this.setLoad(0.12 + p * 0.68, t));
+    this.setLoad(0.82, 'Đang tạo bầu trời…'); await tick();
     this.env = new Environment(this.scene, r, this.quality);
     this.rig = new CameraRig(this.camera, this.canvas, this.world);
-    this.setLoad(0.7, 'Đang vẽ lối đi…'); await tick();
+    this.setLoad(0.86, 'Đang vẽ lối đi…'); await tick();
     this.nav = new Nav(this.world);
     this.buildings = new BuildingManager(this);
     this.wildlife = new Wildlife(this);
@@ -83,10 +85,11 @@ export class Game {
   setQuality(q) { this.settings.quality = q; this.saveSettings(); this.applyQuality(); }
   saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch (e) { /* */ } }
   resize() { this.renderer.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
-  freshStats() { return { harvest: Object.fromEntries(RES_KEYS.map((k) => [k, 0])), births: 0, deaths: 0, discovered: 0, visited: 0, tribesMet: 0, trades: 0, wolves: 0 }; }
+  freshStats() { return { harvest: Object.fromEntries(RES_KEYS.map((k) => [k, 0])), births: 0, deaths: 0, discovered: 0, visited: 0, tribesMet: 0, trades: 0, wolves: 0, bigKills: 0 }; }
 
   showStart() {
     const has = this.hasSave();
+    try { this.oldSave = !has && !!localStorage.getItem(OLD_SAVE_KEY); } catch (e) { /* */ }
     document.getElementById('start').hidden = false;
     document.getElementById('btnContinue').hidden = !has;
     document.getElementById('btnContinue').onclick = () => { document.getElementById('start').hidden = true; if (!this.load()) this.newGame(); };
@@ -106,9 +109,10 @@ export class Game {
     this.wildlife.clearAll();
     // khôi phục tài nguyên tự nhiên
     const w = this.world;
-    for (const t of w.trees) { t.alive = true; t.amount = 30; t.grow = 1; t.res = 0; w.setTreeMatrix(t); }
-    for (const b of w.bushes) { b.alive = true; b.amount = b.max; b.res = 0; w.setBushMatrix(b); }
-    for (const k of w.rocks) { k.alive = true; k.amount = k.type === 'stone' ? Math.round(25 + k.s * 20) : 40; k.res = 0; w.setRockMatrix(k); }
+    // chỉ đặt lại những gì đã bị thay đổi (bản đồ có hàng chục nghìn cây)
+    for (const t of w.trees) { t.res = 0; if (!t.alive || t.amount !== 30 || t.grow !== 1) { t.alive = true; t.amount = 30; t.grow = 1; w.setTreeMatrix(t); } }
+    for (const b of w.bushes) { b.res = 0; if (!b.alive || b.amount !== b.max) { b.alive = true; b.amount = b.max; w.setBushMatrix(b); } }
+    for (const k of w.rocks) { k.res = 0; if (!k.alive || k.amount !== k.max) { k.alive = true; k.amount = k.max; w.setRockMatrix(k); } }
     w.regrowQueue = [];
     for (const p of w.pois) { p.discovered = false; p.visited = false; }
     FOW.reset();
@@ -133,6 +137,11 @@ export class Game {
     this.ui.show();
     this.ui.toast('Chào mừng tù trưởng! Mở tab Nhiệm vụ để xem việc cần làm.', 'good');
     setTimeout(() => this.ui.openTab('quests'), 600);
+    if (this.oldSave) {
+      this.oldSave = false;
+      try { localStorage.removeItem(OLD_SAVE_KEY); } catch (e) { /* */ }
+      setTimeout(() => this.ui.modal('Thế giới mới', '<p>Bản đồ giờ rộng gấp 20 lần, có biển, nhiều sông hồ, dãy núi, rừng rậm và thú dữ. Vì địa hình thay đổi hoàn toàn nên bản lưu cũ không dùng được — bộ lạc của bạn bắt đầu lại trên vùng đất mới.</p>', [{ label: 'Lên đường!', cls: 'ok' }]), 900);
+    }
     this.save(true);
   }
 
@@ -196,21 +205,21 @@ export class Game {
   }
   nearestShore(x, z, maxD = 70) {
     let best = null, bd = maxD;
-    for (const p of this.world.shorePoints) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd && FOW.explored(p.x, p.z)) { bd = d; best = p; } }
+    this.world.shoreHash.query(x, z, maxD, (p) => { const d = Math.hypot(p.x - x, p.z - z); if (d < bd && FOW.explored(p.x, p.z)) { bd = d; best = p; } });
     return best;
   }
   findNode(kind, x, z, mode, v) {
-    const w = this.world, list = kind === 'tree' ? w.trees : kind === 'bush' ? w.bushes : w.rocks;
+    const w = this.world, hash = kind === 'tree' ? w.treeHash : kind === 'bush' ? w.bushHash : w.rockHash;
     const maxRes = kind === 'rock' ? 2 : 1, R = kind === 'rock' && mode !== 'stone' ? 90 : 48;
     let best = null, bd = R * R;
-    for (const n of list) {
-      if (!n.alive || n.amount < (kind === 'bush' ? 2 : 1) || (n.res || 0) >= maxRes) continue;
-      if (kind === 'tree' && n.grow < 1) continue;
-      if (kind === 'rock' && n.type !== mode) continue;
+    hash.query(x, z, R, (n) => {
+      if (!n.alive || n.amount < (kind === 'bush' ? 2 : 1) || (n.res || 0) >= maxRes) return;
+      if (kind === 'tree' && n.grow < 1) return;
+      if (kind === 'rock' && n.type !== mode) return;
       const d = (n.x - x) ** 2 + (n.z - z) ** 2;
-      if (d >= bd || !FOW.explored(n.x, n.z)) continue;
+      if (d >= bd || !FOW.explored(n.x, n.z)) return;
       bd = d; best = n;
-    }
+    });
     return best;
   }
   harvestNode(kind, n, want) {
@@ -290,7 +299,7 @@ export class Game {
     this.ui.toast(`Một em bé chào đời: ${c.name}! (mẹ: ${m.name})`, 'good');
     this.floatText(c.pos, 'Em bé chào đời!', '#ffd27a');
   }
-  wolvesActive() { return this.wildlife.wolves().length > 0; }
+  wolvesActive() { const c = this.campfire(); return this.wildlife.threats(c.x, c.z, this.territory() + 30).some((e) => e.kind !== 'snake'); }
 
   // ---------------- Thời kỳ ----------------
   eraCheck() {
@@ -378,8 +387,7 @@ export class Game {
   onTap(cx, cy) {
     if (this.ui.placing) { const p = this.rig.groundPoint(cx, cy, 0.5); if (p) this.ui.movePlacement(p.x, p.z); return; }
     const ray = this.rig.raycaster(cx, cy);
-    const hit = ray.intersectObject(this.world.terrain, false)[0];
-    const gp = hit ? hit.point : this.rig.groundPoint(cx, cy);
+    const gp = this.world.raycast(ray.ray) || this.rig.groundPoint(cx, cy);
     if (this.ui.ordering && this.selected instanceof Villager) return this.orderAt(cx, cy, gp);
     // dân làng: tìm theo khoảng cách trên màn hình
     let best = null, bd = this.mobile ? 34 : 26;
@@ -404,11 +412,11 @@ export class Game {
   }
   nodeAt(p) {
     const w = this.world; let best = null, bd = 2.2;
-    for (const [kind, list] of [['tree', w.trees], ['bush', w.bushes], ['rock', w.rocks]]) for (const n of list) {
-      if (!n.alive) continue;
+    for (const [kind, hash] of [['tree', w.treeHash], ['bush', w.bushHash], ['rock', w.rockHash]]) hash.query(p.x, p.z, 4, (n) => {
+      if (!n.alive) return;
       const d = Math.hypot(n.x - p.x, n.z - p.z) - (kind === 'rock' ? n.s * 0.6 : 0);
       if (d < bd) { bd = d; best = { kind, n }; }
-    }
+    });
     return best;
   }
   orderAt(cx, cy, gp) {
@@ -441,6 +449,7 @@ export class Game {
     for (let i = 0; i < sub; i++) this.sim(dt / sub);
     if (!this.started) this.env.update(rdt * 0.3, this.rig.target, this.rig.dist);
     this.world.update(this.started ? dt : rdt, this.env.light);
+    this.world.frame(this.camera, this.rig.target, this.rig.dist, this.scene.fog.far);
     FOW.time.value += rdt;
     FOW.flush();
     const wu = this.world.waterUniforms, fog = this.scene.fog;
@@ -504,28 +513,41 @@ export class Game {
     this.saveT -= dt / this.speed;
     if (this.saveT <= 0) { this.saveT = 45; this.save(true); }
   }
-  // thợ săn bảo vệ làng khỏi sói
+  // thợ săn bảo vệ làng khỏi sói, báo, hổ và rắn độc bò vào làng
   defendTick() {
-    const wolves = this.wildlife.wolves();
-    if (!wolves.length) return;
+    this.defT = (this.defT || 0) - 1;
+    if (this.defT > 0) return;
+    this.defT = 10;
+    const c = this.campfire();
+    const threats = this.wildlife.threats(c.x, c.z, this.territory() + 30);
+    if (!threats.length) return;
     for (const v of this.villagers) {
-      if (v.job !== 'hunt' || v.isChild || v.defending) continue;
-      const w = wolves.reduce((a, b) => (Math.hypot(a.x - v.pos.x, a.z - v.pos.z) < Math.hypot(b.x - v.pos.x, b.z - v.pos.z) ? a : b));
-      if (Math.hypot(w.x - v.pos.x, w.z - v.pos.z) > 45) continue;
-      v.clear(); v.asleep = false; v.char.root.visible = true; v.defending = true;
-      v.status = 'Xua đuổi sói!';
+      if (v.job !== 'hunt' || v.isChild || v.health < 35) continue;
+      if (v.defending && this.simT - v.defending < 20) continue;
+      const w = threats.reduce((a, b) => (Math.hypot(a.x - v.pos.x, a.z - v.pos.z) < Math.hypot(b.x - v.pos.x, b.z - v.pos.z) ? a : b));
+      if (Math.hypot(w.x - v.pos.x, w.z - v.pos.z) > 60) continue;
+      const nm = ANIMAL_NAMES[w.kind];
+      v.clear(); v.asleep = false; v.char.root.visible = true; v.defending = this.simT;
+      v.status = w.kind === 'snake' ? 'Đi diệt rắn độc' : `Xua đuổi ${nm}!`;
       v.goto(w.x, w.z, { run: true }).do((vv) => {
         vv.defending = false;
         if (!w.alive) return;
         if (Math.hypot(w.x - vv.pos.x, w.z - vv.pos.z) > 8) return;
         vv.anim('hunt', 1, { face: w, tool: 'spear' }).do(() => {
           if (!w.alive) return;
-          w.hp--;
-          if (w.hp <= 0) { this.wildlife.kill(w); this.ui.toast(`${vv.name} đã hạ một con sói!`, 'good'); this.addRes('meat', 4, vv.pos); }
-          else { w.target = { x: w.x * 1.4, z: w.z * 1.4 }; }
+          w.hp -= this.era >= 2 ? 2 : 1;
+          if (w.hp <= 0) {
+            this.wildlife.kill(w);
+            if (w.kind === 'tiger' || w.kind === 'leopard') { this.stats.bigKills = (this.stats.bigKills || 0) + 1; this.addRes('meat', w.kind === 'tiger' ? 14 : 9, vv.pos); if (w.kind === 'tiger') this.addRes('gem', 1, null, true); }
+            else if (w.kind === 'wolf') this.addRes('meat', 4, vv.pos);
+            this.ui.toast(`${vv.name} đã hạ ${w.kind === 'snake' ? 'con rắn độc' : 'một con ' + nm}!`, 'good');
+          } else {
+            // bị thương thì bỏ chạy khỏi làng
+            const a = Math.atan2(w.x - c.x, w.z - c.z); w.target = { x: w.x + Math.sin(a) * 30, z: w.z + Math.cos(a) * 30 };
+            if (w.kind !== 'snake') { w.hurtT = 6; if (w.raider) w.bites = 9; }
+          }
         });
       });
-      setTimeout(() => { v.defending = false; }, 15000);
     }
   }
   explorePct() { return FOW.percent(); }
@@ -555,14 +577,15 @@ export class Game {
   // ---------------- Lưu / tải ----------------
   serialize() {
     const w = this.world;
-    const nodes = (list, f) => list.map(f);
+    // chỉ lưu những cây / bụi / đá đã thay đổi: [chỉ số, giá trị]
+    const nodes = (list, changed, f) => { const out = []; list.forEach((n, i) => { if (changed(n)) out.push(i, f(n)); }); return out; };
     return {
-      v: 1, savedAt: Date.now(), era: this.era, res: this.res, bonus: this.bonus, stats: this.stats, speed: this.speed,
+      v: 2, savedAt: Date.now(), era: this.era, res: this.res, bonus: this.bonus, stats: this.stats, speed: this.speed,
       env: this.env.serialize(), fow: FOW.serialize(),
       buildings: this.buildings.serialize(), villagers: this.villagers.map((v) => v.serialize()),
-      trees: nodes(w.trees, (t) => (t.alive ? (t.grow < 1 ? +t.grow.toFixed(2) : t.amount) : -1)),
-      bushes: nodes(w.bushes, (b) => (b.alive ? Math.floor(b.amount) : -1)),
-      rocks: nodes(w.rocks, (k) => (k.alive ? k.amount : -1)),
+      trees: nodes(w.trees, (t) => !t.alive || t.grow < 1 || t.amount !== 30, (t) => (t.alive ? (t.grow < 1 ? +t.grow.toFixed(2) : t.amount) : -1)),
+      bushes: nodes(w.bushes, (b) => !b.alive || Math.floor(b.amount) !== b.max, (b) => (b.alive ? Math.floor(b.amount) : -1)),
+      rocks: nodes(w.rocks, (k) => !k.alive || k.amount !== k.max, (k) => (k.alive ? k.amount : -1)),
       wild: this.wildlife.serialize(), explore: this.explore.serialize(), quests: this.quests.serialize(),
       cam: { x: this.rig.goal.x, z: this.rig.goal.z, yaw: this.rig.goalYaw, dist: this.rig.goalDist },
     };
@@ -578,12 +601,12 @@ export class Game {
   hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
   exportSave() { return btoa(unescape(encodeURIComponent(JSON.stringify(this.serialize())))); }
   importSave(code) {
-    try { const s = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); this.applySave(s); return true; } catch (e) { return false; }
+    try { const s = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); if (s.v !== 2) return false; this.applySave(s); return true; } catch (e) { return false; }
   }
   load() {
     let s;
     try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return false; }
-    if (!s) return false;
+    if (!s || s.v !== 2) return false;
     try { this.applySave(s); return true; } catch (e) { console.error(e); this.ui.toast('Bản lưu bị lỗi, bắt đầu game mới', 'bad'); return false; }
   }
   applySave(s) {
@@ -595,9 +618,10 @@ export class Game {
     this.env.load(s.env);
     this.lastDay = this.env.day;
     FOW.load(s.fow);
-    s.trees.forEach((a, i) => { const t = w.trees[i]; if (!t) return; if (a < 0) { t.alive = false; t.amount = 0; w.scheduleRegrow(t, 120 + Math.random() * 200); } else if (a < 1) { t.grow = a; t.amount = Math.round(30 * a); w.scheduleRegrow(t, 0); } else t.amount = a; w.setTreeMatrix(t); });
-    s.bushes.forEach((a, i) => { const b = w.bushes[i]; if (!b) return; if (a < 0) b.alive = false; else b.amount = a; w.setBushMatrix(b); });
-    s.rocks.forEach((a, i) => { const k = w.rocks[i]; if (!k) return; if (a < 0) k.alive = false; else k.amount = a; w.setRockMatrix(k); });
+    const each = (arr, fn) => { for (let i = 0; i + 1 < arr.length; i += 2) fn(arr[i + 1], arr[i]); };
+    each(s.trees, (a, i) => { const t = w.trees[i]; if (!t) return; if (a < 0) { t.alive = false; t.amount = 0; w.scheduleRegrow(t, 120 + Math.random() * 200); } else if (a < 1) { t.grow = a; t.amount = Math.round(30 * a); w.scheduleRegrow(t, 0); } else t.amount = a; w.setTreeMatrix(t); });
+    each(s.bushes, (a, i) => { const b = w.bushes[i]; if (!b) return; if (a < 0) b.alive = false; else b.amount = a; w.setBushMatrix(b); });
+    each(s.rocks, (a, i) => { const k = w.rocks[i]; if (!k) return; if (a < 0) k.alive = false; else k.amount = a; w.setRockMatrix(k); });
     for (const d of s.buildings) { const b = this.buildings.add(d); if (b.type === 'pen' && b.done) this.stockPen(b); }
     let maxId = 0;
     for (const d of s.villagers) { this.spawnVillager(d); maxId = Math.max(maxId, d.id); }

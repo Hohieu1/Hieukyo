@@ -164,6 +164,8 @@ export class Environment {
       c.position.x += dt * 1.6;
       if (c.position.x > center.x + 170) c.position.x -= 340;
       if (c.position.x < center.x - 170) c.position.x += 340;
+      if (c.position.z > center.z + 170) c.position.z -= 340;
+      if (c.position.z < center.z - 170) c.position.z += 340;
       c.visible = c.userData.on < showN;
     }
     FOW.wind.value = 1 + this.wBlend.rain * 1.5;

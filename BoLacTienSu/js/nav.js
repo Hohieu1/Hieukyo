@@ -1,5 +1,6 @@
 // Lưới dẫn đường + tìm đường A* cho dân làng và thú.
-const N = 256, HALF = 128;
+import { WORLD, HALF } from './config.js';
+const N = WORLD;
 
 class Heap {
   constructor(score) { this.a = []; this.s = score; }
@@ -15,7 +16,7 @@ class Heap {
 export class Nav {
   constructor(world) {
     this.world = world;
-    this.cost = new Float32Array(N * N);   // 0 = không đi được
+    this.cost = new Float32Array(N * N);   // 0 = không đi được (lưới 1×1 trên toàn bản đồ lớn)
     this.block = new Uint8Array(N * N);    // chặn bởi công trình
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = i - HALF + 0.5, z = j - HALF + 0.5;
@@ -72,7 +73,7 @@ export class Nav {
     }
     return true;
   }
-  findPath(sx, sz, tx, tz, maxIter = 40000) {
+  findPath(sx, sz, tx, tz, maxIter = 0) {
     const s = this.nearestWalkable(sx, sz, 6), t = this.nearestWalkable(tx, tz, 14);
     if (!s || !t) return null;
     const si = this.idx(s.x, s.z), ti = this.idx(t.x, t.z);
@@ -80,6 +81,10 @@ export class Nav {
     const cur = ++this.cur;
     const g = this.g, f = this.f, from = this.from, st = this.stamp, cl = this.closed, cost = this.cost, bl = this.block;
     const tI = ti % N, tJ = (ti / N) | 0;
+    // đường xa: cho phép tìm nhiều ô hơn và ưu tiên hướng đích mạnh hơn (nhanh, đường vẫn hợp lý)
+    const far = Math.hypot(t.x - s.x, t.z - s.z);
+    if (!maxIter) maxIter = Math.min(400000, 40000 + far * 900);
+    const W = far > 120 ? 1.35 : 1.05;
     const hfn = (k) => { const dx = Math.abs((k % N) - tI), dz = Math.abs(((k / N) | 0) - tJ); return (dx + dz) + (1.4142 - 2) * Math.min(dx, dz); };
     const heap = new Heap(f);
     st[si] = cur; g[si] = 0; f[si] = hfn(si); from[si] = -1; heap.push(si);
@@ -99,7 +104,7 @@ export class Nav {
         if (c === 0 || (bl[nk] && nk !== ti) || cl[nk] === cur) continue;
         if (dx && dz && (cost[kj * N + ni] === 0 || cost[nj * N + ki] === 0 || bl[kj * N + ni] || bl[nj * N + ki])) continue;
         const ng = g[k] + dc * c;
-        if (st[nk] !== cur || ng < g[nk]) { st[nk] = cur; g[nk] = ng; f[nk] = ng + hfn(nk) * 1.05; from[nk] = k; heap.push(nk); }
+        if (st[nk] !== cur || ng < g[nk]) { st[nk] = cur; g[nk] = ng; f[nk] = ng + hfn(nk) * W; from[nk] = k; heap.push(nk); }
       }
     }
     if (!found) return null;

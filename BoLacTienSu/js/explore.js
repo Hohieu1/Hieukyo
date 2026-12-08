@@ -7,6 +7,16 @@ const LOOT = {
   'Hang Pha Lê': { text: 'Vách hang phủ đầy tinh thể và mạch quặng đồng xanh lục.', res: { gem: 6, copper: 12 } },
   'Hang Tổ Tiên': { text: 'Những bức vẽ cổ trên vách kể chuyện săn bò rừng. Cả bộ lạc phấn chấn: dân sinh con nhanh hơn.', res: { gem: 2 }, bonus: { birth: 1.3 } },
   'Vòng Đá Cổ': { text: 'Các tảng đá dựng thẳng hàng với mặt trời mọc. Bộ lạc học được cách tính mùa vụ: ruộng cho thêm 30% lúa.', res: { stone: 30 }, bonus: { farm: 1.3 } },
+  'Hang Rồng Ngủ': { text: 'Bộ xương khổng lồ của một sinh vật cổ nằm cuộn tròn giữa hang, quanh nó là đống đá quý.', res: { gem: 8, stone: 30 }, danger: 0.4 },
+  'Hang Suối Ngầm': { text: 'Dòng suối ngầm mát lạnh chảy qua hang. Người trinh sát mang về nhiều nước sạch và quặng sắt.', res: { water: 40, iron: 15 } },
+  'Hang Dơi': { text: 'Hàng nghìn con dơi bay vụt ra! Dưới nền hang là lớp phân dơi màu mỡ — ruộng cho thêm 20% lúa.', res: { stone: 20 }, bonus: { farm: 1.2 }, danger: 0.3 },
+  'Hang Băng': { text: 'Hang băng lạnh buốt giữ thịt tươi lâu ngày. Bộ lạc học cách trữ thức ăn qua mùa đói.', res: { meat: 30, gem: 3 } },
+  'Hang Biển': { text: 'Sóng biển vỗ vào hang đầy vỏ sò óng ánh và hải sản.', res: { meat: 25, gem: 4 } },
+  'Thành Đá Khổng Lồ': { text: 'Những bức tường đá khổng lồ của một tộc người đã biến mất. Thợ xây học được kỹ thuật ghép đá: làm việc nhanh hơn.', res: { stone: 60 }, bonus: { work: 1.1 } },
+  'Bàn Thờ Mặt Trăng': { text: 'Bàn thờ khắc hình mặt trăng và phụ nữ mang thai. Bộ lạc tin rằng thần linh phù hộ: dân sinh con nhanh hơn.', res: { gem: 4 }, bonus: { birth: 1.25 } },
+  'Tượng Đá Cổ': { text: 'Bức tượng người cầm giáo cao gấp ba người thường, dưới chân còn rìu đồng cổ.', res: { copper: 20, tools: 6 } },
+  'Lăng Mộ Vua Săn': { text: 'Lăng mộ của một vị vua săn bắn, chôn cùng giáo sắt và nanh hổ. Thợ săn của bộ lạc thêm tự tin.', res: { iron: 20, gem: 5 }, danger: 0.35 },
+  'Cột Đá Ven Biển': { text: 'Những cột đá dựng ngắm sao trời bên biển. Người trinh sát học cách đi đường xa: cả bộ lạc làm việc tốt hơn.', res: { gem: 5, stone: 20 }, bonus: { work: 1.1 } },
   'Đền Mặt Trời': { text: 'Một ngôi đền đổ nát còn giữ lò nung cổ. Thợ của bộ lạc học được bí quyết luyện kim: công cụ bền và sắc hơn.', res: { gem: 3, iron: 10, copper: 10 }, bonus: { work: 1.15 } },
 };
 
@@ -17,10 +27,16 @@ export const TRIBES = [
   { name: 'Bộ lạc Cá Bạc', desc: 'Những người đánh cá hiền hoà sống ven sông phía nam.',
     trades: [{ give: { stone: 25 }, get: { meat: 18 } }, { give: { grain: 15 }, get: { gem: 2 } }, { give: { wood: 30 }, get: { water: 25 } }],
     gift: { berry: 15 } },
+  { name: 'Bộ lạc Hổ Vằn', desc: 'Những thợ săn hổ dũng mãnh ở vùng rừng rậm phía tây nam, khoác da hổ.',
+    trades: [{ give: { berry: 30 }, get: { meat: 30 } }, { give: { tools: 6 }, get: { gem: 3 } }, { give: { stone: 40 }, get: { copper: 15 } }],
+    gift: { tools: 4 } },
+  { name: 'Bộ lạc Núi Đỏ', desc: 'Những người thợ mỏ sống ở chân núi phía đông, giỏi đào sắt và đồng.',
+    trades: [{ give: { meat: 25 }, get: { iron: 15 } }, { give: { grain: 20 }, get: { copper: 18 } }, { give: { wood: 50 }, get: { stone: 40 } }],
+    gift: { grain: 15 } },
 ];
 
 export class Explore {
-  constructor(game) { this.game = game; this.relations = [0, 0]; this.joined = [false, false]; }
+  constructor(game) { this.game = game; this.relations = TRIBES.map(() => 0); this.joined = TRIBES.map(() => false); }
   get pois() { return this.game.world.pois; }
 
   update() {
@@ -58,7 +74,7 @@ export class Explore {
   // điểm biên sương mù gần nhất theo hướng
   frontier(dirAngle) {
     const c = this.game.campfire(), nav = this.game.nav;
-    for (let r = 20; r < 125; r += 4) {
+    for (let r = 20; r < 560; r += r < 120 ? 4 : 10) {
       for (const da of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8]) {
         const x = c.x + Math.sin(dirAngle + da) * r, z = c.z + Math.cos(dirAngle + da) * r;
         if (FOW.explored(x, z)) continue;
@@ -135,7 +151,7 @@ export class Explore {
 
   serialize() { return { relations: this.relations, joined: this.joined, pois: this.pois.map((p) => [p.discovered ? 1 : 0, p.visited ? 1 : 0]) }; }
   load(s) {
-    this.relations = s.relations || [0, 0]; this.joined = s.joined || [false, false];
+    this.relations = TRIBES.map((_, i) => (s.relations || [])[i] || 0); this.joined = TRIBES.map((_, i) => !!(s.joined || [])[i]);
     (s.pois || []).forEach(([d, v], i) => { if (this.pois[i]) { this.pois[i].discovered = !!d; this.pois[i].visited = !!v; } });
   }
 }

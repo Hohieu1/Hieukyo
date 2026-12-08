@@ -4,6 +4,8 @@ import { Character, randomLook } from './character.js';
 import { DAY_LENGTH } from './environment.js';
 import { JOBS, FOODS, TOOL_BONUS, randomName } from './data.js';
 import { FOW } from './fow.js';
+import { ANIMAL_NAMES } from './wildlife.js';
+const BITE_DEATH = { wolf: 'chết vì vết thương do sói cắn', tiger: 'bị hổ vồ chết', leopard: 'chết vì bị báo tấn công', snake: 'chết vì nọc rắn độc' };
 
 let NEXT_ID = 1;
 export function setNextVillagerId(n) { NEXT_ID = Math.max(NEXT_ID, n); }
@@ -84,7 +86,8 @@ export class Villager {
     this.age += dt / D;
     if (prevChild !== this.isChild) { this.updateLook(); g.onGrownUp(this); }
     else if (this.isChild) this.char.setChildScale(0.55 + 0.45 * (this.age / ADULT_DAYS));
-    if (this.health <= 0) return g.killVillager(this, this.bitten && this.hunger > 0 && this.thirst > 0 ? 'chết vì vết thương do sói cắn' : this.hunger <= 0 ? 'chết đói' : 'chết khát');
+    if (this.poison > 0) { const p = Math.min(this.poison, dt * 0.8); this.poison -= p; this.health -= p; }
+    if (this.health <= 0) return g.killVillager(this, this.bitten && this.hunger > 0 && this.thirst > 0 ? BITE_DEATH[this.bitten] || BITE_DEATH.wolf : this.hunger <= 0 ? 'chết đói' : 'chết khát');
     if (this.age > this.lifespan) return g.killVillager(this, 'qua đời vì tuổi già');
 
     // mở sương mù quanh người
@@ -339,7 +342,7 @@ export class Villager {
     const prey = g.wildlife.findPrey(b.x, b.z, 70);
     if (!prey) { this.status = 'Không thấy thú săn (khám phá thêm)'; return false; }
     prey.hunted = this.id;
-    this.status = 'Đi săn ' + (prey.kind === 'deer' ? 'hươu' : 'lợn rừng');
+    this.status = 'Đi săn ' + ANIMAL_NAMES[prey.kind];
     let tries = 0;
     const approach = (v) => {
       if (!prey.alive || prey.dead) { prey.hunted = 0; return false; }
@@ -356,7 +359,7 @@ export class Villager {
           if (!prey.alive) return false;
           g.wildlife.kill(prey);
           vv.actions.unshift({ t: 'goto', x: prey.x, z: prey.z }, { t: 'anim', name: 'gather', time: 3, face: prey }, {
-            t: 'do', fn: (w) => { g.wildlife.remove(prey); w.carry = { type: 'meat', amount: prey.kind === 'deer' ? 9 + g.era * 2 : 7 + g.era * 2 }; w.updateLook(); },
+            t: 'do', fn: (w) => { g.wildlife.remove(prey); w.carry = { type: 'meat', amount: prey.kind === 'deer' ? 9 + g.era * 2 : prey.kind === 'rabbit' ? 3 + g.era : 7 + g.era * 2 }; w.updateLook(); },
           });
         },
       });

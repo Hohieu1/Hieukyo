@@ -350,6 +350,41 @@ function animalParts(kind) {
     head = [P.cone(0.15, 0.4, 6, '#6e6a68', [0.25, 0.1, 0], 0.15, [0, 0, -Math.PI / 2]), P.cone(0.05, 0.12, 4, '#5a5654', [0.12, 0.27, 0.08], 0.1), P.cone(0.05, 0.12, 4, '#5a5654', [0.12, 0.27, -0.08], 0.1),
       P.sphere(0.022, 5, '#e8c040', [0.24, 0.17, 0.08], 0), P.sphere(0.022, 5, '#e8c040', [0.24, 0.17, -0.08], 0)];
     leg = [P.cyl(0.04, 0.03, 0.5, 5, '#5a5654', [0, -0.25, 0], 0.1)];
+  } else if (kind === 'tiger' || kind === 'leopard') {
+    const tiger = kind === 'tiger', fur = tiger ? '#d9822b' : '#d8aa4c', dark = '#1e1612', white = '#efe6d6';
+    const L = tiger ? 1.0 : 0.85, R = tiger ? 0.3 : 0.24;
+    body = [P.capsule(R, L, fur, [0, 0, 0], 0.08, [1, 1, 0.92], [0, 0, Math.PI / 2]), P.sphere(R * 0.85, 8, white, [0.05, -R * 0.35, 0], 0.04, [2.0, 0.55, 0.85])];
+    const sr = mulberry32(tiger ? 5 : 6);
+    if (tiger) {
+      for (let i = 0; i < 9; i++) {
+        const x = -L / 2 - 0.05 + i * (L + 0.1) / 8;
+        body.push(P.geo(new THREE.TorusGeometry(R * 0.97, 0.03, 3, 10, Math.PI * (0.75 + sr() * 0.2)), dark, [x, 0, 0], 0.05, [0, Math.PI / 2, -0.15 + sr() * 0.3]));
+      }
+    } else {
+      for (let i = 0; i < 26; i++) {
+        const x = (sr() - 0.5) * (L + 0.3), a = (sr() - 0.5) * 2.6;
+        body.push(P.sphere(0.045, 5, dark, [x, Math.cos(a) * R * 0.98, Math.sin(a) * R * 0.98 * 0.92], 0.05, [1, 0.35, 1], [a, 0, 0]));
+      }
+    }
+    // đuôi dài cong xuống
+    const tail = (x0, y0, dir, n) => { for (let i = 0; i < n; i++) { const t = i / n; body.push(P.cyl(0.05 - t * 0.02, 0.055 - t * 0.02, 0.24, 5, i % 2 && tiger ? dark : fur, [x0 - Math.cos(dir + t * 0.9) * 0.22 * i, y0 - Math.sin(dir + t * 0.9) * 0.22 * i, 0], 0.05, [0, 0, Math.PI / 2 + dir + t * 0.9])); } };
+    tail(-L / 2 - R * 0.8, 0.05, 0.5, 5);
+    head = [P.sphere(R * 0.82, 9, fur, [0.1, 0.1, 0], 0.06, [1.05, 0.92, 1]), P.sphere(R * 0.45, 8, white, [0.3, 0.0, 0], 0.04, [1, 0.75, 1.1]),
+      P.sphere(0.04, 5, '#2a1a14', [0.42, 0.06, 0], 0), P.cone(0.07, 0.1, 4, fur, [0.0, 0.32, 0.14], 0.08), P.cone(0.07, 0.1, 4, fur, [0.0, 0.32, -0.14], 0.08),
+      P.sphere(0.028, 5, '#e8c040', [0.27, 0.17, 0.1], 0), P.sphere(0.028, 5, '#e8c040', [0.27, 0.17, -0.1], 0)];
+    if (tiger) head.push(P.box(0.03, 0.14, 0.02, dark, [0.18, 0.25, 0.05], 0, [0, 0, 0.3]), P.box(0.03, 0.14, 0.02, dark, [0.18, 0.25, -0.05], 0, [0, 0, 0.3]), P.box(0.16, 0.03, 0.02, dark, [0.05, 0.12, 0.2], 0), P.box(0.16, 0.03, 0.02, dark, [0.05, 0.12, -0.2], 0));
+    leg = [P.cyl(R * 0.32, R * 0.26, tiger ? 0.6 : 0.5, 6, fur, [0, -(tiger ? 0.3 : 0.25), 0], 0.06), P.sphere(R * 0.3, 6, white, [0.03, -(tiger ? 0.6 : 0.5), 0], 0.05, [1.3, 0.6, 1])];
+  } else if (kind === 'rabbit') {
+    const fur = '#9a8a78';
+    body = [P.sphere(0.16, 8, fur, [0, 0, 0], 0.08, [1.35, 1, 1]), P.sphere(0.06, 6, '#f2efe8', [-0.22, 0.05, 0], 0.03)];
+    head = [P.sphere(0.1, 8, fur, [0.04, 0.06, 0], 0.06, [1.15, 1, 0.95]), P.capsule(0.028, 0.18, '#a89886', [-0.02, 0.24, 0.04], 0.06, 1, [0.15, 0, 0.25]), P.capsule(0.028, 0.18, '#a89886', [-0.02, 0.24, -0.04], 0.06, 1, [-0.15, 0, 0.25]),
+      P.sphere(0.018, 5, '#0a0806', [0.1, 0.09, 0.06], 0), P.sphere(0.018, 5, '#0a0806', [0.1, 0.09, -0.06], 0), P.sphere(0.015, 4, '#d88a8a', [0.15, 0.04, 0], 0)];
+    leg = [P.cyl(0.03, 0.025, 0.14, 5, '#8a7a68', [0, -0.07, 0], 0.06)];
+  } else if (kind === 'snake') {
+    body = [P.capsule(0.065, 0.2, '#5a6a2a', [0, 0, 0], 0.1, 1, [0, 0, Math.PI / 2]), P.box(0.12, 0.02, 0.05, '#2a3014', [0, 0.06, 0], 0.1)];
+    head = [P.sphere(0.075, 7, '#4e5e24', [0.05, 0, 0], 0.08, [1.5, 0.6, 1.05]), P.sphere(0.016, 4, '#e8c040', [0.09, 0.03, 0.05], 0), P.sphere(0.016, 4, '#e8c040', [0.09, 0.03, -0.05], 0),
+      P.box(0.12, 0.006, 0.012, '#c02838', [0.2, -0.01, 0], 0)];
+    leg = [P.box(0.01, 0.01, 0.01, '#000000', [0, 0, 0], 0)];
   }
   return (ANIMALS[kind] = { body: mergeParts(body), head: mergeParts(head), leg: mergeParts(leg) });
 }
@@ -358,6 +393,10 @@ const ADIM = {
   boar: { h: 0.6, lx: 0.3, lz: 0.16, hx: 0.42, hy: 0.0, s: 1.0 },
   goat: { h: 0.65, lx: 0.26, lz: 0.12, hx: 0.36, hy: 0.1, s: 0.9 },
   wolf: { h: 0.72, lx: 0.32, lz: 0.13, hx: 0.42, hy: 0.12, s: 1.0 },
+  tiger: { h: 0.68, lx: 0.4, lz: 0.17, hx: 0.66, hy: 0.14, s: 1.15 },
+  leopard: { h: 0.56, lx: 0.34, lz: 0.14, hx: 0.55, hy: 0.12, s: 1.0 },
+  rabbit: { h: 0.2, lx: 0.1, lz: 0.07, hx: 0.19, hy: 0.08, s: 1.0 },
+  snake: { h: 0.06, lx: 0, lz: 0, hx: 0.12, hy: 0, s: 1.0 },
 };
 export class Animal {
   constructor(kind) {
@@ -368,9 +407,17 @@ export class Animal {
     // thân hướng trục +x của geometry → xoay để hướng trục +z (phía trước của root)
     this.bodyG.rotation.y = -Math.PI / 2;
     const mk = (geo, parent) => { const m = new THREE.Mesh(geo, sharedCharMat); m.castShadow = true; parent.add(m); return m; };
+    this.legs = [];
+    if (kind === 'snake') {
+      // rắn: chuỗi đốt thân uốn lượn
+      this.segs = [];
+      for (let i = 0; i < 9; i++) { const s = new THREE.Group(); s.scale.setScalar(1 - i * 0.06); this.bodyG.add(s); mk(g.body, s); this.segs.push(s); }
+      this.headG = new THREE.Group(); this.bodyG.add(this.headG); mk(g.head, this.headG);
+      this.root.scale.setScalar(d.s); this.t = Math.random() * 10; this.anim = 'idle';
+      return;
+    }
     mk(g.body, this.bodyG);
     this.headG = new THREE.Group(); this.headG.position.set(d.hx, d.hy, 0); this.bodyG.add(this.headG); mk(g.head, this.headG);
-    this.legs = [];
     for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const l = new THREE.Group(); l.position.set(sx * d.lx, -0.05, sz * d.lz); this.bodyG.add(l); mk(g.leg, l); this.legs.push(l);
     }
@@ -380,12 +427,32 @@ export class Animal {
   }
   update(dt, speed) {
     this.t += dt;
-    const run = this.anim === 'run' || this.anim === 'walk';
+    if (this.segs) return this.updateSnake(dt, speed);
+    const run = this.anim === 'run' || this.anim === 'walk' || this.anim === 'attack';
     const f = this.anim === 'run' ? 14 : 8, s = Math.sin(this.t * f);
     this.legs.forEach((l, i) => { l.rotation.z = run ? s * (i === 0 || i === 3 ? 1 : -1) * 0.5 : 0; });
     this.headG.rotation.z = this.anim === 'graze' ? -1.0 + Math.sin(this.t * 2) * 0.1 : (run ? 0.1 : Math.sin(this.t * 0.7) * 0.1);
     this.bodyG.position.y = ADIM[this.kind].h + (run ? Math.abs(s) * 0.05 : 0);
-    if (this.anim === 'dead') { this.bodyG.rotation.x = Math.PI / 2; this.bodyG.position.y = 0.3; }
+    if (this.kind === 'rabbit' && run) { this.bodyG.position.y = ADIM.rabbit.h + Math.abs(Math.sin(this.t * 9)) * 0.22; this.legs.forEach((l, i) => { l.rotation.z = (i < 2 ? -1 : 1) * Math.abs(Math.sin(this.t * 9)) * 0.8; }); }
+    if (this.anim === 'attack') { this.bodyG.rotation.z = Math.sin(this.t * 9) * 0.18; this.headG.rotation.z = -0.25; }
+    else this.bodyG.rotation.z = 0;
+    if (this.anim === 'dead') { this.bodyG.rotation.x = Math.PI / 2; this.bodyG.position.y = 0.3 * ADIM[this.kind].s * (this.kind === 'rabbit' ? 0.4 : 1); }
     else this.bodyG.rotation.x = 0;
+  }
+  updateSnake(dt, speed) {
+    const moving = this.anim === 'walk' || this.anim === 'run' || this.anim === 'attack';
+    const ph = this.t * (moving ? 7 : 1.2), amp = moving ? 0.14 : 0.05;
+    let px = 0, pz = 0;
+    this.segs.forEach((s, i) => {
+      const x = -i * 0.2, z = Math.sin(ph - i * 0.9) * amp * (0.4 + i * 0.12);
+      s.position.set(x, 0, z);
+      const nz = Math.sin(ph - (i + 1) * 0.9) * amp * (0.4 + (i + 1) * 0.12);
+      s.rotation.y = Math.atan2(nz - z, 0.2);
+      if (i === 0) { px = x; pz = z; }
+    });
+    const lift = this.anim === 'attack' ? 0.18 + Math.max(0, Math.sin(this.t * 10)) * 0.1 : (moving ? 0 : 0.06 + Math.sin(this.t * 1.5) * 0.02);
+    this.headG.position.set(px + 0.14, lift, pz);
+    this.headG.rotation.z = lift * 1.2;
+    this.bodyG.rotation.x = this.anim === 'dead' ? Math.PI : 0;
   }
 }
