@@ -208,15 +208,15 @@ def paint_masks(coords, skel, kind, geo):
     if kind == 'ochre':
         # hai vạch ngang dưới mắt, một vạch trán, ba vạch chéo trên ngực, vòng bắp tay
         band = lambda c, w: 1 - _smooth(np.abs(y - c), w * 0.6, w)
-        col += face * front * band(eye_y - 0.2, 0.06) * (ax > 0.12) * (ax < 0.62)
-        col += face * front * band(eye_y - 0.34, 0.05) * (ax > 0.16) * (ax < 0.6)
-        col += face * front * band(eye_y + 0.55, 0.06) * (ax < 0.45)
+        col += face * front * band(eye_y - 0.2, 0.08) * (ax > 0.12) * (ax < 0.62)
+        col += face * front * band(eye_y - 0.38, 0.065) * (ax > 0.16) * (ax < 0.6)
+        col += face * front * band(eye_y + 0.55, 0.08) * (ax < 0.45)
         for k in range(3):
             c = sp1[1] - 0.25 - k * 0.42
-            col += torso_front * (1 - _smooth(np.abs(y - c + 0.35 * (x / 1.3)), 0.07, 0.12)) * (ax < 1.1)
+            col += torso_front * (1 - _smooth(np.abs(y - c + 0.35 * (x / 1.3)), 0.12, 0.18)) * (ax < 1.1)
         ua = _bone(skel, coords, 'upperarm02.L')
         arm = ax > abs(ua[0]) - 0.2
-        col += arm * (1 - _smooth(np.abs(y - ua[1] + 0.2), 0.08, 0.13)) * (y > neck[1] - 1.6)
+        col += arm * (1 - _smooth(np.abs(y - ua[1] + 0.2), 0.11, 0.17)) * (y > neck[1] - 1.6)
     elif kind == 'skull':
         # mặt phấn trắng, hốc mắt và mũi đen, vạch răng trên môi, xương sườn trắng trên ngực
         col += face * _smooth(z, zc - 0.25, zc + 0.05) * (y > mouth[1] - 0.45) * (1 - _smooth(ax, 0.62, 0.75))
@@ -229,8 +229,8 @@ def paint_masks(coords, skel, kind, geo):
         blk = np.maximum(blk, teeth * 0.9)
         for k in range(4):
             c = sp1[1] - 0.3 - k * 0.3
-            col += torso_front * (1 - _smooth(np.abs(y - c - 0.12 * (ax / 1.0) ** 2), 0.05, 0.09)) * (ax > 0.12) * (ax < 1.05)
-        col += torso_front * (1 - _smooth(ax, 0.05, 0.1))
+            col += torso_front * (1 - _smooth(np.abs(y - c - 0.12 * (ax / 1.0) ** 2), 0.075, 0.12)) * (ax > 0.12) * (ax < 1.05)
+        col += torso_front * (1 - _smooth(ax, 0.08, 0.13))
     return np.clip(col, 0, 1), np.clip(blk, 0, 1)
 
 
@@ -282,11 +282,13 @@ def skin_material(body, coords, skel, skin_file='young_lightskinned_male_diffuse
     paint_m = np.zeros((S, S), np.float32)
     if paint:
         pc = np.clip(blur(mk3[..., 0], 2.5), 0, 1); pb = np.clip(blur(mk3[..., 1], 2), 0, 1)
-        grain = np.clip(0.75 + 0.35 * noise(S, 3, 31) + 0.15 * noise(S, 0.8, 32), 0, 1)
-        pa = np.clip(pc * grain * 1.15, 0, 1)
-        pcol = np.array(PAINT_COL[paint]) * (0.85 + 0.15 * lum / (lum.mean() + 1e-3))
+        # lớp sơn gần như phủ kín, chỉ hơi mỏng ở vài chỗ; không để tàn nhang/lỗ chân lông lộ qua thành đốm
+        grain = np.clip(0.93 + 0.07 * noise(S, 6, 31), 0, 1)
+        pa = np.clip(pc * 1.3, 0, 1) * grain
+        ls = blur(lum[..., 0], 12)
+        pcol = np.array(PAINT_COL[paint]) * (0.88 + 0.12 * ls / (ls.mean() + 1e-3))[..., None]
         col = col * (1 - pa[..., None]) + pcol * pa[..., None]
-        ba = np.clip(pb * grain * 1.1, 0, 1)
+        ba = np.clip(pb * 1.3, 0, 1) * grain
         col = col * (1 - ba[..., None] * 0.92) + np.array([0.025, 0.02, 0.018]) * ba[..., None] * 0.92
         paint_m = np.maximum(pa, ba)
     # bóng hốc

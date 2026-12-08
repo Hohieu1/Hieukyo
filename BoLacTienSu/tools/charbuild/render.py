@@ -32,6 +32,7 @@ def preview(arm, objs, out, frame=None, action=None, views=('full', 'face', 'sid
     sc = bpy.context.scene
     extra = setup_light()
     sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.cycles.use_denoising = True
+    sc.cycles.transparent_max_bounces = 64  # râu, lông nhiều lớp vỏ: thiếu lượt xuyên sẽ ra màu đen
     try: sc.cycles.denoiser = 'OPENIMAGEDENOISE'
     except Exception: pass
     sc.view_settings.view_transform = 'AgX'

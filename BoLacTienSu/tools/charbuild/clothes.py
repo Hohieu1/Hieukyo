@@ -495,19 +495,26 @@ def _headband(made, objs, body_b, Wb, J, S, arm, bone_names, attach, tex_dark, k
     """Băng đầu da, ôm ngoài tóc; gắn lông vũ (chiến binh) hoặc sừng xương (bộ lạc ăn thịt người)."""
     from mathutils.bvhtree import BVHTree
     dg = bpy.context.evaluated_depsgraph_get()
-    trees = [BVHTree.FromObject(objs[n], dg) for n in ('Body', 'Hair') if n in objs]
+    body_t = BVHTree.FromObject(objs['Body'], dg)
+    hair_t = BVHTree.FromObject(objs['Hair'], dg) if 'Hair' in objs else None
     hd = J('head'); eye = J('eye.L')
-    c0 = np.array([0.0, hd[1] + 0.012 * S, eye[2] + 0.06 * S])
+    c0 = np.array([0.0, hd[1] + 0.012 * S, eye[2] + 0.045 * S])
     pts = []
     for k in range(64):
         a = k / 64 * 2 * math.pi
         d = Vector((math.sin(a), -math.cos(a), 0))
         cz = Vector((c0[0], c0[1], c0[2] + 0.025 * S * (1 - math.cos(a)) / 2))
-        best = 0.08 * S
-        for t in trees:
-            hit = t.ray_cast(cz + d * 0.3, -d, 0.3)
-            if hit[0] is not None: best = max(best, (hit[0] - cz).length)
-        pts.append(tuple(cz + d * (best + 0.005 * S)))
+        hit = body_t.ray_cast(cz + d * 0.3, -d, 0.3)
+        rb = (hit[0] - cz).length if hit[0] is not None else 0.08 * S
+        rh = rb
+        if hair_t is not None:
+            hh = hair_t.ray_cast(cz + d * 0.3, -d, 0.3)
+            if hh[0] is not None: rh = (hh[0] - cz).length
+        # băng da thắt chặt: ép tóc xuống sát đầu, tóc phồng ra hai bên mép băng
+        r = max(rb + 0.009 * S, min(rh - 0.002 * S, rb + 0.016 * S))
+        pts.append(tuple(cz + d * r))
+    if 'Hair' in objs:
+        _cinch_hair(objs['Hair'], c0, np.array(pts), S)
     pts.append(pts[0])
     parts = [_tube('Headband', pts, 0.0075 * S, seg=7)]
     SK.make_pbr(parts[0], 'Band', tex_dark[0], tex_dark[1], tex_dark[2], double=True)
@@ -543,6 +550,30 @@ def _headband(made, objs, body_b, Wb, J, S, arm, bone_names, attach, tex_dark, k
     Wh = weights_nearest(band, body_b, Wb, k=14)
     attach(band, arm, Wh, bone_names)
     made['Headband'] = band
+
+
+def _cinch_hair(hair, c0, ring, S):
+    """Kéo các sợi tóc nằm ngoài vòng băng vào trong, mềm dần theo khoảng cách tới mép băng."""
+    mw = hair.matrix_world; inv = mw.inverted()
+    ang = np.arctan2(ring[:, 0] - c0[0], -(ring[:, 1] - c0[1]))
+    rad = np.hypot(ring[:, 0] - c0[0], ring[:, 1] - c0[1]); zr = ring[:, 2]
+    order = np.argsort(ang); ang, rad, zr = ang[order], rad[order], zr[order]
+    me = hair.data
+    for v in me.vertices:
+        w = mw @ v.co
+        dx, dy = w.x - c0[0], w.y - c0[1]
+        a = math.atan2(dx, -dy)
+        r_ring = np.interp(a, ang, rad, period=2 * math.pi); z_ring = np.interp(a, ang, zr, period=2 * math.pi)
+        dz = abs(w.z - z_ring)
+        if dz > 0.03 * S: continue
+        r = math.hypot(dx, dy); lim = r_ring - 0.004 * S
+        if r <= lim: continue
+        f = 1.0 - dz / (0.03 * S)
+        f = f * f * (3 - 2 * f)
+        nr = r + (lim - r) * f
+        w.x = c0[0] + dx / r * nr; w.y = c0[1] + dy / r * nr
+        v.co = inv @ w
+    me.update()
 
 
 def _uniq(f):
