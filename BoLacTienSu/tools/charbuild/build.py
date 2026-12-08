@@ -108,7 +108,7 @@ def build():
         (os.path.join(mh.ASSETS, 'eyelashes/eyelashes01/eyelashes01.mhclo'), None, 'Eyelashes'),
         (os.path.join(mh.ASSETS, 'teeth/teeth_base/teeth_base.mhclo'), None, 'Teeth'),
         (os.path.join(mh.ASSETS, 'tongue/tongue01/tongue01.mhclo'), None, 'Tongue'),
-        (os.path.join(mh.ASSETS, 'hair/ponytail01/ponytail01.mhclo'), None, 'Hair'),
+        (os.path.join(mh.ASSETS, 'hair/short02/short02.mhclo'), None, 'Hair'),
     ]
     objs = {'Body': body, 'Beard': SK.beard_shells(body, sk['beard_v'], sk['beard_uv'])}
     for clo, mat, name in parts:

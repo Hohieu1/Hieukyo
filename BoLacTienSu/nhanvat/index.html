@@ -118,13 +118,13 @@ new GLTFLoader().load('./models/danlang_nam.glb', (gltf) => {
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) {
       const n = m.name || '';
-      if (n === 'Hair') { m.transparent = false; m.alphaTest = 0.42; m.alphaToCoverage = true; m.side = THREE.DoubleSide; }
+      if (n === 'Hair') { m.transparent = false; m.alphaTest = 0.28; m.alphaToCoverage = true; m.side = THREE.DoubleSide; m.roughness = 0.62; m.envMapIntensity = 0.35; m.polygonOffset = true; m.polygonOffsetFactor = -4; m.polygonOffsetUnits = -8; }
       else if (n === 'Cornea') { m.transparent = true; m.opacity = 0.12; m.depthWrite = false; m.roughness = 0.03; o.castShadow = false; }
       else if (n === 'Eyebrows' || n === 'Eyelashes') { m.transparent = true; m.depthWrite = false; m.alphaTest = 0.02; o.castShadow = false; }
       else if (m.alphaTest > 0) { m.alphaToCoverage = true; m.side = THREE.DoubleSide; }
       if (n === 'Eyes') o.castShadow = false;
     }
-    if (/^(Beard|Pelt\.001|PeltFuzz)/.test(o.name)) o.castShadow = false;
+    if (/^(Body0|Pelt0)/.test(o.name)) o.castShadow = false;
   });
   model.traverse((o) => { if (o.name === 'Axe' || o.name === 'Spear') tools[o.name] = o; });
   scene.add(model);
