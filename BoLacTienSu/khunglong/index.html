@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Khủng long: Raptor</title>
+<style>
+  :root { --bg:#1b1a15; --panel:rgba(26,24,18,.84); --ink:#efe6d8; --mute:#b5a690; --acc:#c9a24f; --line:rgba(239,230,216,.14); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; overflow:hidden; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  header { position:fixed; top:0; left:0; right:0; padding:calc(env(safe-area-inset-top) + 12px) 16px 10px; pointer-events:none;
+           background:linear-gradient(rgba(20,18,13,.75),transparent); }
+  h1 { margin:0; font-size:17px; font-weight:650; }
+  header p { margin:2px 0 0; color:var(--mute); font-size:13px; }
+  .dock { position:fixed; left:0; right:0; bottom:0; padding:10px 10px calc(env(safe-area-inset-bottom) + 10px);
+          background:var(--panel); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-top:1px solid var(--line); }
+  .row { display:flex; gap:6px; overflow-x:auto; padding:2px 2px 6px; scrollbar-width:none; align-items:center; }
+  .row::-webkit-scrollbar { display:none; }
+  .lbl { flex:none; color:var(--mute); font-size:12px; width:58px; }
+  button { flex:none; font:inherit; font-size:14px; color:var(--ink); background:rgba(255,255,255,.06); border:1px solid var(--line);
+           border-radius:999px; padding:7px 13px; cursor:pointer; }
+  button.on { background:var(--acc); color:#221a10; border-color:var(--acc); font-weight:600; }
+  button:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  #load { position:fixed; inset:0; display:grid; place-items:center; background:var(--bg); z-index:5; transition:opacity .4s; }
+  #load.gone { opacity:0; pointer-events:none; }
+  #bar { width:220px; height:4px; background:var(--line); border-radius:4px; overflow:hidden; margin-top:10px; }
+  #bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .2s; }
+  #msg { color:var(--mute); font-size:13px; text-align:center; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "../nhanvat/lib/three.module.min.js", "three/addons/": "../nhanvat/lib/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header>
+  <h1>Raptor · khủng long săn mồi</h1>
+  <p>Dài ~3,1 m · cao ~1,4 m · kéo để xoay, chụm hai ngón để phóng to</p>
+</header>
+<div id="load"><div><div id="msg">Đang tải khủng long…</div><div id="bar"><i></i></div></div></div>
+<div class="dock">
+  <div class="row" id="body"><span class="lbl">Hoạt động</span></div>
+  <div class="row" id="view"><span class="lbl">Góc nhìn</span></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8e8a78);
+scene.fog = new THREE.Fog(0x8e8a78, 10, 30);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+
+const sun = new THREE.DirectionalLight(0xfff0dc, 2.8);
+sun.position.set(3, 5, 2.5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 14 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0xbcd2ff, 1.1); rim.position.set(-3, 2.5, -3); scene.add(rim);
+scene.add(new THREE.HemisphereLight(0xdfe6ee, 0x5a4b38, 0.5));
+
+const tex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#6e6650'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${40 + Math.random() * 60},${35 + Math.random() * 45},${25 + Math.random() * 30},.35)`;
+    g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 6, 2 + Math.random() * 4); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const ground = new THREE.Mesh(new THREE.CircleGeometry(10, 64), new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 80);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 14;
+controls.maxPolarAngle = Math.PI * 0.53;
+
+// con vật nhìn về +Z
+const VIEWS = {
+  side: { pos: [5.4, 1.4, 0.9], tgt: [0, 0.8, 0.35] },
+  q34:  { pos: [3.2, 1.7, 3.9], tgt: [0, 0.85, 0.3] },
+  head: { pos: [0.95, 1.6, 2.45], tgt: [0, 1.36, 1.0] },
+  back: { pos: [-2.4, 2.2, -4.2], tgt: [0, 0.8, 0] },
+};
+const LABEL = { side: 'Ngang', q34: 'Chéo', head: 'Cận đầu', back: 'Phía sau' };
+const BODY = [['idle','Đứng'],['walk','Đi'],['run','Chạy'],['bite','Cắn'],['pounce','Vồ mồi'],['eat','Ăn'],
+              ['roar','Gầm'],['hurt','Bị thương'],['sleep','Ngủ'],['dead','Gục ngã']];
+const MOVE = { walk: 1.45, run: 5.7 };   // m/s, nền trôi theo bước
+
+let camTween = null, curView = 'q34';
+function goView(k) {
+  const v = VIEWS[k];
+  camTween = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...v.pos), t1: new THREE.Vector3(...v.tgt) };
+  curView = k; mark('view', k);
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.fov = w < h ? 52 : 32; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+camera.position.set(...VIEWS.q34.pos); controls.target.set(...VIEWS.q34.tgt);
+
+let mixer, actions = {}, cur;
+const load = document.getElementById('load'), bar = document.querySelector('#bar i'), msg = document.getElementById('msg');
+new GLTFLoader().load(window.MODEL_URL || './models/raptor.glb', (gltf) => {
+  const m = gltf.scene;
+  m.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = o.name !== 'Eyes'; o.receiveShadow = true; o.frustumCulled = false;
+  });
+  scene.add(m);
+  mixer = new THREE.AnimationMixer(m);
+  for (const clip of gltf.animations) {
+    const a = mixer.clipAction(clip);
+    if (clip.name === 'dead') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+    actions[clip.name] = a;
+  }
+  play('idle'); goView(curView);
+  load.classList.add('gone');
+}, (e) => { if (e.total) bar.style.width = (100 * e.loaded / e.total).toFixed(0) + '%'; },
+   (err) => { msg.textContent = 'Không tải được mô hình: ' + err.message; });
+
+function play(k) {
+  const next = actions[k]; if (!next) return;
+  const prev = actions[cur];
+  next.reset().setEffectiveWeight(1).fadeIn(0.3).play();
+  if (prev && prev !== next) prev.fadeOut(0.3);
+  cur = k; mark('body', k);
+}
+function mark(row, k) {
+  for (const b of document.querySelectorAll(`#${row} button`)) if (b.dataset.k !== 'spin') b.classList.toggle('on', b.dataset.k === k);
+}
+const add = (row, k, label, fn) => {
+  const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.onclick = () => fn(k);
+  document.getElementById(row).append(b);
+};
+BODY.forEach(([k, l]) => add('body', k, l, play));
+Object.keys(VIEWS).forEach((k) => add('view', k, LABEL[k], goView));
+add('view', 'spin', 'Tự xoay', () => {
+  controls.autoRotate = !controls.autoRotate;
+  document.querySelector('#view [data-k=spin]').classList.toggle('on', controls.autoRotate);
+});
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (mixer) mixer.update(dt);
+  if (MOVE[cur]) tex.offset.y += MOVE[cur] * dt / 2;   // 1 ô lặp = 20 m / 10 = 2 m
+  if (camTween) {
+    camTween.t = Math.min(1, camTween.t + dt / 0.8);
+    const e = 1 - Math.pow(1 - camTween.t, 3);
+    camera.position.lerpVectors(camTween.p0, camTween.p1, e);
+    controls.target.lerpVectors(camTween.t0, camTween.t1, e);
+    if (camTween.t >= 1) camTween = null;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

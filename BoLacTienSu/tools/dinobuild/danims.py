@@ -154,7 +154,7 @@ def neck(P, pitches=(0, 0, 0), yaws=(0, 0, 0), head_p=0.0, head_y=0.0, jaw=0.0, 
     for b, p, y in zip(('neck01', 'neck02', 'neck03'), pitches, yaws):
         P[b] = yaw(y) @ pitch(p)
     P['head'] = yaw(head_y) @ pitch(head_p) @ roll(head_r)
-    P['jaw'] = pitch(-jaw)        # mở hàm: hàm dưới quay xuống
+    P['jaw'] = pitch(jaw)         # mở hàm: hàm dưới quay xuống
 
 
 def idle(R, t):
@@ -165,7 +165,7 @@ def idle(R, t):
     body(P, hip_pitch=0.6 * br, sp=(0.5 * br, 0.5 * br, -0.8 * br))
     neck(P, pitches=(-2 - br, 1, 2), yaws=(look * 0.25, look * 0.3, look * 0.25), head_p=2 + 1.5 * br, head_y=look * 0.2, head_r=tilt,
          jaw=2 + 2 * max(0, wave(t, 3, 0.1)))
-    tail_wave(P, R, t, amp_yaw=2.5, amp_pitch=0.8, n=1, lag=0.06)
+    tail_wave(P, R, t, amp_yaw=10, amp_pitch=3, n=1, lag=0.06)
     for s in 'LR': R.arm_pose(P, s, up=2 * br, fold=4)
     root = Vector((0, 0, -0.006 + 0.004 * br))
     for s in 'LR': R.leg(P, root, s, BALL[s])
@@ -205,7 +205,7 @@ def gait(R, t, run=False):
     hp = -lean * 0.8 + 2.5 * wave(t, 2, 0.15)
     neck(P, pitches=(-lean * 0.5 + (6 if run else 0), -1, -2), yaws=(-2.5 * wave(t, 1), -1.5 * wave(t, 1), -1 * wave(t, 1)),
          head_p=hp, head_y=-1.5 * wave(t, 1), jaw=(10 + 4 * wave(t, 2)) if run else 2)
-    tail_wave(P, R, t, amp_yaw=4 if not run else 2.5, amp_pitch=1.5, n=1, lag=0.07, base_pitch=(-lean * 0.35))
+    tail_wave(P, R, t, amp_yaw=16 if not run else 9, amp_pitch=5, n=1, lag=0.07, base_pitch=(-lean * 1.5))
     for s in 'LR':
         R.arm_pose(P, s, up=(10 if run else 3) + 3 * wave(t, 2), fold=(18 if run else 6))
     root = Vector((sway, 0, rz))
@@ -227,7 +227,7 @@ def bite(R, t):
     body(P, hip_pitch=-3 * back + 4, sp=(2 * -back, 2 * -back, 3 * -back))
     neck(P, pitches=(-10 * back, -8 * back, -6 * back + 4), yaws=(0, 0, 0), head_p=-14 * back + 4, jaw=jaw,
          head_r=3 * seg(t, [(0.42, 0), (0.5, 1), (0.6, -1), (0.7, 0)]))
-    tail_wave(P, R, t, amp_yaw=2, amp_pitch=2, base_pitch=4 * back)
+    tail_wave(P, R, t, amp_yaw=6, amp_pitch=6, base_pitch=10 * back)
     for s in 'LR': R.arm_pose(P, s, up=-12 * back + 6, fold=10 - 12 * back, splay=6 * max(0, -back))
     root = Vector((0, 0.1 * back, -0.05 - 0.04 * max(0, -back)))
     for s in 'LR': R.leg(P, root, s, BALL[s] + Vector((0, -0.06 if s == 'L' else 0.06, 0)))
@@ -241,9 +241,9 @@ def pounce(R, t):
     air = seg(t, [(0, 0), (0.3, 0), (0.42, 1), (0.62, 1), (0.74, 0), (1, 0)])
     land = seg(t, [(0, 0), (0.7, 0), (0.78, 1), (1, 0)])
     rz = -0.16 * crouch + 0.32 * air - 0.12 * land
-    body(P, hip_pitch=10 * crouch - 18 * air + 6 * land, sp=(-3 * air, -4 * air, -4 * air))
+    body(P, hip_pitch=10 * crouch - 5 * air + 6 * land, sp=(-1 * air, -1 * air, -2 * air))
     neck(P, pitches=(-6 * crouch + 8 * air, 2, 4 * air), head_p=-8 * crouch + 6 * air, jaw=6 + 36 * air)
-    tail_wave(P, R, t, amp_yaw=1.5, amp_pitch=0, base_pitch=-8 * air + 4 * crouch)
+    tail_wave(P, R, t, amp_yaw=5, amp_pitch=0, base_pitch=-6 * air + 10 * crouch)
     for s in 'LR': R.arm_pose(P, s, up=30 * air, fold=-25 * air + 15, splay=25 * air)
     root = Vector((0, 0, rz))
     for s in 'LR':
@@ -261,7 +261,7 @@ def eat(R, t):
     body(P, hip_pitch=14 * down, sp=(6 * down, 5 * down, 4 * down))
     neck(P, pitches=(22 * down - 10 * yank, 18 * down - 8 * yank, 12 * down), yaws=(0, 4 * yank, 8 * yank),
          head_p=18 * down - 12 * yank, head_r=12 * yank, jaw=4 + 18 * chew * (1 - yank) + 10 * yank)
-    tail_wave(P, R, t, amp_yaw=2, amp_pitch=0.5, base_pitch=-8 * down)
+    tail_wave(P, R, t, amp_yaw=8, amp_pitch=2, base_pitch=-14 * down)
     for s in 'LR': R.arm_pose(P, s, up=-6, fold=4)
     root = Vector((0, 0.04, -0.07 * down))
     for s in 'LR': R.leg(P, root, s, BALL[s] + Vector((0, 0.0 if s == 'L' else 0.12, 0)), meta_tilt=6 if s == 'L' else 14)
@@ -273,9 +273,9 @@ def roar(R, t):
     up = seg(t, [(0, 0), (0.18, 1), (0.85, 1), (1, 0)])
     jaw = seg(t, [(0, 3), (0.2, 4), (0.3, 52), (0.8, 50), (0.92, 4), (1, 3)])
     shake = 1.5 * wave(t, 18) * seg(t, [(0, 0), (0.3, 1), (0.8, 1), (0.9, 0)])
-    body(P, hip_pitch=-6 * up, sp=(-3 * up, -3 * up, -4 * up))
-    neck(P, pitches=(-14 * up, -10 * up, -4 * up), head_p=-10 * up + shake, head_r=shake, jaw=jaw + shake)
-    tail_wave(P, R, t, amp_yaw=3, amp_pitch=1, base_pitch=4 * up)
+    body(P, hip_pitch=-4 * up, sp=(-2 * up, -2 * up, -3 * up))
+    neck(P, pitches=(-9 * up, -6 * up, -2 * up), head_p=-4 * up + shake, head_r=shake, jaw=jaw + shake)
+    tail_wave(P, R, t, amp_yaw=10, amp_pitch=3, base_pitch=12 * up)
     for s in 'LR': R.arm_pose(P, s, up=26 * up, fold=-10 * up + 6, splay=20 * up)
     root = Vector((0, 0.05 * up, -0.03 * up))
     for s in 'LR': R.leg(P, root, s, BALL[s] + Vector((0, 0.08 if s == 'L' else -0.1, 0)), meta_tilt=4)
@@ -328,7 +328,7 @@ def hurt(R, t):
     h = seg(t, [(0, 0), (0.15, 1), (0.5, 0.4), (1, 0)])
     body(P, hip_pitch=-5 * h, hip_roll=4 * h, sp=(-3 * h, -3 * h, -2 * h))
     neck(P, pitches=(-10 * h, -8 * h, -4 * h), yaws=(8 * h, 8 * h, 4 * h), head_p=-12 * h, jaw=4 + 30 * h, head_r=10 * h)
-    tail_wave(P, R, t, amp_yaw=1, base_pitch=8 * h, base_yaw=-8 * h)
+    tail_wave(P, R, t, amp_yaw=4, base_pitch=20 * h, base_yaw=-20 * h)
     for s in 'LR': R.arm_pose(P, s, up=18 * h, fold=-8 * h + 4, splay=12 * h)
     root = Vector((0, 0.08 * h, -0.03 * h))
     for s in 'LR': R.leg(P, root, s, BALL[s])
