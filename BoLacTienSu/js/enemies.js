@@ -310,7 +310,7 @@ export class Enemies {
     const army = g.villagers.filter((v) => !v.isChild && v.job === 'warrior' && v.health > 55);
     if (!army.length) return g.ui.toast('Chưa có chiến binh khoẻ mạnh — xây Doanh trại và giao người làm chiến binh', 'bad');
     army.forEach((v, i) => {
-      v.clear(); v.asleep = false; v.char.root.visible = true; v.fighting = null;
+      v.stopTask(); v.clear(); v.asleep = false; v.char.root.visible = true; v.fighting = null;
       v.mission = camp; v.status = 'Hành quân tới ' + camp.name;
       v.updateLook();
     });

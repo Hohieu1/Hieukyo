@@ -312,7 +312,7 @@ export class Game {
   }
   setJob(v, job, b) {
     if (v.isChild) return;
-    v.clear();
+    v.stopTask(); v.clear();
     v.job = job; v.workplace = b ? b.id : null;
     v.asleep = false; v.char.root.visible = true;
     v.updateLook();
@@ -459,7 +459,7 @@ export class Game {
     const v = this.selected;
     if (!gp) return;
     const b = this.buildings.list.find((b) => Math.hypot(b.x - gp.x, b.z - gp.z) < b.r + 0.5);
-    if (b && !b.done) { v.clear(); v.order = 'build'; v.planBuild(); this.ui.toast(`${v.name} đi giúp xây ${b.name}`); return; }
+    if (b && !b.done) { v.stopTask(); v.clear(); v.order = 'build'; v.planBuild(); this.ui.toast(`${v.name} đi giúp xây ${b.name}`); return; }
     const poi = this.world.pois.find((p) => p.discovered && Math.hypot(p.x - gp.x, p.z - gp.z) < 7);
     if (poi) { this.explore.sendScout(poi.x, poi.z, poi, v); return; }
     if (!FOW.explored(gp.x, gp.z)) { this.explore.sendScout(gp.x, gp.z, null, v); return; }

@@ -63,7 +63,7 @@ export class Explore {
     if (!cands.length) { g.ui.toast('Không có ai để cử đi', 'bad'); return null; }
     const v = who || cands.sort((a, b) => score(a) - score(b))[0];
     function score(v) { return (v.job === 'idle' ? 0 : v.job === 'builder' ? 50 : 100) + Math.hypot(v.pos.x - x, v.pos.z - z) * 0.2; }
-    v.clear();
+    v.stopTask(); v.clear();
     v.prevJob = v.job === 'scout' ? v.prevJob : v.job;
     v.job = 'scout';
     v.scoutTarget = { x, z, poi };

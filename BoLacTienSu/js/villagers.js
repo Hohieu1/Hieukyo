@@ -22,6 +22,7 @@ export class Villager {
     this.age = d.age ?? 4 + Math.random() * 3;     // tính theo ngày game
     this.lifespan = d.lifespan ?? 26 + Math.random() * 8;
     this.poison = d.poison || 0;
+    this.task = d.task || null;
     this.hunger = d.hunger ?? 80; this.thirst = d.thirst ?? 80; this.energy = d.energy ?? 90; this.health = d.health ?? 100;
     this.job = d.job || 'idle';
     this.workplace = d.workplace ?? null;
@@ -198,6 +199,7 @@ export class Villager {
     if (this.energy < 12) return this.planRest();
     if (this.isChild) return this.planPlay();
     if (this.job === 'scout') return this.planScout();
+    if (this.task) return this.planTask();
     if (this.job === 'builder' || this.job === 'idle') { if (this.planBuild()) return; }
     else { const site = g.nearestConstruction(this.pos.x, this.pos.z); if (site && g.simT - (site.lastWork || 0) > 20 && Math.random() < 0.35 && this.planBuild()) return; }
     const plan = {
@@ -334,15 +336,15 @@ export class Villager {
     this.goto(p.x, p.z).anim('build', 8, { tool: 'hammer', face: site, tick: (dt) => { site.lastWork = g.simT; return site.addWork(dt * this.toolMult()); } }).do((v) => v.updateLook());
     return true;
   }
-  planHarvest(kind) {
-    const g = this.game, b = this.workBuilding();
+  planHarvest(kind, center = null, forceMode = null) {
+    const g = this.game, b = center || this.workBuilding();
     let mode = 'stone';
-    if (kind === 'rock') mode = b.mode || 'stone';
+    if (kind === 'rock') mode = forceMode || b.mode || 'stone';
     // quay lại đúng cây / tảng đá đang làm dở cho tới khi hết
     const last = this.lastNode;
     const node = last && last.kind === kind && last.n.alive && last.n.amount >= 1 && (last.n.res || 0) < (kind === 'rock' ? 2 : 1) && (kind !== 'rock' || last.n.type === mode) ? last.n : g.findNode(kind, b.x, b.z, mode, this);
     if (!node) {
-      this.status = kind === 'rock' && mode !== 'stone' ? `Chưa tìm thấy mỏ ${g.resName(mode)} (khám phá thêm)` : 'Hết tài nguyên gần trại';
+      this.status = kind === 'rock' && mode !== 'stone' ? `Chưa tìm thấy mỏ ${g.resName(mode)} (khám phá thêm)` : center ? 'Hết quanh đây — chờ cây mọc lại / ra lệnh chỗ khác' : 'Hết tài nguyên gần trại';
       return false;
     }
     this.reserve(node);
@@ -357,7 +359,7 @@ export class Villager {
     this.goto(tx, tz).do((v) => {
       if (!node.alive || node.amount <= 0) { v.releaseReservation(); return false; }
       v.status = { tree: 'Đang chặt cây', bush: 'Đang hái quả', rock: 'Đang đào ' + g.resName(type).toLowerCase() }[kind];
-    }).anim(anim, base / this.toolMult(), { face: node, tool: JOBS[this.job].tool })
+    }).anim(anim, base / this.toolMult(), { face: node, tool: { tree: 'axe', bush: 'basket', rock: 'pick' }[kind] })
       .do((v) => {
         v.releaseReservation();
         const n = g.harvestNode(kind, node, kind === 'rock' ? { stone: 8 + g.era * 2, flint: 6, copper: 5, iron: 5, gold: 3 }[type] || 4 : kind === 'tree' ? 10 + g.era * 2 : 5 + g.era);
@@ -482,47 +484,31 @@ export class Villager {
 
   // lệnh trực tiếp từ người chơi
   commandMove(x, z) {
-    this.clear(); this.asleep = false; this.char.root.visible = true;
+    this.stopTask(); this.clear(); this.asleep = false; this.char.root.visible = true;
     this.order = 'move'; this.status = 'Đi theo lệnh';
     this.goto(x, z, { run: true }).anim('idle', 4);
   }
+  // Ra lệnh thu hoạch: thành việc làm thường xuyên — chặt / đào / hái mãi, hết chỗ này sang chỗ gần nhất,
+  // chỉ dừng khi người chơi giao việc khác. Vẫn ăn, uống, ngủ đêm rồi sáng ra làm tiếp.
   commandHarvest(kind, node) {
-    this.clear(); this.order = 'harvest'; this.asleep = false; this.char.root.visible = true;
-    const type = kind === 'tree' ? 'wood' : kind === 'bush' ? 'berry' : node.type;
-    const tool = { wood: 'axe', berry: 'basket' }[type] || 'pick';
-    const anim = kind === 'tree' ? 'chop' : kind === 'bush' ? 'gather' : 'mine';
-    const ang = Math.atan2(this.pos.x - node.x, this.pos.z - node.z), off = kind === 'rock' ? 0.8 + node.s * 0.8 : 1;
-    this.status = 'Thu ' + this.game.resName(type).toLowerCase() + ' theo lệnh';
-    const g = this.game;
-    this.status = 'Thu ' + g.resName(type).toLowerCase() + ' theo lệnh (làm đến khi hết)';
-    this.goto(node.x + Math.sin(ang) * off, node.z + Math.cos(ang) * off).anim(anim, kind === 'tree' ? 13 : kind === 'rock' ? 11 : 4, { face: node, tool })
-      .do((v) => { const n = g.harvestNode(kind, node, kind === 'tree' ? 10 + g.era * 2 : kind === 'rock' ? (type === 'stone' ? 8 + g.era * 2 : 5) : 5); if (n <= 0) return false; v.carry = { type, amount: n }; v.updateLook(); })
-      .do((v) => {
-        v.planDeposit();
-        // làm tiếp cây / đá này, hết thì sang cái gần nhất cùng loại
-        const cont = (vv) => {
-          if (vv.order !== 'harvest') return;
-          if (g.env.isNight) { vv.order = null; vv.status = 'Trời tối — nghỉ tay'; return; }
-          // đói / khát: đi ăn uống rồi quay lại làm tiếp
-          const fed = g.simT - (vv.fedT || -99) < 20;
-          if (!fed && vv.thirst < 40 && g.res.water >= 1) { vv.fedT = g.simT; vv.planDrink(); vv.do(cont); return; }
-          if (!fed && vv.hunger < 40 && g.foodTotal() >= 1) { vv.fedT = g.simT; vv.planEat(); vv.do(cont); return; }
-          let next = node.alive && node.amount >= 1 ? node : null;
-          if (!next) {
-            const hash = kind === 'tree' ? g.world.treeHash : kind === 'bush' ? g.world.bushHash : g.world.rockHash;
-            let bd = 15;
-            hash.query(node.x, node.z, 15, (o) => { if (!o.alive || o.amount < 1 || (kind === 'tree' && o.grow < 1) || (kind === 'rock' && o.type !== node.type)) return; const d = Math.hypot(o.x - node.x, o.z - node.z); if (d < bd) { bd = d; next = o; } });
-          }
-          if (next) vv.commandHarvest(kind, next);
-          else { vv.order = null; vv.status = 'Đã thu hết quanh đây'; }
-        };
-        v.do(cont);
-      });
+    this.clear(); this.asleep = false; this.char.root.visible = true;
+    this.task = { kind, mode: kind === 'rock' ? node.type : 'stone', x: node.x, z: node.z };
+    this.lastNode = { kind, n: node };
+    this.planTask();
   }
+  stopTask() { if (this.task) { this.task = null; this.lastNode = null; } }
+  planTask() {
+    const t = this.task;
+    // tâm tìm kiếm đi theo chỗ đang làm, để làm lan dần sang các cây bên cạnh
+    if (this.lastNode?.n) { t.x = this.lastNode.n.x; t.z = this.lastNode.n.z; }
+    if (this.planHarvest(t.kind, { x: t.x, z: t.z }, t.mode) === false &&
+        this.planHarvest(t.kind, { x: this.pos.x, z: this.pos.z }, t.mode) === false) this.anim('idle', 6, { tool: 'none' });
+  }
+
 
   serialize() {
     return { id: this.id, name: this.name, female: this.female, seed: this.seed, age: this.age, lifespan: this.lifespan, hunger: this.hunger, thirst: this.thirst, energy: this.energy, health: this.health,
-      job: this.job === 'scout' ? (this.prevJob || 'idle') : this.job, poison: this.poison || 0, workplace: this.workplace, home: this.home, carry: this.carry, x: this.pos.x, z: this.pos.z, heading: this.heading };
+      job: this.job === 'scout' ? (this.prevJob || 'idle') : this.job, poison: this.poison || 0, task: this.task || null, workplace: this.workplace, home: this.home, carry: this.carry, x: this.pos.x, z: this.pos.z, heading: this.heading };
   }
   dispose() { this.clear(); this.game.scene.remove(this.char.root); }
 }
