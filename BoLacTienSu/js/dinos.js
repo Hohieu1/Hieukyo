@@ -649,8 +649,12 @@ export class Dinos {
     }
     if (e.prey) {
       const p = e.prey, d = Math.hypot(p.x - e.x, p.z - e.z);
+      // đuổi mãi không kịp thì bỏ, tìm con khác
+      e.chaseT = (e.chaseT || 0) + dt;
+      if (e.chaseT > 18) { e.prey = null; e.chaseT = 0; e.workT = 6; return 0; }
       e.target = { x: p.x, z: p.z };
       if (d < S.reach + 1) {
+        e.chaseT = 0;
         e.anim = 'attack'; e.attackT = 0.8; e.prey = null;
         if (p.isDino) { p.hp -= Math.max(2, Math.round(myL)); if (p.hp <= 0) { this.kill(p); p.carcass = true; e.carry = { type: 'meat', n: Math.round(SPEC[p.sp].meat * 0.7) }; this.seenOf(p.sp).kills++; } else p.flee = 4; }
         else { g.wildlife.kill(p); e.carry = { type: 'meat', n: p.kind === 'deer' ? 10 : p.kind === 'boar' ? 8 : 3 }; }
