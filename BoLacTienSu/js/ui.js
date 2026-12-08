@@ -9,6 +9,8 @@ import { WORLD, HALF } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// màu đánh dấu mỏ trên bản đồ (khớp màu đá ngoài thế giới)
+const ORE = { flint: { name: 'Đá lửa', color: '#8e95b8' }, copper: { name: 'Đồng', color: '#3fbf8a' }, iron: { name: 'Sắt', color: '#c0603a' }, gold: { name: 'Vàng', color: '#ffd040' } };
 const SHOW_RES = ['wood', 'stone', 'berry', 'meat', 'fish', 'grain', 'water', 'tools', 'hide', 'bone', 'flint', 'copper', 'iron', 'gold', 'gem'];
 
 export class UI {
@@ -209,6 +211,12 @@ export class UI {
       <div style="position:relative;width:min(100%,340px);aspect-ratio:1;margin:0 auto"><canvas id="mini" width="360" height="360" style="width:100%;height:100%;border-radius:12px;touch-action:none"></canvas></div>
       <div class="row" style="justify-content:center;margin-top:6px"><button class="btn ${this.miniZoom ? '' : 'ok'}" data-act="minizoom" data-z="0">Toàn bản đồ</button><button class="btn ${this.miniZoom ? 'ok' : ''}" data-act="minizoom" data-z="1">Quanh đây</button></div>
       <div class="row" style="justify-content:center;margin-top:8px">${[['Bắc', Math.PI], ['Đông', Math.PI / 2], ['Nam', 0], ['Tây', -Math.PI / 2]].map(([n, a]) => `<button class="btn" data-act="scoutdir" data-a="${a}">Trinh sát hướng ${n}</button>`).join('')}</div>`;
+    const deps = this.seenDeposits().sort((a, b) => Object.keys(ORE).indexOf(a.type) - Object.keys(ORE).indexOf(b.type) || Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+    h += `<!--split--><div class="row" style="justify-content:center;flex-wrap:wrap;gap:10px;margin-top:8px;font-size:13px">${Object.entries(ORE).map(([k, o]) => `<span><i style="display:inline-block;width:10px;height:10px;transform:rotate(45deg);background:${o.color};border:1px solid #1a1410;margin-right:5px"></i>${o.name}</span>`).join('')}<span><i style="display:inline-block;width:10px;height:10px;transform:rotate(45deg);background:#777;border:1px solid #1a1410;margin-right:5px"></i>Đã cạn</span></div>`;
+    h += '<div class="sec">Mỏ khoáng đã thấy</div><div class="list">';
+    if (!deps.length) h += '<div class="item"><div class="grow"><small>Chưa thấy mỏ nào. Đá lửa có ở các đồi gần làng; đồng, sắt, vàng ở xa hơn (từ khoảng 80 bước) — hãy cử trinh sát.</small></div></div>';
+    for (const dp of deps) h += `<div class="item ${dp.left > 0 ? '' : 'done'}"><div class="grow"><b><i style="display:inline-block;width:9px;height:9px;transform:rotate(45deg);background:${ORE[dp.type].color};margin-right:7px"></i>${ORE[dp.type].name}</b><small>${this.where(dp.x, dp.z)} · ${dp.left > 0 ? `còn ${dp.left}` : 'đã cạn'}</small></div><button class="btn" data-act="depfocus" data-i="${dp.i}">Xem</button></div>`;
+    h += '</div>';
     const found = g.world.pois.filter((p) => p.discovered);
     h += '<!--split--><div class="sec">Địa danh đã thấy</div><div class="list">';
     if (!found.length) h += '<div class="item"><div class="grow"><small>Chưa tìm thấy gì. Hãy cử trinh sát vào vùng sương mù!</small></div></div>';
@@ -225,6 +233,30 @@ export class UI {
         <button class="btn" data-act="poifocus" data-id="${p.id}">Xem</button>${p.type === 'tribe' && p.visited ? `<button class="btn ok" data-act="trade" data-id="${p.tribe}">Giao thương</button>` : !p.visited ? `<button class="btn ok" data-act="poisend" data-id="${p.id}">Cử người</button>` : ''}</div>`;
     }
     return h + '</div>';
+  }
+  // ---------------- Mỏ khoáng: gom các tảng quặng gần nhau thành một mỏ ----------------
+  deposits() {
+    if (this._deps) return this._deps;
+    const deps = [];
+    for (const r of this.g.world.rocks) {
+      if (r.gone || !ORE[r.type]) continue;
+      let d = deps.find((d) => d.type === r.type && Math.hypot(d.x - r.x, d.z - r.z) < 16);
+      if (!d) deps.push(d = { type: r.type, x: r.x, z: r.z, rocks: [] });
+      d.rocks.push(r);
+      d.x = d.rocks.reduce((a, k) => a + k.x, 0) / d.rocks.length; d.z = d.rocks.reduce((a, k) => a + k.z, 0) / d.rocks.length;
+    }
+    deps.forEach((d, i) => { d.i = i; });
+    return (this._deps = deps);
+  }
+  seenDeposits() {
+    return this.deposits().filter((d) => d.rocks.some((r) => FOW.explored(r.x, r.z)))
+      .map((d) => Object.assign(d, { left: d.rocks.reduce((a, r) => a + (r.alive ? Math.floor(r.amount) : 0), 0) }));
+  }
+  where(x, z) {
+    const c = this.g.campfire(), dx = x - c.x, dz = z - c.z;
+    const dirs = ['Bắc', 'Đông Bắc', 'Đông', 'Đông Nam', 'Nam', 'Tây Nam', 'Tây', 'Tây Bắc'];
+    const a = Math.atan2(dx, -dz), k = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+    return `${dirs[k]}, cách ${Math.round(Math.hypot(dx, dz))} bước`;
   }
   // bản đồ nhỏ: xem toàn bản đồ hoặc phóng to vùng quanh camera
   miniView() {
@@ -273,6 +305,15 @@ export class UI {
     ctx.strokeStyle = '#ffd27a88'; ctx.lineWidth = 1;
     const cf = g.campfire();
     ctx.beginPath(); ctx.arc(PX(cf.x), PZ(cf.z), g.territory() * sc, 0, 7); ctx.stroke();
+    // mỏ khoáng đã khám phá: hình thoi theo màu quặng (xám = đã cạn)
+    const ms = this.miniZoom ? 7 : 5;
+    for (const dp of this.seenDeposits()) {
+      const x = PX(dp.x), y = PZ(dp.z);
+      if (x < -ms || y < -ms || x > CW + ms || y > CW + ms) continue;
+      ctx.beginPath(); ctx.moveTo(x, y - ms); ctx.lineTo(x + ms, y); ctx.lineTo(x, y + ms); ctx.lineTo(x - ms, y); ctx.closePath();
+      ctx.fillStyle = dp.left > 0 ? ORE[dp.type].color : '#777'; ctx.fill();
+      ctx.strokeStyle = '#1a1410'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
     const bs = Math.max(2, 4 * sc);
     for (const b of g.buildings.list) { ctx.fillStyle = b.type === 'campfire' ? '#ff9a40' : '#e8c890'; ctx.fillRect(PX(b.x) - bs / 2, PZ(b.z) - bs / 2, bs, bs); }
     for (const p of w.pois) if (p.discovered) {
@@ -356,7 +397,9 @@ export class UI {
     if (d.modes) {
       const modes = [['stone', 'Đá', 0], ['flint', 'Đá lửa', 0], ['copper', 'Đồng', 1], ['iron', 'Sắt', 2], ['gold', 'Vàng', 2]];
       h += `<div class="sec">Khai thác</div><div class="row">${modes.map(([m, n, e]) => `<button class="btn ${b.mode === m ? 'ok' : ''}" data-act="mode" data-m="${m}" ${g.era < e ? 'disabled' : ''}>${n}${g.era < e ? ' (' + ERAS[e].short + ')' : ''}</button>`).join('')}</div>
-        <p class="note">Đá lửa (đá xám đen) có ở các đồi gần làng. Đồng, sắt, vàng nằm ở chân núi xa — phải khám phá mới thấy mỏ (đá xanh lục / nâu đỏ / vàng óng).</p>`;
+        <p class="note">Thợ mỏ chỉ tìm quặng trong vòng 90 bước quanh Mỏ đá, ở vùng đã khám phá. Vị trí các mỏ: tab Khám phá → bản đồ (hình thoi màu).</p>`;
+      const near = Object.keys(ORE).map((k) => [k, this.seenDeposits().filter((dp) => dp.type === k && dp.left > 0 && Math.hypot(dp.x - b.x, dp.z - b.z) < 90)]);
+      h += `<div class="kv"><dt>Trong tầm</dt><dd>${near.map(([k, l]) => `${ORE[k].name}: ${l.length ? '<b style="color:#9fe07a">có</b>' : '<span style="opacity:.6">không</span>'}`).join(' · ')}</dd></div>`;
     }
     if (b.type === 'campfire') h += '<div class="sec">Thời kỳ</div>' + this.eraBlock();
     if (b.type === 'forge') h += this.forgeBlock();
@@ -423,6 +466,7 @@ export class UI {
       case 'selv': { const v = g.villagers.find((x) => x.id === +d.id); if (v) { g.rig.focus(v.pos.x, v.pos.z, 26); g.select(v); } return; }
       case 'era': if (g.advanceEra()) this.refreshSheet(); return;
       case 'scoutdir': { const p = g.explore.frontier(+d.a); if (!p) return this.toast('Hướng này đã khám phá hết'); g.explore.sendScout(p.x, p.z); return this.refreshSheet(); }
+      case 'depfocus': { const dp = this.deposits()[+d.i]; g.rig.follow = null; g.rig.focus(dp.x, dp.z, 40); return this.closeSheet(); }
       case 'poifocus': { const p = g.world.pois[+d.id]; g.rig.focus(p.x, p.z, 40); return this.closeSheet(); }
       case 'poisend': { const p = g.world.pois[+d.id]; g.explore.sendScout(p.x, p.z, p); return this.closeSheet(); }
       case 'trade': return g.explore.openTribe(+d.id);
