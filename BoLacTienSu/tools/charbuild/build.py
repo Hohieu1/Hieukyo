@@ -112,7 +112,7 @@ def build():
     ]
     objs = {'Body': body, 'Beard': SK.beard_shells(body, sk['beard_v'], sk['beard_uv'])}
     for clo, mat, name in parts:
-        objs[name] = add_proxy(clo, mat, name, coords, W, bone_names, arm)
+        objs[name] = add_proxy(clo, mat, name, coords, W, bone_names, arm, body if name == 'Hair' else None)
     # ---------------- quần áo tiền sử
     CL.build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel, to_b, make_mesh, attach)
     # ---------------- hoạt ảnh thân + mặt
@@ -146,17 +146,36 @@ def attach(ob, arm, Wv, bone_names, thresh=1e-3):
     mod = ob.modifiers.new('Armature', 'ARMATURE'); mod.object = arm
 
 
-def add_proxy(clo_path, mat_path, name, coords, W, bone_names, arm):
+def add_proxy(clo_path, mat_path, name, coords, W, bone_names, arm, lift_over=None):
     c = mh.Mhclo(clo_path)
     v, vt, faces, _ = mh.read_obj(c.obj_file)
     pos = c.fit(coords)
     ob = make_mesh(name, to_b(pos), [f[0] for f in faces], vt, [f[1] for f in faces])
+    if lift_over is not None:
+        push_outside(ob, lift_over)
     Wp = (W[c.refs[:, 0]] * c.w[:, 0, None] + W[c.refs[:, 1]] * c.w[:, 1, None] + W[c.refs[:, 2]] * c.w[:, 2, None])
     attach(ob, arm, Wp, bone_names)
     m = mh.read_mhmat(mat_path or c.material)
     SK.asset_material(ob, name, m, os.path.dirname(mat_path or c.material))
     ob['z_depth'] = c.z_depth
     return ob
+
+
+def push_outside(ob, body, gap=0.005):
+    """Đầu đã đổi dáng (target khuôn mặt) nên tóc có thể lọt vào trong sọ:
+    đẩy mọi đỉnh nằm trong hoặc sát da ra ngoài theo pháp tuyến bề mặt da gần nhất."""
+    from mathutils.bvhtree import BVHTree
+    dg = bpy.context.evaluated_depsgraph_get()
+    bvh = BVHTree.FromObject(body, dg)
+    moved = 0
+    for v in ob.data.vertices:
+        loc, nrm, _, _ = bvh.find_nearest(v.co)
+        if loc is None: continue
+        d = (v.co - loc).dot(nrm)
+        if d < gap:
+            v.co = v.co + nrm * (gap - d); moved += 1
+    ob.data.update()
+    print('push_outside', ob.name, moved, '/', len(ob.data.vertices))
 
 
 def export(arm, path):

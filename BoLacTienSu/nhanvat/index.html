@@ -127,7 +127,7 @@ new GLTFLoader().load('./models/danlang_nam.glb', (gltf) => {
     if (/^(Body0|Pelt0)/.test(o.name)) o.castShadow = false;
   });
   model.traverse((o) => { if (o.name === 'Axe' || o.name === 'Spear') tools[o.name] = o; });
-  scene.add(model);
+  scene.add(model); window.__model = model;
   mixer = new THREE.AnimationMixer(model);
   for (const clip of gltf.animations) {
     const a = mixer.clipAction(clip);
