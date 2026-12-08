@@ -12,6 +12,7 @@ import { Explore } from './explore.js';
 import { Quests } from './quests.js';
 import { UI } from './ui.js';
 import { RES, RES_KEYS, FOODS, BUILDINGS, ERAS, JOBS } from './data.js';
+import { Character } from './character.js';
 import { glowMat } from './models.js';
 
 const SAVE_KEY = 'bolac3d.save.v1';
@@ -29,13 +30,14 @@ export class Game {
     this.settings = { quality: st.quality || (mobile ? 'low' : 'high') };
     const low = this.settings.quality === 'low';
     this.quality = { low, shadows: true, shadowSize: low ? 1024 : 2048 };
+    Character.lowShadows = low;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !low, powerPreference: 'high-performance' });
     this.applyQuality();
     r.shadowMap.enabled = true; r.shadowMap.type = low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 900);
     this.setLoad(0.2, 'Đang dựng núi rừng, sông suối…'); await tick();
-    this.world = new World(this.scene, 1337);
+    this.world = new World(this.scene, 1337, low);
     this.setLoad(0.55, 'Đang tạo bầu trời…'); await tick();
     this.env = new Environment(this.scene, r, this.quality);
     this.rig = new CameraRig(this.camera, this.canvas, this.world);
@@ -119,7 +121,7 @@ export class Game {
   newGame() {
     this.reset();
     this.buildings.add({ type: 'campfire', x: 0, z: 0, state: 'done', progress: 1 });
-    const people = [{ female: false, age: 4.2 }, { female: true, age: 3.6 }, { female: false, age: 3.1 }, { female: true, age: 3.0 }, { female: false, age: 1.2 }];
+    const people = [{ female: false, age: 9 }, { female: true, age: 7 }, { female: false, age: 4.5 }, { female: true, age: 4 }, { female: false, age: 1.2 }];
     people.forEach((p, i) => { const a = (i / people.length) * Math.PI * 2; this.spawnVillager({ ...p, x: Math.cos(a) * 4, z: Math.sin(a) * 4 + 0.5 }); });
     FOW.reveal(0, 0, 34);
     this.wildlife.populate();
@@ -270,10 +272,10 @@ export class Game {
   birthTick() {
     const pop = this.villagers.length, cap = this.housingCap();
     if (pop >= cap) return;
-    if (this.foodTotal() < pop * 1.5 || this.res.water < pop) return;
-    const moms = this.villagers.filter((v) => v.female && !v.isChild && v.age < 9 && v.home), dads = this.villagers.filter((v) => !v.female && !v.isChild);
+    if (this.foodTotal() < pop * 2.5 || this.res.water < pop * 1.5) return;
+    const moms = this.villagers.filter((v) => v.female && !v.isChild && v.age < 20 && v.home), dads = this.villagers.filter((v) => !v.female && !v.isChild);
     if (!moms.length || !dads.length) return;
-    const chance = 0.35 * (this.bonus.birth || 1) * (this.buildings.count('totem') ? 1.4 : 1);
+    const chance = 0.22 * (this.bonus.birth || 1) * (this.buildings.count('totem') ? 1.4 : 1);
     if (Math.random() > chance) return;
     const m = moms[Math.floor(Math.random() * moms.length)];
     const c = this.spawnVillager({ x: m.pos.x + 0.6, z: m.pos.z, age: 0.02 });
@@ -436,6 +438,7 @@ export class Game {
     wu.uSunDir.value.copy(this.env.sun.position).sub(this.env.sun.target.position).normalize();
     wu.uLight.value = this.env.light; wu.uSky.value.copy(fog.color);
     wu.fogColor.value.copy(fog.color); wu.fogNear.value = fog.near; wu.fogFar.value = fog.far;
+    if (Math.abs(this.camera.far - (fog.far + 40)) > 5) { this.camera.far = fog.far + 40; this.camera.updateProjectionMatrix(); }
     // ánh lửa trại ban đêm
     const c = this.campfire();
     const glow = this.env.night;
@@ -523,7 +526,7 @@ export class Game {
     document.body.appendChild(el);
     const y = (pos.y ?? this.world.h(pos.x, pos.z)) + 2.2;
     this.floats.push({ el, p: new THREE.Vector3(pos.x, y, pos.z), t: 0 });
-    if (this.floats.length > 14) { const f = this.floats.shift(); f.el.remove(); }
+    if (this.floats.length > 8) { const f = this.floats.shift(); f.el.remove(); }
   }
   updateFloats(dt) {
     const v = new THREE.Vector3();

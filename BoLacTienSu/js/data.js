@@ -33,10 +33,10 @@ export const TOOL_BONUS = [1, 1.3, 1.6, 2.0];
 export const BUILDINGS = {
   campfire: { name: 'Lửa trại trung tâm', r: 2.4, era: [0, 1, 2, 3], unique: true, noBuild: true,
     cost: [{}, { wood: 40, stone: 20 }, { wood: 80, stone: 60, copper: 10 }, { wood: 120, stone: 110, iron: 15 }],
-    work: [10, 30, 45, 60], cap: [60, 120, 200, 300], territory: [28, 38, 50, 64],
+    work: [10, 30, 45, 60], cap: [80, 140, 220, 320], territory: [28, 38, 50, 64],
     desc: 'Trái tim bộ lạc. Nâng cấp để mở rộng lãnh thổ và chứa thêm tài nguyên.' },
   hut: { name: 'Nhà ở', r: 2, era: [0, 1, 2], cost: [{ wood: 15 }, { wood: 25, stone: 10 }, { wood: 20, stone: 40, copper: 5 }],
-    work: [18, 28, 40], housing: [2, 4, 6], desc: 'Chỗ ngủ cho dân. Đủ nhà và thức ăn thì dân sẽ sinh con.' },
+    work: [18, 28, 40], housing: [3, 5, 7], desc: 'Chỗ ngủ cho dân. Đủ nhà và thức ăn thì dân sẽ sinh con.' },
   storage: { name: 'Kho chứa', r: 2.4, era: [0, 1, 2], cost: [{ wood: 25 }, { wood: 40, stone: 25 }, { wood: 50, stone: 60, copper: 10 }],
     work: [22, 30, 40], cap: [80, 180, 300], desc: 'Tăng sức chứa mỗi loại tài nguyên. Dân mang đồ về kho gần nhất.' },
   woodcamp: { name: 'Trại đốn gỗ', r: 1.8, era: [0, 1, 2], cost: [{ wood: 10 }, { wood: 30, stone: 10 }, { wood: 40, stone: 30, copper: 5 }],

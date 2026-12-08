@@ -1,0 +1,10 @@
+{
+  "name": "Bộ Lạc Tiền Sử 3D",
+  "short_name": "Bộ Lạc",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#1a120b",
+  "theme_color": "#2b1d12",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}

@@ -71,12 +71,12 @@ export class UI {
 
   // ---------------- Bảng trượt ----------------
   openSheet(title, view) {
-    this.view = view; $('sheetTitle').textContent = title; $('sheet').hidden = false;
+    this.view = view; $('sheetTitle').textContent = title; $('sheet').hidden = false; document.body.classList.add('sheet-open');
     $('sheetBody').scrollTop = 0; this.lastSheet = null;
     this.refreshSheet();
   }
   closeSheet() {
-    $('sheet').hidden = true; this.view = null; this.tab = null;
+    $('sheet').hidden = true; this.view = null; this.tab = null; document.body.classList.remove('sheet-open');
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.remove('on'));
   }
   openTab(tab) {
@@ -92,11 +92,17 @@ export class UI {
     if (!this.view) return;
     const fn = { build: () => this.vBuild(), people: () => this.vPeople(), quests: () => this.vQuests(), explore: () => this.vExplore(), menu: () => this.vMenu(), era: () => this.vEra(), sel: () => this.vSel(), poi: () => this.vPOI() }[this.view];
     if (!fn) return;
-    const html = fn();
-    if (html === this.lastSheet) return;
-    this.lastSheet = html;
-    $('sheetBody').innerHTML = html;
-    if (this.view === 'explore') { this.miniBase = this.miniBase || null; this.drawMini(true); this.bindMini(); }
+    // Mỗi bảng có thể chia nhiều phần bằng <!--split-->: chỉ phần nào đổi mới vẽ lại, để nút bấm không bị thay giữa chừng
+    const parts = fn().split('<!--split-->');
+    const body = $('sheetBody');
+    if (this.lastSheet == null || body.children.length !== parts.length) {
+      body.innerHTML = parts.map(() => '<div></div>').join('');
+      this.lastParts = [];
+    }
+    this.lastSheet = 1;
+    let changed = false;
+    parts.forEach((h, i) => { if (this.lastParts[i] !== h) { body.children[i].innerHTML = h; this.lastParts[i] = h; changed = true; } });
+    if (changed && this.view === 'explore') { this.drawMini(true); this.bindMini(); }
   }
   costHtml(c, ok = true) {
     const g = this.g;
@@ -132,7 +138,7 @@ export class UI {
       h += `<div class="item"><div class="grow"><b>${JOBS[j].name}</b><small>${j === 'builder' ? 'Chuyên đi xây công trình' : `${n}/${slots} chỗ làm`}</small></div>
         <div class="stepper"><button data-act="jobminus" data-job="${j}" aria-label="Bớt">−</button><b>${n}</b><button data-act="jobplus" data-job="${j}" aria-label="Thêm">+</button></div></div>`;
     }
-    h += '</div><div class="sec">Thành viên</div><div class="list">';
+    h += '</div><!--split--><div class="sec">Thành viên</div><div class="list">';
     for (const v of V) {
       h += `<button class="item" data-act="selv" data-id="${v.id}" style="text-align:left"><div class="grow"><b>${esc(v.name)} <small>${v.female ? 'nữ' : 'nam'}, ${v.years} tuổi</small></b><small>${esc(v.jobName)} · ${esc(v.status)}</small></div>
         <div style="width:70px;display:grid;gap:3px"><div class="meter food"><i style="width:${v.hunger}%"></i></div><div class="meter water"><i style="width:${v.thirst}%"></i></div><div class="meter"><i style="width:${v.energy}%"></i></div></div></button>`;
@@ -169,11 +175,11 @@ export class UI {
 
   vExplore() {
     const g = this.g;
-    let h = `<p class="note">Đã khám phá ${Math.round(g.explorePct() * 100)}% bản đồ. Chạm vào vùng xám trên bản đồ để cử trinh sát tới đó.</p>
+    let h = `<p class="note">Đã khám phá ${Math.round(g.explorePct() * 100)}% bản đồ. Chạm vào vùng xám trên bản đồ để cử trinh sát tới đó.</p><!--split-->
       <div style="position:relative;width:min(100%,340px);aspect-ratio:1;margin:0 auto"><canvas id="mini" width="256" height="256" style="width:100%;height:100%;border-radius:12px;touch-action:none"></canvas></div>
       <div class="row" style="justify-content:center;margin-top:8px">${[['Bắc', Math.PI], ['Đông', Math.PI / 2], ['Nam', 0], ['Tây', -Math.PI / 2]].map(([n, a]) => `<button class="btn" data-act="scoutdir" data-a="${a}">Trinh sát hướng ${n}</button>`).join('')}</div>`;
     const found = g.world.pois.filter((p) => p.discovered);
-    h += '<div class="sec">Địa danh đã thấy</div><div class="list">';
+    h += '<!--split--><div class="sec">Địa danh đã thấy</div><div class="list">';
     if (!found.length) h += '<div class="item"><div class="grow"><small>Chưa tìm thấy gì. Hãy cử trinh sát vào vùng sương mù!</small></div></div>';
     for (const p of found) {
       const kind = { cave: 'Hang động', ruin: 'Di tích cổ', tribe: 'Bộ lạc' }[p.type];
@@ -264,7 +270,7 @@ export class UI {
     let h = `<div class="kv"><dt>Giới tính</dt><dd>${v.female ? 'Nữ' : 'Nam'}, ${v.years} tuổi${v.isChild ? ' (trẻ em)' : ''}</dd>
       <dt>Công việc</dt><dd>${esc(v.jobName)}${wp ? ' · ' + wp.name : ''}</dd><dt>Đang</dt><dd>${esc(v.status)}</dd>
       <dt>Nhà</dt><dd>${home ? home.name + ' #' + home.id : 'Chưa có nhà'}</dd>${v.carry ? `<dt>Mang theo</dt><dd>${v.carry.amount} ${g.resName(v.carry.type)}</dd>` : ''}
-      ${bar('food', v.hunger, 'No bụng')}${bar('water', v.thirst, 'Đủ nước')}${bar('', v.energy, 'Sức lực')}${bar('hp', v.health, 'Sức khoẻ')}</div>`;
+      ${bar('food', v.hunger, 'No bụng')}${bar('water', v.thirst, 'Đủ nước')}${bar('', v.energy, 'Sức lực')}${bar('hp', v.health, 'Sức khoẻ')}</div><!--split-->`;
     if (!v.isChild) {
       h += `<div class="row" style="margin-top:10px"><button class="btn ok" style="flex:1" data-act="order">Ra lệnh</button><button class="btn" style="flex:1" data-act="follow">Theo dõi</button></div>
         <div class="row" style="margin-top:8px"><button class="btn ghost" style="flex:1" data-act="vjob" data-job="builder">Làm thợ xây</button><button class="btn ghost" style="flex:1" data-act="vjob" data-job="idle">Cho rảnh</button></div>
@@ -282,11 +288,15 @@ export class UI {
     if (d.reveal) h += `<dt>Tầm nhìn</dt><dd>${d.reveal[b.level]}</dd>`;
     if (b.type === 'farm') h += `<dt>Lúa chín</dt><dd><div class="meter food"><i style="width:${Math.round(b.growth * 100)}%"></i></div></dd>`;
     if (b.type === 'pen') h += `<dt>Đàn dê</dt><dd><div class="meter food"><i style="width:${Math.round(b.growth * 100)}%"></i></div></dd>`;
-    h += '</div>';
     if (d.job) {
       const W = g.workers(b);
-      h += `<div class="sec">${JOBS[d.job].name} (${W.length}/${b.slots()})</div><div class="item"><div class="grow">${W.map((v) => `<small>${esc(v.name)}: ${esc(v.status)}</small>`).join('') || '<small>Chưa có ai làm việc</small>'}</div>
-        <div class="stepper"><button data-act="wminus" aria-label="Bớt">−</button><b>${W.length}</b><button data-act="wplus" aria-label="Thêm">+</button></div></div>`;
+      h += `<dt>Người làm</dt><dd>${W.map((v) => `${esc(v.name)}: ${esc(v.status)}`).join('<br>') || 'Chưa có ai'}</dd>`;
+    }
+    h += '</div><!--split-->';
+    if (d.job) {
+      const W = g.workers(b);
+      h += `<div class="sec">${JOBS[d.job].name}</div><div class="item"><div class="grow"><small>Chạm + để giao việc cho người rảnh rỗi, − để rút người về.</small></div>
+        <div class="stepper"><button data-act="wminus" aria-label="Bớt">−</button><b>${W.length}/${b.slots()}</b><button data-act="wplus" aria-label="Thêm">+</button></div></div>`;
     }
     if (d.modes) {
       const modes = [['stone', 'Đá', 0], ['copper', 'Đồng', 1], ['iron', 'Sắt', 2]];

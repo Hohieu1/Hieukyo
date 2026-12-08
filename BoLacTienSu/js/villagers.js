@@ -7,7 +7,6 @@ import { FOW } from './fow.js';
 
 let NEXT_ID = 1;
 export function setNextVillagerId(n) { NEXT_ID = Math.max(NEXT_ID, n); }
-const YEARS_PER_DAY = 7;
 const ADULT_DAYS = 2;
 
 export class Villager {
@@ -18,8 +17,8 @@ export class Villager {
     this.female = d.female ?? Math.random() < 0.5;
     this.name = d.name || randomName(this.female);
     this.seed = d.seed ?? Math.floor(Math.random() * 1e9);
-    this.age = d.age ?? 3 + Math.random() * 2;     // tính theo ngày game
-    this.lifespan = d.lifespan ?? 12 + Math.random() * 3;
+    this.age = d.age ?? 4 + Math.random() * 3;     // tính theo ngày game
+    this.lifespan = d.lifespan ?? 26 + Math.random() * 8;
     this.hunger = d.hunger ?? 80; this.thirst = d.thirst ?? 80; this.energy = d.energy ?? 90; this.health = d.health ?? 100;
     this.job = d.job || 'idle';
     this.workplace = d.workplace ?? null;
@@ -41,7 +40,7 @@ export class Villager {
     this.place();
   }
   get isChild() { return this.age < ADULT_DAYS; }
-  get years() { return Math.floor(this.age * YEARS_PER_DAY); }
+  get years() { return Math.floor(this.age < ADULT_DAYS ? (this.age / ADULT_DAYS) * 15 : 15 + (this.age - ADULT_DAYS) * 2.2); }
   get jobName() { return this.isChild ? 'Trẻ em' : JOBS[this.job]?.name || this.job; }
 
   updateLook() {
@@ -172,14 +171,17 @@ export class Villager {
     const night = g.env.isNight;
     // đang mang đồ → đem về kho trước
     if (this.carry && !this.isChild) return this.planDeposit();
+    if (night && this.thirst < 60 && g.res.water >= 1) return this.planDrink();
+    if (night && this.hunger < 60 && g.foodTotal() >= 1) return this.planEat();
     if (night && !this.isChild && !(this.job === 'hunt' && g.wolvesActive())) return this.planSleep();
     if (night && this.isChild) return this.planSleep();
-    if (this.thirst < 40 && g.res.water >= 1) return this.planDrink();
-    if (this.hunger < 40 && g.foodTotal() >= 1) return this.planEat();
+    if (this.thirst < 40) { if (g.res.water >= 1) return this.planDrink(); if (this.planDrinkWild() !== false) return; }
+    if (this.hunger < 40) { if (g.foodTotal() >= 1) return this.planEat(); if (this.planForage() !== false) return; }
     if (this.energy < 12) return this.planRest();
     if (this.isChild) return this.planPlay();
     if (this.job === 'scout') return this.planScout();
     if (this.job === 'builder' || this.job === 'idle') { if (this.planBuild()) return; }
+    else { const site = g.nearestConstruction(this.pos.x, this.pos.z); if (site && g.simT - (site.lastWork || 0) > 20 && Math.random() < 0.35 && this.planBuild()) return; }
     const plan = {
       wood: () => this.planHarvest('tree'), berry: () => this.planHarvest('bush'), stone: () => this.planHarvest('rock'),
       water: () => this.planWater(), hunt: () => this.planHunt(), farm: () => this.planFarm(), herd: () => this.planHerd(), craft: () => this.planCraft(),
@@ -243,6 +245,27 @@ export class Villager {
       });
     }
   }
+  // kho cạn nước: tự ra sông hồ uống
+  planDrinkWild() {
+    const sp = this.game.nearestShore(this.pos.x, this.pos.z, 90);
+    if (!sp) return false;
+    this.status = 'Ra sông uống nước';
+    this.goto(sp.x, sp.z).anim('drink', 2.5, { tool: 'none' }).do((v) => { v.thirst = Math.min(100, v.thirst + 55); v.updateLook(); });
+  }
+  // kho cạn thức ăn: tự đi hái quả ăn
+  planForage() {
+    const g = this.game, b = g.findNode('bush', this.pos.x, this.pos.z, 'stone', this);
+    if (!b || Math.hypot(b.x - this.pos.x, b.z - this.pos.z) > 70) return false;
+    this.reserve(b);
+    this.status = 'Đói — đi hái quả ăn';
+    const a = Math.atan2(this.pos.x - b.x, this.pos.z - b.z);
+    this.goto(b.x + Math.sin(a) * 1.1, b.z + Math.cos(a) * 1.1).anim('gather', 3, { face: b, tool: 'none' }).do((v) => {
+      v.releaseReservation();
+      const n = g.harvestNode('bush', b, 2);
+      if (n <= 0) return false;
+      v.hunger = Math.min(100, v.hunger + 25 * n); v.updateLook();
+    });
+  }
   planRest() {
     const c = this.game.campfire(), a = Math.random() * 6.28;
     this.status = 'Nghỉ mệt';
@@ -271,7 +294,7 @@ export class Villager {
     if (!site) return false;
     const p = site.workPoint(this.pos.x, this.pos.z);
     this.status = 'Xây ' + site.name;
-    this.goto(p.x, p.z).anim('build', 8, { tool: 'hammer', face: site, tick: (dt) => site.addWork(dt * this.toolMult()) }).do((v) => v.updateLook());
+    this.goto(p.x, p.z).anim('build', 8, { tool: 'hammer', face: site, tick: (dt) => { site.lastWork = g.simT; return site.addWork(dt * this.toolMult()); } }).do((v) => v.updateLook());
     return true;
   }
   planHarvest(kind) {

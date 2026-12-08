@@ -62,8 +62,9 @@ export function createHeightFn(seed) {
 }
 
 export class World {
-  constructor(scene, seed = 1337) {
+  constructor(scene, seed = 1337, low = false) {
     this.scene = scene;
+    this.low = low;
     this.seed = seed;
     this.rand = mulberry32(seed);
     this.heightFn = createHeightFn(seed);
@@ -320,7 +321,7 @@ export class World {
     this.buildTrees(treeSpots);
     this.buildRocks(rockSpots);
     this.buildBushes(bushSpots);
-    this.buildGrass(grassSpots);
+    this.buildGrass(this.low ? grassSpots.filter((_, i) => i % 2 === 0) : grassSpots);
   }
 
   buildTrees(spots) {
@@ -329,7 +330,7 @@ export class World {
     const trunkGeo = mergeParts([P.cyl(0.18, 0.32, 3.2, 7, '#6b4a2f', [0, 1.6, 0], 0.15)]);
     const kinds = [
       { trunk: trunkGeo, crown: mergeParts([P.cone(1.9, 3.2, 8, '#2f6b35', [0, 3.4, 0], 0.15), P.cone(1.5, 2.6, 8, '#367a3b', [0, 4.7, 0], 0.15), P.cone(1.0, 2.0, 8, '#3d8442', [0, 5.9, 0], 0.15)]) },
-      { trunk: trunkGeo, crown: mergeParts([P.ico(1.9, 1, '#4f8f34', [0, 4.2, 0], 0.18, [1, 0.85, 1]), P.ico(1.4, 1, '#5d9e3b', [0.9, 4.9, 0.3], 0.18), P.ico(1.3, 1, '#477f2f', [-0.8, 4.6, -0.4], 0.18)]) },
+      { trunk: trunkGeo, crown: mergeParts([P.ico(1.9, this.low ? 0 : 1, '#4f8f34', [0, 4.2, 0], 0.18, [1, 0.85, 1]), P.ico(1.4, this.low ? 0 : 1, '#5d9e3b', [0.9, 4.9, 0.3], 0.18), P.ico(1.3, this.low ? 0 : 1, '#477f2f', [-0.8, 4.6, -0.4], 0.18)]) },
       { trunk: mergeParts([P.cyl(0.14, 0.26, 4.4, 6, '#7a5a3a', [0, 2.2, 0], 0.15)]), crown: mergeParts([P.ico(1.6, 0, '#3e7f2c', [0, 4.8, 0], 0.2, [1.5, 0.5, 1.5]), P.ico(1.1, 0, '#4b9234', [0.3, 5.5, 0.2], 0.2, [1.4, 0.5, 1.4])]) },
     ];
     const lists = [[], [], []];

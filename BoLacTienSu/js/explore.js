@@ -56,16 +56,21 @@ export class Explore {
   }
   // điểm biên sương mù gần nhất theo hướng
   frontier(dirAngle) {
-    const c = this.game.campfire();
+    const c = this.game.campfire(), nav = this.game.nav;
     for (let r = 20; r < 125; r += 4) {
-      for (const da of [0, 0.2, -0.2, 0.4, -0.4]) {
+      for (const da of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8]) {
         const x = c.x + Math.sin(dirAngle + da) * r, z = c.z + Math.cos(dirAngle + da) * r;
-        if (!FOW.explored(x, z) && this.game.nav.nearestWalkable(x, z, 6)) return { x, z };
+        if (FOW.explored(x, z)) continue;
+        // đi sâu thêm vào vùng sương mù để mở được nhiều hơn
+        for (let extra = 26; extra >= 0; extra -= 6) {
+          const ex = c.x + Math.sin(dirAngle + da) * (r + extra), ez = c.z + Math.cos(dirAngle + da) * (r + extra);
+          const p = nav.nearestWalkable(ex, ez, 6);
+          if (p && nav.findPath(c.x + 3, c.z + 3, p.x, p.z)) return p;
+        }
       }
     }
     return null;
   }
-
   visit(p, v) {
     const g = this.game;
     v.job = v.prevJob || 'idle'; v.updateLook();

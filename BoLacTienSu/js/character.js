@@ -166,6 +166,7 @@ export function carryGeometry(kind) {
 }
 
 export class Character {
+  static lowShadows = false;
   constructor(look, era = 0, opts = {}) {
     this.look = look;
     this.era = era;
@@ -188,7 +189,7 @@ export class Character {
     const L = this.look, parts = buildParts(L, this.era, this.outfit);
     const mk = (key, parent) => {
       const mesh = new THREE.Mesh(mergeParts(parts[key]), this.mat);
-      mesh.castShadow = true;
+      mesh.castShadow = !Character.lowShadows || key === 'torso' || key === 'head' || key.startsWith('thigh');
       parent.add(mesh); this.meshes.push(mesh);
       return mesh;
     };

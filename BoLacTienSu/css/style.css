@@ -141,8 +141,14 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   .r b { font-size: 15px; }
   .r svg { width: 16px; height: 16px; }
   .time b { font-size: 16px; }
+  #top { flex-wrap: wrap; }
+  #top .clock { margin-left: auto; }
+  .res { order: 3; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .res::-webkit-scrollbar { display: none; }
+  .r { flex: none; }
+  body.sheet-open #camBtns { display: none; }
   #toasts { top: calc(var(--sa-t) + 110px); }
-  #camBtns { top: auto; bottom: calc(var(--sa-b) + 80px); transform: none; }
+  #camBtns { top: calc(var(--sa-t) + 96px); transform: none; }
   #camBtns button { width: 40px; height: 40px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
