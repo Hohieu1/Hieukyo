@@ -6,3 +6,4 @@ Payload/
 .DS_Store
 xcuserdata/
 *.zip
+__pycache__/

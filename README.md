@@ -1,3 +1,5 @@
+> Repo này có 2 dự án: **Cửa Sổ Nổi** (app iPhone, bên dưới) và **[Bộ Lạc Tiền Sử 3D](BoLacTienSu/README.md)** (game 3D chạy trên trình duyệt).
+
 # Cửa Sổ Nổi (iPhone)
 
 App iPhone hiển thị **văn bản cuộn** hoặc **ảnh** trong một **cửa sổ nổi** đè lên app khác
