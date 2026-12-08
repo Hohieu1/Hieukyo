@@ -43,6 +43,11 @@ rồi **Chia sẻ → Thêm vào MH chính** để chơi toàn màn hình như m
 - **Thời kỳ:** Nguyên thuỷ → Đồ đá → Đồ đồng → Đồ sắt, mỗi thời kỳ mở khoá công trình, cấp nâng cấp, công cụ và trang phục.
 - **Nhiệm vụ:** 19 nhiệm vụ nối tiếp dẫn dắt người chơi, có phần thưởng.
 - **Lưu game:** tự lưu mỗi 45 giây và khi rời app (localStorage); sao chép / nhập **mã lưu** để chuyển sang máy khác.
+- **Âm thanh:** tổng hợp trực tiếp bằng Web Audio, không cần file âm thanh. Nhạc nền bộ lạc tự sáng tác theo thời gian thực
+  (trống da, gõ tre, đàn đá, sáo trúc, tù và; thêm chiêng đồng từ Thời kỳ Đồ đồng), đổi tâm trạng theo ngày / đêm / mưa.
+  Âm thanh môi trường theo vị trí camera: gió, sông, thác, mưa, sấm, chim, dế, lửa trại, sói tru. Tiếng chặt cây, đào đá,
+  xây, hái, cuốc đất, múc nước của từng người dân to nhỏ và lệch trái / phải theo vị trí. Có tiếng cho xây xong, nhiệm vụ,
+  em bé chào đời, lên thời kỳ… Chỉnh âm lượng trong Menu, nút loa để tắt nhanh. Trên iPhone, âm thanh bắt đầu sau lần chạm đầu tiên.
 - **Hiệu năng:** cây, đá, cỏ dùng InstancedMesh; mỗi người dân ~11 lần vẽ nhờ gộp hình; chế độ đồ hoạ Thấp cho điện thoại.
 
 ## Cấu trúc code
@@ -52,6 +57,7 @@ rồi **Chia sẻ → Thêm vào MH chính** để chơi toàn màn hình như m
 | `js/world.js` | Địa hình, nước, thác, rừng, đá, bụi quả, cỏ, hang động, di tích, trại bộ lạc |
 | `js/fow.js` | Sương mù khám phá (gắn vào shader của mọi vật thể) |
 | `js/environment.js` | Bầu trời, mặt trời / trăng, sao, ngày đêm, mây, mưa |
+| `js/audio.js` | Nhạc nền và hiệu ứng âm thanh (Web Audio) |
 | `js/camera.js` | Camera 3/4 cảm ứng |
 | `js/character.js` | Người tiền sử và động vật 3D + hoạt ảnh |
 | `js/nav.js` | Lưới dẫn đường A* |

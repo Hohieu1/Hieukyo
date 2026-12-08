@@ -165,6 +165,8 @@ export function carryGeometry(kind) {
   return (CARRY[kind] = mergeParts(parts));
 }
 
+const HIT = { chop: 3.2, mine: 3.2, build: 5, gather: 3, farm: 4, fetch: 3, hunt: 2.4, eat: 3 };
+
 export class Character {
   static lowShadows = false;
   constructor(look, era = 0, opts = {}) {
@@ -241,6 +243,13 @@ export class Character {
   update(dt, speed = 0) {
     this.animT += dt;
     const t = this.animT, a = this.anim;
+    // báo nhịp chạm của dụng cụ để phát tiếng (chặt, đào, xây, hái…)
+    if (this.onHit) {
+      const k = HIT[a];
+      const p = k ? (t * k - (a === 'chop' || a === 'mine' || a === 'build' ? Math.PI : 0)) / (Math.PI * 2) : null;
+      if (p != null && this.hitP != null && Math.floor(p) > Math.floor(this.hitP)) this.onHit(a);
+      this.hitP = p;
+    }
     // đặt lại tư thế
     const R = (o, x = 0, y = 0, z = 0) => o.rotation.set(x, y, z);
     R(this.body); this.body.position.set(0, 0, 0);

@@ -20,8 +20,15 @@ export class UI {
     document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => (this.tab === b.dataset.tab ? this.closeSheet() : this.openTab(b.dataset.tab))));
     document.querySelectorAll('#camBtns button').forEach((b) => (b.onclick = () => {
       const r = this.g.rig;
-      ({ rotl: () => r.rotate(1), rotr: () => r.rotate(-1), in: () => r.zoom(0.75), out: () => r.zoom(1.33), home: () => { const c = this.g.campfire(); r.follow = null; r.focus(c.x, c.z + 3, 40); } })[b.dataset.cam]();
+      ({ rotl: () => r.rotate(1), rotr: () => r.rotate(-1), in: () => r.zoom(0.75), out: () => r.zoom(1.33), home: () => { const c = this.g.campfire(); r.follow = null; r.focus(c.x, c.z + 3, 40); },
+        sound: () => { this.g.audio.toggleMute(); this.g.saveSettings(); this.soundIcon(); if (this.view === 'menu') this.refreshSheet(); } })[b.dataset.cam]();
     }));
+    this.soundIcon();
+    // tiếng bấm nút
+    document.addEventListener('pointerdown', (e) => {
+      const b = e.target.closest?.('button');
+      if (b) this.g.audio?.event(b.closest('#tabs') ? 'tab' : 'click');
+    }, true);
     $('speedBtn').onclick = () => {
       const g = this.g;
       if (g.paused) { g.paused = false; g.speed = 1; } else if (g.speed === 1) g.speed = 2; else if (g.speed === 2) g.speed = 4; else g.paused = true;
@@ -35,6 +42,12 @@ export class UI {
     const body = $('sheetBody');
     body.addEventListener('pointerdown', () => (this.sheetDown = true));
     addEventListener('pointerup', () => setTimeout(() => (this.sheetDown = false), 50));
+    body.addEventListener('input', (e) => {
+      const k = e.target.dataset?.vol;
+      if (!k) return;
+      this.g.audio.setVolume(k, e.target.value / 100, false); // chưa ghi vào cài đặt để bảng không vẽ lại khi đang kéo
+    });
+    body.addEventListener('change', (e) => { const k = e.target.dataset?.vol; if (k) { this.g.audio.setVolume(k, e.target.value / 100); this.g.saveSettings(); this.soundIcon(); if (e.target.dataset.vol === 'sfx') this.g.audio.event('good'); } });
     body.addEventListener('click', (e) => { const t = e.target.closest('[data-act]'); if (t) this.act(t.dataset.act, t.dataset, t); });
     // không cho chạm trên giao diện lọt xuống bản đồ
     for (const id of ['hud', 'modal', 'start']) $(id).addEventListener('pointerdown', (e) => { if (e.target.id !== 'hud') e.stopPropagation(); });
@@ -246,6 +259,8 @@ export class UI {
       <div class="row"><button class="btn ghost" style="flex:1" data-act="export">Sao chép mã lưu</button><button class="btn ghost" style="flex:1" data-act="import">Nhập mã lưu</button></div>
       <div class="item"><div class="grow"><b>Đồ hoạ</b><small>Thấp: mượt hơn, tiết kiệm pin trên điện thoại</small></div>
         <button class="btn ${g.settings.quality === 'high' ? 'ok' : ''}" data-act="q" data-q="high">Cao</button><button class="btn ${g.settings.quality === 'low' ? 'ok' : ''}" data-act="q" data-q="low">Thấp</button></div>
+      <div class="item vol"><div class="grow"><b>Nhạc nền</b><input type="range" min="0" max="100" step="5" value="${Math.round(g.settings.music * 100)}" data-vol="music" aria-label="Âm lượng nhạc nền"></div></div>
+      <div class="item vol"><div class="grow"><b>Hiệu ứng & thiên nhiên</b><input type="range" min="0" max="100" step="5" value="${Math.round(g.settings.sfx * 100)}" data-vol="sfx" aria-label="Âm lượng hiệu ứng"></div></div>
       <button class="btn ghost" data-act="help">Cách chơi</button>
       <button class="btn bad" data-act="newgame">Chơi mới từ đầu</button>
     </div><p class="note">Game tự lưu mỗi 45 giây và khi bạn rời ứng dụng. Mẹo: trên iPhone, mở bằng Safari → Chia sẻ → “Thêm vào MH chính” để chơi toàn màn hình.</p>`;
@@ -412,8 +427,14 @@ export class UI {
   }
   cancelPlace() { this.placing = null; $('placeBar').hidden = true; this.g.buildings?.hideGhost(); }
 
+  soundIcon() {
+    const m = this.g.audio.muted;
+    $('soundBtn').innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" />${m ? '<path d="M16 9l5 6M21 9l-5 6" />' : '<path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />'}</svg>`;
+  }
+
   // ---------------- Thông báo & hộp thoại ----------------
   toast(msg, cls = '') {
+    this.g.audio?.toastSfx(cls);
     const el = document.createElement('div');
     el.className = 'toast ' + cls; el.textContent = msg;
     const box = $('toasts');

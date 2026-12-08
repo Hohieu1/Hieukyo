@@ -63,7 +63,7 @@ export class Wildlife {
       this.wolfNight = g.env.day;
       if (Math.random() < 0.35) {
         const p = this.randomSpot(45, 60);
-        if (p) { const n = 2; for (let i = 0; i < n; i++) this.spawn('wolf', p.x + i, p.z + i).wolf = true; g.ui?.toast('Bầy sói đang lảng vảng gần làng! Thợ săn sẽ xua đuổi chúng.', 'bad'); g.stats.wolves++; }
+        if (p) { const n = 2; for (let i = 0; i < n; i++) this.spawn('wolf', p.x + i, p.z + i).wolf = true; g.audio?.event('wolf'); g.ui?.toast('Bầy sói đang lảng vảng gần làng! Thợ săn sẽ xua đuổi chúng.', 'bad'); g.stats.wolves++; }
       }
     }
     const vill = g.villagers;

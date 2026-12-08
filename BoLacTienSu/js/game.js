@@ -14,6 +14,7 @@ import { UI } from './ui.js';
 import { RES, RES_KEYS, FOODS, BUILDINGS, ERAS, JOBS } from './data.js';
 import { Character } from './character.js';
 import { glowMat } from './models.js';
+import { GameAudio } from './audio.js';
 
 const SAVE_KEY = 'bolac3d.save.v1';
 const SETTINGS_KEY = 'bolac3d.settings.v1';
@@ -27,7 +28,8 @@ export class Game {
     const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(innerWidth, innerHeight) < 900);
     this.mobile = mobile;
     let st = {}; try { st = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); } catch (e) { /* bỏ qua */ }
-    this.settings = { quality: st.quality || (mobile ? 'low' : 'high') };
+    this.settings = { quality: st.quality || (mobile ? 'low' : 'high'), music: st.music ?? 0.6, sfx: st.sfx ?? 0.8 };
+    this.audio = new GameAudio(this);
     const low = this.settings.quality === 'low';
     this.quality = { low, shadows: true, shadowSize: low ? 1024 : 2048 };
     Character.lowShadows = low;
@@ -78,7 +80,8 @@ export class Game {
     this.renderer.setSize(innerWidth, innerHeight);
     if (this.env) { this.env.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048); this.env.sun.shadow.map?.dispose(); this.env.sun.shadow.map = null; }
   }
-  setQuality(q) { this.settings.quality = q; try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch (e) { /* */ } this.applyQuality(); }
+  setQuality(q) { this.settings.quality = q; this.saveSettings(); this.applyQuality(); }
+  saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch (e) { /* */ } }
   resize() { this.renderer.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
   freshStats() { return { harvest: Object.fromEntries(RES_KEYS.map((k) => [k, 0])), births: 0, deaths: 0, discovered: 0, visited: 0, tribesMet: 0, trades: 0, wolves: 0 }; }
 
@@ -152,6 +155,7 @@ export class Game {
     this.res[k] = overCap ? Math.max(before, Math.min(before + n, Math.max(cap, before + n))) : Math.min(cap, before + n);
     const got = this.res[k] - before;
     if (got > 0) this.stats.harvest[k] += got;
+    if (pos && !overCap) this.audio.work('drop', pos.x, pos.z);
     if (pos) this.floatText(pos, `+${got} ${RES[k].name}`, got < n ? '#ff9a7a' : '#fff');
     if (got < n && !overCap && (!this.capWarnT || this.capWarnT < performance.now())) { this.capWarnT = performance.now() + 20000; this.ui.toast(`Kho ${RES[k].name.toLowerCase()} đã đầy — xây/ nâng cấp Kho chứa`, 'bad'); }
     return got;
@@ -232,6 +236,7 @@ export class Game {
     this.villagers.splice(this.villagers.indexOf(v), 1);
     v.dispose();
     this.stats.deaths++;
+    this.audio.event('death');
     this.ui.toast(`${v.name} đã ${why}.`, 'bad');
     if (this.selected === v) this.select(null);
   }
@@ -281,6 +286,7 @@ export class Game {
     const c = this.spawnVillager({ x: m.pos.x + 0.6, z: m.pos.z, age: 0.02 });
     c.home = m.home;
     this.stats.births++;
+    this.audio.event('birth');
     this.ui.toast(`Một em bé chào đời: ${c.name}! (mẹ: ${m.name})`, 'good');
     this.floatText(c.pos, 'Em bé chào đời!', '#ffd27a');
   }
@@ -301,6 +307,7 @@ export class Game {
     if (!miss || miss.length) return false;
     this.pay(ERAS[this.era + 1].cost);
     this.era++;
+    this.audio.event('era');
     for (const v of this.villagers) v.updateLook();
     this.ui.modal(ERAS[this.era].name, `<p>Bộ lạc của bạn đã bước vào <b>${ERAS[this.era].name}</b>!</p><p>${ERAS[this.era].desc}</p>`, [{ label: 'Tiến lên!', cls: 'ok' }]);
     this.floatText(this.campfire(), ERAS[this.era].name + '!', '#ffd27a');
@@ -320,6 +327,7 @@ export class Game {
     if (bad) { this.ui.toast(bad, 'bad'); return null; }
     if (!this.pay(this.buildCost(type))) { this.ui.toast('Không đủ tài nguyên', 'bad'); return null; }
     const b = this.buildings.add({ type, x, z, rot });
+    this.audio.event('place');
     this.ui.toast(`Bắt đầu xây ${b.name}. Dân rảnh rỗi sẽ đến xây.`);
     return b;
   }
@@ -346,6 +354,7 @@ export class Game {
     this.select(null);
   }
   onBuildingDone(b, upgrade) {
+    this.audio.event('built');
     this.ui.toast(`${b.name} ${upgrade ? 'đã nâng lên cấp ' + (b.level + 1) : 'đã xây xong'}!`, 'good');
     this.floatText(b, upgrade ? 'Nâng cấp xong!' : 'Xây xong!', '#9fe07a');
     if (b.type === 'hut') for (const v of this.villagers) this.assignHome(v);
@@ -456,6 +465,7 @@ export class Game {
       this.selRing.scale.setScalar(r * (1 + Math.sin(performance.now() * 0.006) * 0.06));
     } else this.selRing.visible = false;
     this.updateFloats(rdt);
+    this.audio.update(rdt);
     this.uiT -= rdt;
     if (this.uiT <= 0 && this.started) { this.uiT = 0.25; this.ui.update(); }
     this.renderer.render(this.scene, this.camera);
@@ -484,6 +494,7 @@ export class Game {
       if (this.lastDay) {
         const w = this.villagers.filter((v) => v.job !== 'idle' && !v.isChild).length;
         this.res.tools = Math.max(0, this.res.tools - Math.ceil(w / 8));
+        this.audio.event('dawn');
         this.ui.toast(`Bình minh ngày ${this.env.day}. ${this.env.weatherName}.`);
         if (this.foodTotal() < this.villagers.length * 2) this.ui.toast('Kho lương thực sắp cạn! Giao thêm người hái lượm / săn bắt.', 'bad');
         if (this.res.water < this.villagers.length * 2) this.ui.toast('Nước sắp cạn! Giao thêm người gánh nước.', 'bad');

@@ -28,6 +28,7 @@ export class Villager {
     this.heading = d.heading ?? Math.random() * 6.28;
     this.look = randomLook(this.seed, this.female);
     this.char = new Character(this.look, game.era);
+    this.char.onHit = (a) => this.game.audio?.work(a, this.pos.x, this.pos.z);
     this.char.root.userData.villager = this;
     game.scene.add(this.char.root);
     this.actions = []; this.cur = null; this.order = null;

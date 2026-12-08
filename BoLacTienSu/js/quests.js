@@ -33,6 +33,7 @@ export class Quests {
       if (q.check(this.game)) {
         this.done.add(i);
         for (const [k, n] of Object.entries(q.reward)) this.game.addRes(k, n, null, true);
+        this.game.audio?.event('quest');
         this.game.ui.toast(`Hoàn thành nhiệm vụ: ${q.title}!`, 'good');
         this.game.ui.questDot(true);
         this.game.ui.refreshSheet();

@@ -32,6 +32,7 @@ export class Explore {
         const kind = { cave: 'một hang động', ruin: 'một di tích cổ', tribe: 'một bộ lạc lạ' }[p.type];
         this.game.ui?.toast(`Phát hiện ${kind}: ${p.name}! Chạm vào để cử người đến.`, 'good');
         this.game.stats.discovered++;
+        this.game.audio?.event('discover');
       }
     }
     const wf = this.game.world;
@@ -112,6 +113,7 @@ export class Explore {
         if (!g.pay(t.give)) return g.ui.toast('Không đủ hàng để đổi', 'bad');
         for (const [k, n] of Object.entries(t.get)) g.addRes(k, n, null, true);
         g.stats.trades++;
+        g.audio?.event('trade');
         g.ui.toast('Giao thương thành công', 'good');
         this.openTribe(i);
       });
