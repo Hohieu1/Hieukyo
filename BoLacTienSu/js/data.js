@@ -1,21 +1,23 @@
 // Dữ liệu game: tài nguyên, thời kỳ, công trình.
 
 const ic = (body, color) => `<svg viewBox="0 0 24 24" style="color:${color}">${body}</svg>`;
+// biểu tượng tô màu đầy đủ (fill riêng từng phần) để nhìn là biết
+const fi = (body) => `<svg viewBox="0 0 24 24" class="fi" stroke-width="1.2">${body}</svg>`;
 export const RES = {
-  wood: { name: 'Gỗ', icon: ic('<ellipse cx="7" cy="12" rx="3" ry="5"/><path d="M7 7h11a3 5 0 0 1 0 10H7"/><ellipse cx="7" cy="12" rx="1" ry="2"/>', '#d09a5e') },
-  stone: { name: 'Đá', icon: ic('<path d="M4 17l3-8 6-3 6 5 1 6z"/><path d="M9 9l2 4 6-1"/>', '#c4bcb0') },
-  berry: { name: 'Quả mọng', food: true, icon: ic('<circle cx="8" cy="15" r="3.2"/><circle cx="15" cy="15" r="3.2"/><circle cx="11.5" cy="9.5" r="3.2"/><path d="M12 6c1-2 3-3 5-3"/>', '#ef5a72') },
-  meat: { name: 'Thịt', food: true, icon: ic('<path d="M14 4a6 6 0 0 1 0 12c-2 0-3-1-4-2l-4 4a2 2 0 1 1-2-2l4-4c-1-1-2-2-2-4a6 6 0 0 1 8-4z"/>', '#ef8a6a') },
-  grain: { name: 'Ngũ cốc', food: true, icon: ic('<path d="M12 21V8"/><path d="M12 8c-3-1-4-3-4-5 3 0 4 2 4 5zM12 8c3-1 4-3 4-5-3 0-4 2-4 5zM12 14c-3-1-4-3-4-5 3 0 4 2 4 5zM12 14c3-1 4-3 4-5-3 0-4 2-4 5z"/>', '#f0c860') },
-  water: { name: 'Nước', icon: ic('<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>', '#6ac0f0') },
-  tools: { name: 'Công cụ', icon: ic('<path d="M5 19L15 9"/><path d="M13 5l6 6-3 1-4-4z"/>', '#e0d0b0') },
-  copper: { name: 'Đồng', icon: ic('<path d="M3 16l3-6h12l3 6z"/><path d="M6 10l2-3h8l2 3"/>', '#f0a05a') },
-  iron: { name: 'Sắt', icon: ic('<path d="M3 16l3-6h12l3 6z"/><path d="M6 10l2-3h8l2 3"/>', '#b8c2cc') },
-  fish: { name: 'Cá', food: true, icon: ic('<path d="M3 12c3-4 8-5 12-3l5-3-1 6 1 6-5-3c-4 2-9 1-12-3z"/><circle cx="8" cy="11" r="0.8"/>', '#7ec8d8') },
-  hide: { name: 'Da thú', icon: ic('<path d="M6 4c2 1 4 1 6 0s4-1 6 0l-1 4 2 4-2 3 1 5c-2-1-4-1-6 0s-4 1-6 0l1-5-2-3 2-4z"/>', '#c89a6a') },
-  flint: { name: 'Đá lửa', icon: ic('<path d="M5 18l4-12 6-2 4 7-5 9z"/><path d="M9 6l3 7 7-2"/>', '#8a8fa8') },
-  gold: { name: 'Vàng', icon: ic('<path d="M3 17l3-6h12l3 6z"/><path d="M6 11l2-3h8l2 3"/><path d="M9 14h6"/>', '#ffd34a') },
-  gem: { name: 'Đá quý', icon: ic('<path d="M6 4h12l3 5-9 11L3 9z"/><path d="M3 9h18M9 4l3 16 3-16"/>', '#8ad8ff') },
+  wood: { name: 'Gỗ', how: 'Trại đốn gỗ chặt cây', icon: fi('<rect x="3" y="7" width="15" height="10" rx="2" fill="#a8672f" stroke="#5a3415"/><ellipse cx="18" cy="12" rx="3" ry="5" fill="#e8bf86" stroke="#5a3415"/><ellipse cx="18" cy="12" rx="1.4" ry="2.4" fill="none" stroke="#a8672f"/><path d="M6 10h8M5 14h9" stroke="#5a3415"/>') },
+  stone: { name: 'Đá', how: 'Mỏ đá đập đá', icon: fi('<path d="M3 18l2-7 5-4 6 1 5 5-1 5z" fill="#9c958b" stroke="#4e4a44"/><path d="M5 11l5 2 6-5M10 13l1 5M16 8l1 5 4 0" fill="none" stroke="#4e4a44"/><path d="M7 10l3-2" stroke="#d9d3c9"/>') },
+  berry: { name: 'Quả mọng', short: 'Quả', food: true, how: 'Chòi hái lượm hái bụi quả', icon: fi('<path d="M12 7c0-2 2-4 5-4-1 2-2 4-5 4z" fill="#5fae4a" stroke="#2f6a24"/><circle cx="8" cy="15" r="3.6" fill="#d8344f" stroke="#7a1527"/><circle cx="15.5" cy="15" r="3.6" fill="#d8344f" stroke="#7a1527"/><circle cx="11.7" cy="9.6" r="3.4" fill="#e8455f" stroke="#7a1527"/><circle cx="7" cy="14" r="0.9" fill="#ffd0d8" stroke="none"/><circle cx="14.5" cy="14" r="0.9" fill="#ffd0d8" stroke="none"/>') },
+  meat: { name: 'Thịt', food: true, how: 'Trại săn, chuồng thú', icon: fi('<path d="M15 3a6 6 0 0 1 1 11c-2 1-4 0-5-1l-4 4" fill="none" stroke="#e9e1d1" stroke-width="2.6"/><path d="M15 3a6 6 0 0 1 1 11c-2 1-4 0-5-1-2-2-2-6 0-8 1-1.5 2.5-2 4-2z" fill="#c8483a" stroke="#6e1f17"/><circle cx="5.5" cy="18.5" r="2" fill="#f4efe4" stroke="#8c8577"/><circle cx="8" cy="20.5" r="1.6" fill="#f4efe4" stroke="#8c8577"/>') },
+  grain: { name: 'Ngũ cốc', short: 'Lúa', food: true, how: 'Ruộng (từ thời Đồ đá)', icon: fi('<path d="M12 22V7" stroke="#8a6a20" stroke-width="1.6"/><g fill="#f0c440" stroke="#9a7414"><ellipse cx="9.5" cy="8" rx="1.8" ry="3" transform="rotate(-25 9.5 8)"/><ellipse cx="14.5" cy="8" rx="1.8" ry="3" transform="rotate(25 14.5 8)"/><ellipse cx="9.5" cy="13" rx="1.8" ry="3" transform="rotate(-25 9.5 13)"/><ellipse cx="14.5" cy="13" rx="1.8" ry="3" transform="rotate(25 14.5 13)"/><ellipse cx="12" cy="4" rx="1.6" ry="2.6"/></g>') },
+  water: { name: 'Nước', how: 'Chòi lấy nước gần sông', icon: fi('<path d="M12 2.5c4.5 5.5 6.5 8.5 6.5 11.5a6.5 6.5 0 0 1-13 0c0-3 2-6 6.5-11.5z" fill="#3e9be0" stroke="#174f7a"/><path d="M9 14a3 3 0 0 0 3 3" fill="none" stroke="#bfe6ff" stroke-width="1.6"/>') },
+  tools: { name: 'Công cụ', short: 'C.cụ', how: 'Xưởng chế tạo', icon: fi('<path d="M6 20L15 11" stroke="#8a5a2b" stroke-width="2.6"/><path d="M12 5l7 7-3 1.5-5.5-5.5z" fill="#9aa3ab" stroke="#3e4348"/><path d="M17 3l4 4-1.5 1.5-4-4z" fill="#c9d0d6" stroke="#3e4348"/>') },
+  copper: { name: 'Đồng', how: 'Mỏ đá đào đồng (thời Đồ đá)', icon: fi('<path d="M3 17l3-6h12l3 6z" fill="#c8682a" stroke="#6a2f0c"/><path d="M6 11l2-3.5h8l2 3.5z" fill="#e88a44" stroke="#6a2f0c"/><path d="M8 9h5" stroke="#ffd2a8"/>') },
+  iron: { name: 'Sắt', how: 'Mỏ đá đào sắt (thời Đồ đồng)', icon: fi('<path d="M3 17l3-6h12l3 6z" fill="#7d8792" stroke="#323941"/><path d="M6 11l2-3.5h8l2 3.5z" fill="#a9b3bd" stroke="#323941"/><path d="M8 9h5" stroke="#eef3f7"/>') },
+  fish: { name: 'Cá', food: true, how: 'Chòi đánh cá gần nước', icon: fi('<path d="M2.5 12c3-4.5 8.5-5.5 12.5-3l5-3-1.2 6 1.2 6-5-3c-4 2.5-9.5 1.5-12.5-3z" fill="#4fa7c4" stroke="#1b5568"/><path d="M8 9.5c1 1.5 1 3.5 0 5" fill="none" stroke="#1b5568"/><circle cx="5.5" cy="11.3" r="0.9" fill="#0d2a33" stroke="none"/>') },
+  hide: { name: 'Da thú', how: 'Săn thú lớn', icon: fi('<path d="M6 4c2 1 4 1 6 0s4-1 6 0l-1 4 2 4-2 3 1 5c-2-1-4-1-6 0s-4 1-6 0l1-5-2-3 2-4z" fill="#b07a48" stroke="#5a3519"/><path d="M9 9c2 1 4 1 6 0M9 14c2 1 4 1 6 0" fill="none" stroke="#7a4d26"/>') },
+  flint: { name: 'Đá lửa', short: 'Đ.lửa', how: 'Mỏ đá đập đá lửa', icon: fi('<path d="M5 19l4-13 6-2.5 4.5 7.5-5.5 9.5z" fill="#4a4f66" stroke="#1d2030"/><path d="M9 6l3 7 7.5-2M12 13l2 7" fill="none" stroke="#8e95b8"/><path d="M18 3l1.5-1.5M20 5.5h2" stroke="#ffb84a" stroke-width="1.6"/>') },
+  gold: { name: 'Vàng', how: 'Mỏ đá đào vàng (thời Đồ đồng)', icon: fi('<path d="M3 17l3-6h12l3 6z" fill="#e0a81e" stroke="#6e4f05"/><path d="M6 11l2-3.5h8l2 3.5z" fill="#ffd54a" stroke="#6e4f05"/><path d="M8 9h5M5 15h7" stroke="#fff2b0"/>') },
+  gem: { name: 'Đá quý', short: 'Đ.quý', how: 'Khám phá hang động, di tích', icon: fi('<path d="M6 4h12l3 5-9 11L3 9z" fill="#47b8e8" stroke="#145a78"/><path d="M3 9h18M9 4l3 16 3-16" fill="none" stroke="#145a78"/><path d="M7 5l-2 3.5" stroke="#d8f4ff"/>') },
 };
 export const RES_KEYS = Object.keys(RES);
 export const FOODS = ['berry', 'meat', 'grain', 'fish'];
@@ -37,12 +39,12 @@ export const TOOL_BONUS = [1, 1.3, 1.6, 2.0];
 export const BUILDINGS = {
   campfire: { name: 'Lửa trại trung tâm', r: 2.4, era: [0, 1, 2, 3], unique: true, noBuild: true,
     cost: [{}, { wood: 40, stone: 20 }, { wood: 80, stone: 60, copper: 10 }, { wood: 120, stone: 110, iron: 15 }],
-    work: [10, 30, 45, 60], cap: [80, 140, 220, 320], territory: [28, 38, 50, 64],
+    work: [10, 30, 45, 60], cap: [200, 320, 480, 700], territory: [28, 38, 50, 64],
     desc: 'Trái tim bộ lạc. Nâng cấp để mở rộng lãnh thổ và chứa thêm tài nguyên.' },
   hut: { name: 'Nhà ở', r: 2, era: [0, 1, 2], cost: [{ wood: 15 }, { wood: 25, stone: 10 }, { wood: 20, stone: 40, copper: 5 }],
     work: [18, 28, 40], housing: [3, 5, 7], desc: 'Chỗ ngủ cho dân. Đủ nhà và thức ăn thì dân sẽ sinh con.' },
   storage: { name: 'Kho chứa', r: 2.4, era: [0, 1, 2], cost: [{ wood: 25 }, { wood: 40, stone: 25 }, { wood: 50, stone: 60, copper: 10 }],
-    work: [22, 30, 40], cap: [80, 180, 300], desc: 'Tăng sức chứa mỗi loại tài nguyên. Dân mang đồ về kho gần nhất.' },
+    work: [22, 30, 40], cap: [150, 300, 500], desc: 'Tăng sức chứa mỗi loại tài nguyên. Dân mang đồ về kho gần nhất.' },
   woodcamp: { name: 'Trại đốn gỗ', r: 1.8, era: [0, 1, 2], cost: [{ wood: 10 }, { wood: 30, stone: 10 }, { wood: 40, stone: 30, copper: 5 }],
     work: [12, 22, 32], job: 'wood', slots: [2, 3, 4], desc: 'Thợ đốn chặt cây quanh trại.' },
   gatherer: { name: 'Chòi hái lượm', r: 1.8, era: [0, 1, 2], cost: [{ wood: 10 }, { wood: 25, stone: 10 }, { wood: 40, stone: 25, copper: 5 }],

@@ -588,7 +588,7 @@ export class World {
       else if (fd > 0.35 && m > 0.05 && R() < 0.6) k = 2;
       else k = R() < 0.25 ? 0 : R() < 0.15 ? 3 : 1;
       const v = 0.86 + R() * 0.26;
-      const t = { id: this.trees.length, kind: k, x, z, y, s: 0.7 + R() * 0.55, sx: 0.9 + R() * 0.2, rot: R() * Math.PI * 2, amount: 30, alive: true, grow: 1,
+      const t = { id: this.trees.length, kind: k, x, z, y, s: 0.7 + R() * 0.55, sx: 0.9 + R() * 0.2, rot: R() * Math.PI * 2, amount: 60, alive: true, grow: 1,
         tint: [v * (0.9 + R() * 0.2), v * (0.95 + R() * 0.1), v * (0.85 + R() * 0.2)] };
       this.trees.push(t); this.treeHash.add(t);
     });
@@ -610,7 +610,7 @@ export class World {
     patchFOW(mat);
     spots.forEach(([x, z, y, type], i) => {
       const r = { id: i, x, z, y, s: type ? 0.8 + R() * 0.4 : 0.5 + R() * 1.1, rot: R() * 6.28, type: type || 'stone', alive: true };
-      r.amount = r.max = r.type === 'stone' ? Math.round(25 + r.s * 20) : r.type === 'gold' ? 30 : 40;
+      r.amount = r.max = r.type === 'stone' ? Math.round(45 + r.s * 30) : r.type === 'gold' ? 50 : 70;
       this.rocks.push(r); this.rockHash.add(r);
     });
     this.rockC = new Chunked(this.scene, geo, mat, this.rocks, { shadow: true, receive: true, maxD: 300 });
@@ -628,7 +628,7 @@ export class World {
   }
   setRockMatrix(r) {
     _Q.setFromAxisAngle(_Y, r.rot);
-    const s = r.alive ? r.s * (0.45 + 0.55 * Math.min(1, r.amount / 40)) : 0;
+    const s = r.alive ? r.s * (0.45 + 0.55 * Math.min(1, r.amount / 70)) : 0;
     _M.compose(_V.set(r.x, r.y + s * 0.2, r.z), _Q, _S.set(s, s, s));
     this.rockC.set(r, _M);
   }
@@ -644,7 +644,7 @@ export class World {
     const berryGeo = mergeParts(berryParts);
     const mR = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#300010' });
     patchFOW(mR);
-    spots.forEach(([x, z, y], i) => { const b = { id: i, x, z, y, s: 0.8 + R() * 0.5, rot: R() * 6.28, amount: 20, max: 20, alive: true }; this.bushes.push(b); this.bushHash.add(b); });
+    spots.forEach(([x, z, y], i) => { const b = { id: i, x, z, y, s: 0.8 + R() * 0.5, rot: R() * 6.28, amount: 35, max: 35, alive: true }; this.bushes.push(b); this.bushHash.add(b); });
     this.bushC = new Chunked(this.scene, bushGeo, foliageMat(this.forest.atlas), this.bushes, { shadow: !this.low, maxD: 240 });
     // dùng bản sao dữ liệu vùng cho quả (cùng chỉ số với bụi)
     const proxies = this.bushes.map((b) => ({ x: b.x, z: b.z }));
@@ -735,7 +735,7 @@ export class World {
       const t = q.t;
       if (!t.alive) { t.alive = true; t.grow = 0.15; t.amount = 0; }
       t.grow = Math.min(1, t.grow + dt * 0.01);
-      t.amount = Math.round(30 * t.grow);
+      t.amount = Math.round(60 * t.grow);
       this.setTreeMatrix(t);
       if (t.grow >= 1) this.regrowQueue.splice(i, 1);
     }

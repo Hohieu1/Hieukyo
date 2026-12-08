@@ -39,6 +39,12 @@ export class UI {
     $('placeCancel').onclick = () => this.cancelPlace();
     $('placeRot').onclick = () => { if (this.placing) { this.placing.rot += Math.PI / 2; this.refreshGhost(); } };
     $('placeOk').onclick = () => this.confirmPlace();
+    $('res').onclick = () => {
+      if (this.view === 'store') return this.closeSheet();
+      this.cancelPlace(); this.tab = null;
+      document.querySelectorAll('#tabs button').forEach((b) => b.classList.remove('on'));
+      this.openSheet('Kho tài nguyên', 'store');
+    };
     $('orderCancel').onclick = () => { this.ordering = false; $('orderBar').hidden = true; };
     const body = $('sheetBody');
     body.addEventListener('pointerdown', () => (this.sheetDown = true));
@@ -65,9 +71,9 @@ export class UI {
     let html = `<span class="r pop" title="Dân số / chỗ ở">${POP_ICON}<b>${pop}</b><small>/${cap}</small></span>`;
     for (const k of SHOW_RES) {
       const n = Math.floor(g.res[k]);
-      if (['copper', 'iron', 'gem', 'grain', 'tools', 'fish', 'hide', 'flint', 'gold'].includes(k) && n === 0 && !g.stats.harvest[k]) continue;
       const low = (FOODS.includes(k) && g.foodTotal() < pop * 2) || (k === 'water' && n < pop * 2);
-      html += `<span class="r ${low ? 'low' : ''}" title="${RES[k].name}">${RES[k].icon}<b>${n}</b>${n >= g.cap(k) ? '<small>đầy</small>' : ''}</span>`;
+      const full = n >= g.cap(k);
+      html += `<span class="r ${low ? 'low' : ''} ${n === 0 ? 'zero' : ''}" title="${RES[k].name}">${RES[k].icon}<span class="rv"><b>${n}</b><i>${full ? 'đầy' : RES[k].short || RES[k].name}</i></span></span>`;
     }
     if (html !== this.lastRes) { $('res').innerHTML = html; this.lastRes = html; }
     const h = g.env.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60 / 10) * 10;
@@ -104,7 +110,7 @@ export class UI {
   }
   refreshSheet() {
     if (!this.view) return;
-    const fn = { build: () => this.vBuild(), people: () => this.vPeople(), quests: () => this.vQuests(), explore: () => this.vExplore(), menu: () => this.vMenu(), era: () => this.vEra(), sel: () => this.vSel(), poi: () => this.vPOI() }[this.view];
+    const fn = { store: () => this.vStore(), build: () => this.vBuild(), people: () => this.vPeople(), quests: () => this.vQuests(), explore: () => this.vExplore(), menu: () => this.vMenu(), era: () => this.vEra(), sel: () => this.vSel(), poi: () => this.vPOI() }[this.view];
     if (!fn) return;
     // Mỗi bảng có thể chia nhiều phần bằng <!--split-->: chỉ phần nào đổi mới vẽ lại, để nút bấm không bị thay giữa chừng
     const parts = fn().split('<!--split-->');
@@ -123,6 +129,15 @@ export class UI {
     const e = Object.entries(c || {});
     if (!e.length) return '<span>Miễn phí</span>';
     return e.map(([k, n]) => `<span class="${ok && g.res[k] < n ? 'no' : ''}">${RES[k].icon}${n}</span>`).join('');
+  }
+
+  vStore() {
+    const g = this.g;
+    return '<div class="store">' + SHOW_RES.map((k) => {
+      const n = Math.floor(g.res[k]), cap = g.cap(k), pct = Math.min(100, n / cap * 100);
+      return `<div class="srow ${n === 0 ? 'zero' : ''}">${RES[k].icon}<div class="sinfo"><div class="shead"><b>${RES[k].name}</b><span>${n} / ${cap}</span></div>
+        <div class="sbar"><i style="width:${pct.toFixed(0)}%"></i></div><small>${RES[k].food ? 'Thức ăn · ' : ''}${RES[k].how || ''}</small></div></div>`;
+    }).join('') + '</div><p class="note">Sức chứa tăng khi nâng cấp Lửa trại và xây thêm Kho chứa.</p>';
   }
 
   vBuild() {

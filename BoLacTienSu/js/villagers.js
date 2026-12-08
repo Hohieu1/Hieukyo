@@ -365,7 +365,7 @@ export class Villager {
     }).anim(anim, base / this.toolMult(), { face: node, tool: { tree: 'axe', bush: 'basket', rock: 'pick' }[kind] })
       .do((v) => {
         v.releaseReservation();
-        const n = g.harvestNode(kind, node, kind === 'rock' ? { stone: 8 + g.era * 2, flint: 6, copper: 5, iron: 5, gold: 3 }[type] || 4 : kind === 'tree' ? 10 + g.era * 2 : 5 + g.era);
+        const n = g.harvestNode(kind, node, kind === 'rock' ? { stone: 14 + g.era * 3, flint: 9, copper: 8, iron: 8, gold: 5 }[type] || 6 : kind === 'tree' ? 16 + g.era * 3 : 9 + g.era * 2);
         if (kind === 'tree' && !node.alive) { v.status = 'Cây đã đổ!'; v.lastNode = null; }
         if (n <= 0) return false;
         v.carry = { type, amount: n }; v.updateLook();
@@ -377,7 +377,7 @@ export class Villager {
     if (!sp) { this.status = 'Không có nguồn nước gần chòi'; return false; }
     this.status = 'Đi lấy nước';
     this.goto(sp.x, sp.z).anim('fetch', 2.5 / this.toolMult(), { face: { x: sp.x + (sp.x - b.x), z: sp.z + (sp.z - b.z) }, tool: 'jug' })
-      .do((v) => { v.carry = { type: 'water', amount: 5 + g.era }; v.updateLook(); });
+      .do((v) => { v.carry = { type: 'water', amount: 9 + g.era * 2 }; v.updateLook(); });
   }
   planHunt() {
     const g = this.game, b = this.workBuilding();
@@ -422,7 +422,7 @@ export class Villager {
       .anim('hunt', 3.6 / this.toolMult() / g.weaponMult(), { face: s, tool: 'spear' })
       .do((v) => {
         v.releaseReservation();
-        const n = g.fauna.catchFish(s, 3 + g.era + Math.floor(g.gear.weapon / 2));
+        const n = g.fauna.catchFish(s, 5 + g.era + Math.floor(g.gear.weapon / 2));
         if (n <= 0) return false;
         v.carry = { type: 'fish', amount: n }; v.updateLook();
       });

@@ -24,7 +24,7 @@ import { WEAPONS, ARMORS } from './data.js';
 const SAVE_KEY = 'bolac3d.save.v2';      // v2: bản đồ lớn — bản lưu v1 (bản đồ nhỏ) không dùng được nữa
 const OLD_SAVE_KEY = 'bolac3d.save.v1';
 const SETTINGS_KEY = 'bolac3d.settings.v1';
-const START_RES = { wood: 60, stone: 5, berry: 35, meat: 15, grain: 0, water: 40, tools: 0, copper: 0, iron: 0, gem: 0, fish: 0, hide: 0, flint: 0, gold: 0 };
+const START_RES = { wood: 120, stone: 60, berry: 70, meat: 40, grain: 0, water: 80, tools: 5, copper: 0, iron: 0, gem: 0, fish: 20, hide: 10, flint: 10, gold: 0 };
 
 const _frus = new THREE.Frustum(), _m4 = new THREE.Matrix4();
 
@@ -124,7 +124,7 @@ export class Game {
     // khôi phục tài nguyên tự nhiên
     const w = this.world;
     // chỉ đặt lại những gì đã bị thay đổi (bản đồ có hàng chục nghìn cây)
-    for (const t of w.trees) { t.res = 0; if (t.gone) continue; if (!t.alive || t.amount !== 30 || t.grow !== 1) { t.alive = true; t.amount = 30; t.grow = 1; w.setTreeMatrix(t); } }
+    for (const t of w.trees) { t.res = 0; if (t.gone) continue; if (!t.alive || t.amount !== 60 || t.grow !== 1) { t.alive = true; t.amount = 60; t.grow = 1; w.setTreeMatrix(t); } }
     for (const b of w.bushes) { b.res = 0; if (b.gone) continue; if (!b.alive || b.amount !== b.max) { b.alive = true; b.amount = b.max; w.setBushMatrix(b); } }
     for (const k of w.rocks) { k.res = 0; if (k.gone) continue; if (!k.alive || k.amount !== k.max) { k.alive = true; k.amount = k.max; w.setRockMatrix(k); } }
     w.regrowQueue = [];
@@ -539,7 +539,7 @@ export class Game {
     this.bushT = (this.bushT || 0) - dt;
     if (this.bushT <= 0) {
       this.bushT = 4;
-      for (const b of this.world.bushes) if (b.alive && b.amount < b.max) { const was = b.amount; b.amount = Math.min(b.max, b.amount + 4 * 0.12); if (Math.floor(was) !== Math.floor(b.amount)) this.world.setBushMatrix(b); }
+      for (const b of this.world.bushes) if (b.alive && b.amount < b.max) { const was = b.amount; b.amount = Math.min(b.max, b.amount + 7 * 0.12); if (Math.floor(was) !== Math.floor(b.amount)) this.world.setBushMatrix(b); }
     }
     // ruộng tự lớn chậm, chuồng
     for (const b of this.buildings.list) if (b.type === 'farm' && b.done) b.growth = Math.min(1, b.growth + dt * 0.002 * (this.env.weather === 'rain' ? 2 : 1));
@@ -631,7 +631,7 @@ export class Game {
       v: 2, savedAt: Date.now(), era: this.era, res: this.res, bonus: this.bonus, stats: this.stats, speed: this.speed,
       env: this.env.serialize(), fow: FOW.serialize(),
       buildings: this.buildings.serialize(), villagers: this.villagers.map((v) => v.serialize()),
-      trees: nodes(w.trees, (t) => !t.gone && (!t.alive || t.grow < 1 || t.amount !== 30), (t) => (t.alive ? (t.grow < 1 ? +t.grow.toFixed(2) : t.amount) : -1)),
+      trees: nodes(w.trees, (t) => !t.gone && (!t.alive || t.grow < 1 || t.amount !== 60), (t) => (t.alive ? (t.grow < 1 ? +t.grow.toFixed(2) : t.amount) : -1)),
       bushes: nodes(w.bushes, (b) => !b.gone && (!b.alive || Math.floor(b.amount) !== b.max), (b) => (b.alive ? Math.floor(b.amount) : -1)),
       rocks: nodes(w.rocks, (k) => !k.gone && (!k.alive || k.amount !== k.max), (k) => (k.alive ? k.amount : -1)),
       wild: this.wildlife.serialize(), explore: this.explore.serialize(), quests: this.quests.serialize(),
@@ -671,7 +671,7 @@ export class Game {
     this.lastDay = this.env.day;
     FOW.load(s.fow);
     const each = (arr, fn) => { for (let i = 0; i + 1 < arr.length; i += 2) fn(arr[i + 1], arr[i]); };
-    each(s.trees, (a, i) => { const t = w.trees[i]; if (!t || t.gone) return; if (a < 0) { t.alive = false; t.amount = 0; w.scheduleRegrow(t, 120 + Math.random() * 200); } else if (a < 1) { t.grow = a; t.amount = Math.round(30 * a); w.scheduleRegrow(t, 0); } else t.amount = a; w.setTreeMatrix(t); });
+    each(s.trees, (a, i) => { const t = w.trees[i]; if (!t || t.gone) return; if (a < 0) { t.alive = false; t.amount = 0; w.scheduleRegrow(t, 120 + Math.random() * 200); } else if (a < 1) { t.grow = a; t.amount = Math.round(60 * a); w.scheduleRegrow(t, 0); } else t.amount = a; w.setTreeMatrix(t); });
     each(s.bushes, (a, i) => { const b = w.bushes[i]; if (!b || b.gone) return; if (a < 0) b.alive = false; else b.amount = a; w.setBushMatrix(b); });
     each(s.rocks, (a, i) => { const k = w.rocks[i]; if (!k || k.gone) return; if (a < 0) k.alive = false; else k.amount = a; w.setRockMatrix(k); });
     for (const d of s.buildings) { const b = this.buildings.add(d); if (b.type === 'pen' && b.done) this.stockPen(b); }
