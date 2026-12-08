@@ -36,6 +36,23 @@ function fence(parts, r, gapA = Math.PI / 2, square = true) {
 }
 
 const MODELS = {
+  // trại ấp trứng: hàng rào tròn, ổ rơm có trứng, mái lá che nắng
+  hatchery(l) {
+    const p = [];
+    base(p, 2.6, '#8a7048');
+    fence(p, 2.5, Math.PI / 2, false);
+    const nests = [[-1.1, -0.9], [1.1, -0.9], [0, 0.9], [-1.4, 1.0], [1.4, 1.0], [0, -1.8]].slice(0, 2 + l * 2);
+    nests.forEach(([x, z], i) => {
+      p.push(P.cyl(0.55, 0.4, 0.22, 9, i % 2 ? THATCH : THATCH2, [x, 0.2, z], 0.2));
+      for (let k = 0; k < 3; k++) { const a = k * 2.1 + i; p.push(P.sphere(0.15, 8, k % 2 ? '#efe4c8' : '#d9cba8', [x + Math.cos(a) * 0.18, 0.42, z + Math.sin(a) * 0.18], 0.02, [1, 1.35, 1])); }
+    });
+    // mái che trên bốn cột
+    for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) p.push(P.cyl(0.08, 0.1, 2.2, 5, WOOD2, [x, 1.1, z], 0.15));
+    p.push(P.cone(2.7, 1.1, 8, THATCH, [0, 2.7, 0], 0.12, [0, Math.PI / 8, 0]));
+    if (l >= 1) p.push(P.box(0.9, 0.5, 0.5, STONE, [2.0, 0.25, 0], 0.15), P.cyl(0.2, 0.25, 0.3, 7, '#c8483a', [2.0, 0.65, 0], 0.1));
+    if (l >= 2) for (let i = 0; i < 6; i++) { const a = i * 1.05; p.push(P.cyl(0.05, 0.07, 1.2, 5, '#efe6d2', [Math.cos(a) * 2.75, 0.9, Math.sin(a) * 2.75], 0.1, [0.4 * Math.cos(a), 0, -0.4 * Math.sin(a)])); }
+    return group(p);
+  },
   campfire(l) {
     const p = [];
     p.push(P.cyl(3.0, 3.2, 0.12, 18, '#8a7050', [0, 0.02, 0], 0.15));

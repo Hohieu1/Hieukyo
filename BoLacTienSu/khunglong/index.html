@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Khủng long: Raptor</title>
+<title>Bách khoa khủng long — 50 loài</title>
 <style>
   :root { --bg:#1b1a15; --panel:rgba(26,24,18,.84); --ink:#efe6d8; --mute:#b5a690; --acc:#c9a24f; --line:rgba(239,230,216,.14); }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -27,6 +27,14 @@
   #bar { width:220px; height:4px; background:var(--line); border-radius:4px; overflow:hidden; margin-top:10px; }
   #bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .2s; }
   #msg { color:var(--mute); font-size:13px; text-align:center; }
+  #spbox { display:flex; gap:6px; align-items:center; padding:2px 2px 8px; }
+  select { flex:1; min-width:0; font:inherit; font-size:15px; color:var(--ink); background:rgba(255,255,255,.08); border:1px solid var(--line);
+           border-radius:12px; padding:8px 10px; }
+  select option, select optgroup { background:#262219; color:var(--ink); }
+  #spin2 { position:fixed; right:14px; top:calc(env(safe-area-inset-top) + 14px); width:22px; height:22px; border-radius:50%;
+           border:2px solid var(--line); border-top-color:var(--acc); animation:r 0.8s linear infinite; display:none; }
+  #spin2.on { display:block; }
+  @keyframes r { to { transform:rotate(360deg); } }
 </style>
 <script type="importmap">
 { "imports": { "three": "../nhanvat/lib/three.module.min.js", "three/addons/": "../nhanvat/lib/addons/" } }
@@ -35,11 +43,13 @@
 <body>
 <canvas id="c"></canvas>
 <header>
-  <h1>Raptor · khủng long săn mồi</h1>
-  <p>Dài ~3,1 m · cao ~1,4 m · kéo để xoay, chụm hai ngón để phóng to</p>
+  <h1 id="title">Khủng long</h1>
+  <p id="sub">Kéo để xoay, chụm hai ngón để phóng to</p>
 </header>
+<div id="spin2"></div>
 <div id="load"><div><div id="msg">Đang tải khủng long…</div><div id="bar"><i></i></div></div></div>
 <div class="dock">
+  <div id="spbox"><button id="prev" aria-label="Loài trước">‹</button><select id="sp" aria-label="Chọn loài"></select><button id="next" aria-label="Loài sau">›</button></div>
   <div class="row" id="body"><span class="lbl">Hoạt động</span></div>
   <div class="row" id="view"><span class="lbl">Góc nhìn</span></div>
 </div>
@@ -48,6 +58,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { DINOS } from '../js/dinodata.js';
+
+const FAMILY = { theropod: 'Khủng long chân thú', hadrosaur: 'Khủng long mỏ vịt', ornithopod: 'Khủng long chân chim', pachycephalosaur: 'Khủng long đầu dày',
+  ceratopsian: 'Khủng long sừng', stegosaur: 'Khủng long phiến sừng', ankylosaur: 'Khủng long giáp', sauropod: 'Khủng long cổ dài', pterosaur: 'Thằn lằn bay' };
+const DIET = { 'thịt': 'ăn thịt', 'cá': 'ăn cá', 'cỏ': 'ăn cỏ', 'trứng': 'ăn trứng, hạt', 'tạp': 'ăn tạp' };
+const CLIPNAME = { idle: 'Đứng', walk: 'Đi', run: 'Chạy', bite: 'Cắn', pounce: 'Vồ mồi', attack: 'Tấn công', eat: 'Ăn', roar: 'Gầm', hurt: 'Bị thương',
+  sleep: 'Ngủ', dead: 'Gục ngã', fly: 'Bay', glide: 'Lượn' };
+const ORDER = ['idle', 'walk', 'run', 'fly', 'glide', 'bite', 'pounce', 'attack', 'eat', 'roar', 'hurt', 'sleep', 'dead'];
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -56,55 +74,62 @@ renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.1;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8e8a78);
 scene.fog = new THREE.Fog(0x8e8a78, 10, 30);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
-
 const sun = new THREE.DirectionalLight(0xfff0dc, 2.8);
-sun.position.set(3, 5, 2.5);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 14 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
-scene.add(sun);
-const rim = new THREE.DirectionalLight(0xbcd2ff, 1.1); rim.position.set(-3, 2.5, -3); scene.add(rim);
+scene.add(sun, sun.target);
+const rim = new THREE.DirectionalLight(0xbcd2ff, 1.1); scene.add(rim);
 scene.add(new THREE.HemisphereLight(0xdfe6ee, 0x5a4b38, 0.5));
-
 const tex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
   g.fillStyle = '#6e6650'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${40 + Math.random() * 60},${35 + Math.random() * 45},${25 + Math.random() * 30},.35)`;
     g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 6, 2 + Math.random() * 4); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
-const ground = new THREE.Mesh(new THREE.CircleGeometry(10, 64), new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.95 }));
+const ground = new THREE.Mesh(new THREE.CircleGeometry(1, 72), new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.95 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-
-const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 80);
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 400);
 const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 14;
+controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.53;
 
-// con vật nhìn về +Z
-const VIEWS = {
-  side: { pos: [5.4, 1.4, 0.9], tgt: [0, 0.8, 0.35] },
-  q34:  { pos: [3.2, 1.7, 3.9], tgt: [0, 0.85, 0.3] },
-  head: { pos: [0.95, 1.6, 2.45], tgt: [0, 1.36, 1.0] },
-  back: { pos: [-2.4, 2.2, -4.2], tgt: [0, 0.8, 0] },
-};
+// góc nhìn tính theo khung bao của từng loài (con vật nhìn về +Z)
+let VIEWS = {};
 const LABEL = { side: 'Ngang', q34: 'Chéo', head: 'Cận đầu', back: 'Phía sau' };
-const BODY = [['idle','Đứng'],['walk','Đi'],['run','Chạy'],['bite','Cắn'],['pounce','Vồ mồi'],['eat','Ăn'],
-              ['roar','Gầm'],['hurt','Bị thương'],['sleep','Ngủ'],['dead','Gục ngã']];
-const MOVE = { walk: 1.45, run: 5.7 };   // m/s, nền trôi theo bước
-
+function frame(box, d) {
+  const L = box.max.z - box.min.z, H = box.max.y, W = box.max.x - box.min.x, cz = (box.max.z + box.min.z) / 2;
+  const R = Math.max(L, W, H) * 0.5;
+  const cy = H * 0.5;
+  // đầu: phần trước nhất, gần đỉnh
+  const hz = box.max.z - Math.min(L, W) * 0.08, hy = d.plan === 'ptero' ? H * 0.7 : Math.max(H * 0.55, H - L * 0.08);
+  VIEWS = {
+    side: { pos: [R * 3.9, cy + R * 0.3, cz + R * 0.3], tgt: [0, cy - R * 0.22, cz] },
+    q34: { pos: [R * 2.5, cy + R * 0.9, cz + R * 3.0], tgt: [0, cy - R * 0.22, cz] },
+    head: { pos: [R * 0.6, hy + R * 0.2, hz + R * 1.0], tgt: [0, hy, hz - R * 0.12] },
+    back: { pos: [-R * 1.9, cy + R * 1.3, cz - R * 3.3], tgt: [0, cy - R * 0.22, cz] },
+  };
+  controls.minDistance = R * 0.25; controls.maxDistance = R * 9;
+  ground.scale.setScalar(R * 7); tex.repeat.set(R * 7 / 2, R * 7 / 2);
+  scene.fog.near = R * 4; scene.fog.far = R * 11;
+  sun.position.set(R * 2, R * 3.4, R * 1.6); sun.target.position.set(0, 0, cz);
+  Object.assign(sun.shadow.camera, { left: -R * 1.3, right: R * 1.3, top: R * 1.3, bottom: -R * 1.3, near: R * 0.5, far: R * 8 });
+  sun.shadow.camera.updateProjectionMatrix();
+  rim.position.set(-R * 2, R * 1.6, -R * 2);
+  return R;
+}
 let camTween = null, curView = 'q34';
-function goView(k) {
+function goView(k, instant) {
   const v = VIEWS[k];
-  camTween = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...v.pos), t1: new THREE.Vector3(...v.tgt) };
+  camTween = { t: instant ? 1 : 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...v.pos), t1: new THREE.Vector3(...v.tgt) };
+  if (instant) { camera.position.copy(camTween.p1); controls.target.copy(camTween.t1); camTween = null; }
   curView = k; mark('view', k);
 }
 function resize() {
@@ -113,28 +138,68 @@ function resize() {
   camera.fov = w < h ? 52 : 32; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
-camera.position.set(...VIEWS.q34.pos); controls.target.set(...VIEWS.q34.tgt);
 
-let mixer, actions = {}, cur;
-const load = document.getElementById('load'), bar = document.querySelector('#bar i'), msg = document.getElementById('msg');
-new GLTFLoader().load(window.MODEL_URL || './models/raptor.glb', (gltf) => {
-  const m = gltf.scene;
-  m.traverse((o) => {
-    if (!o.isMesh) return;
-    o.castShadow = o.name !== 'Eyes'; o.receiveShadow = true; o.frustumCulled = false;
-  });
-  scene.add(m);
-  mixer = new THREE.AnimationMixer(m);
-  for (const clip of gltf.animations) {
-    const a = mixer.clipAction(clip);
-    if (clip.name === 'dead') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
-    actions[clip.name] = a;
-  }
-  play('idle'); goView(curView);
-  load.classList.add('gone');
-}, (e) => { if (e.total) bar.style.width = (100 * e.loaded / e.total).toFixed(0) + '%'; },
-   (err) => { msg.textContent = 'Không tải được mô hình: ' + err.message; });
+const IDS = Object.keys(DINOS);
+const sel = document.getElementById('sp');
+for (const fam of Object.keys(FAMILY)) {
+  const ids = IDS.filter((id) => DINOS[id].family === fam);
+  if (!ids.length) continue;
+  const g = document.createElement('optgroup'); g.label = FAMILY[fam];
+  for (const id of ids) { const o = document.createElement('option'); o.value = id; o.textContent = `${DINOS[id].name} — ${String(DINOS[id].length).replace('.', ',')} m`; g.append(o); }
+  sel.append(g);
+}
+const ordered = [...sel.querySelectorAll('option')].map((o) => o.value);
+sel.onchange = () => show(sel.value);
+document.getElementById('prev').onclick = () => show(ordered[(ordered.indexOf(sel.value) + ordered.length - 1) % ordered.length]);
+document.getElementById('next').onclick = () => show(ordered[(ordered.indexOf(sel.value) + 1) % ordered.length]);
 
+let mixer, actions = {}, cur, model, MOVE = {}, token = 0;
+const load = document.getElementById('load'), bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), spin = document.getElementById('spin2');
+const loader = new GLTFLoader();
+function show(id) {
+  const d = DINOS[id], my = ++token;
+  sel.value = id;
+  history.replaceState(null, '', '#' + id);
+  document.getElementById('title').textContent = d.name;
+  const len = String(d.length).replace('.', ','), span = d.span ? ` · sải cánh ${String(d.span).replace('.', ',')} m` : '';
+  document.getElementById('sub').textContent = `${FAMILY[d.family]} · ${DIET[d.diet]} · dài ${len} m${span}`;
+  spin.classList.add('on');
+  loader.load(window.DINO_URLS?.[id] || `./models/${id}.glb`, (gltf) => {
+    if (my !== token) return;
+    if (model) { scene.remove(model); mixer.stopAllAction(); model.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } } }); }
+    model = gltf.scene;
+    model.scale.setScalar(d.scale);
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = o.name !== 'Eyes'; o.receiveShadow = true; o.frustumCulled = false;
+      if (o.material?.name === 'Membrane') o.material.side = THREE.DoubleSide;
+    });
+    scene.add(model);
+    mixer = new THREE.AnimationMixer(model); actions = {}; cur = null;
+    for (const clip of gltf.animations) {
+      const a = mixer.clipAction(clip);
+      if (clip.name === 'dead') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+      actions[clip.name] = a;
+    }
+    const quad = d.plan === 'quad';
+    MOVE = { walk: (quad ? 1.25 : 1.6) * d.hip * d.scale, run: (quad ? 3.8 : 6.3) * d.hip * d.scale };
+    if (d.plan === 'ptero') MOVE = { walk: 0.9 * d.hip * d.scale };
+    // nút hoạt động theo loài
+    const row = document.getElementById('body');
+    row.querySelectorAll('button').forEach((b) => b.remove());
+    ORDER.filter((k) => actions[k]).forEach((k) => add('body', k, CLIPNAME[k] || k, play));
+    mixer.update(0);
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    model.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
+    frame(box, d);
+    play(d.plan === 'ptero' ? 'fly' : 'idle');
+    if (d.plan === 'ptero') model.position.y = (box.max.y - box.min.y) * 0.6; else model.position.y = 0;
+    goView(curView, true);
+    spin.classList.remove('on'); load.classList.add('gone');
+  }, (e) => { if (e.total) bar.style.width = (100 * e.loaded / e.total).toFixed(0) + '%'; },
+  (err) => { spin.classList.remove('on'); msg.textContent = 'Không tải được mô hình: ' + err.message; });
+}
 function play(k) {
   const next = actions[k]; if (!next) return;
   const prev = actions[cur];
@@ -149,18 +214,19 @@ const add = (row, k, label, fn) => {
   const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.onclick = () => fn(k);
   document.getElementById(row).append(b);
 };
-BODY.forEach(([k, l]) => add('body', k, l, play));
-Object.keys(VIEWS).forEach((k) => add('view', k, LABEL[k], goView));
+['side', 'q34', 'head', 'back'].forEach((k) => add('view', k, LABEL[k], goView));
 add('view', 'spin', 'Tự xoay', () => {
   controls.autoRotate = !controls.autoRotate;
   document.querySelector('#view [data-k=spin]').classList.toggle('on', controls.autoRotate);
 });
+show(DINOS[location.hash.slice(1)] ? location.hash.slice(1) : 'trex');
+addEventListener('hashchange', () => { const id = location.hash.slice(1); if (DINOS[id] && id !== sel.value) show(id); });
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mixer) mixer.update(dt);
-  if (MOVE[cur]) tex.offset.y += MOVE[cur] * dt / 2;   // 1 ô lặp = 20 m / 10 = 2 m
+  if (MOVE[cur]) tex.offset.y += MOVE[cur] * dt / 2;   // 1 ô lặp = 2 m
   if (camTween) {
     camTween.t = Math.min(1, camTween.t + dt / 0.8);
     const e = 1 - Math.pow(1 - camTween.t, 3);

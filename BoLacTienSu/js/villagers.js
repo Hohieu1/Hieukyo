@@ -5,7 +5,7 @@ import { DAY_LENGTH } from './environment.js';
 import { JOBS, FOODS, TOOL_BONUS, randomName } from './data.js';
 import { FOW } from './fow.js';
 import { ANIMAL_NAMES } from './wildlife.js';
-const BITE_DEATH = { wolf: 'chết vì vết thương do sói cắn', tiger: 'bị hổ vồ chết', leopard: 'chết vì bị báo tấn công', snake: 'chết vì nọc rắn độc' };
+const BITE_DEATH = { wolf: 'chết vì vết thương do sói cắn', tiger: 'bị hổ vồ chết', leopard: 'chết vì bị báo tấn công', snake: 'chết vì nọc rắn độc', dino: 'bị khủng long giết' };
 
 let NEXT_ID = 1;
 export function setNextVillagerId(n) { NEXT_ID = Math.max(NEXT_ID, n); }
@@ -96,7 +96,7 @@ export class Villager {
     if (prevChild !== this.isChild) { this.updateLook(); g.onGrownUp(this); }
     else if (this.isChild) this.char.setChildScale(0.55 + 0.45 * (this.age / ADULT_DAYS));
     if (this.poison > 0) { const p = Math.min(this.poison, dt * 0.8); this.poison -= p; this.health -= p; }
-    if (this.health <= 0) return g.killVillager(this, this.bitten === 'raid' ? `bị ${this.killer || 'bộ lạc ăn thịt người'} bắt đi` : this.bitten && this.hunger > 0 && this.thirst > 0 ? BITE_DEATH[this.bitten] || BITE_DEATH.wolf : this.hunger <= 0 ? 'chết đói' : 'chết khát');
+    if (this.health <= 0) return g.killVillager(this, this.bitten === 'raid' ? `bị ${this.killer || 'bộ lạc ăn thịt người'} bắt đi` : this.bitten === 'dino' ? `bị ${this.killer || 'khủng long'} giết` : this.bitten && this.hunger > 0 && this.thirst > 0 ? BITE_DEATH[this.bitten] || BITE_DEATH.wolf : this.hunger <= 0 ? 'chết đói' : 'chết khát');
     if (this.age > this.lifespan) return g.killVillager(this, 'qua đời vì tuổi già');
 
     // mở sương mù quanh người
@@ -185,7 +185,7 @@ export class Villager {
     this.char.root.visible = true;
     if (this.order) { this.order = null; this.status = 'Hoàn thành lệnh'; }
     const night = g.env.isNight;
-    this.fighting = null; this.fleeing = false;
+    this.fighting = null; this.fleeing = false; this.party = null; this.eggSp = null;
     // đi đánh trại địch
     if (this.mission && g.enemies) return g.enemies.planMission(this);
     // làng bị đột kích: dân thường trốn vào nhà
@@ -381,6 +381,8 @@ export class Villager {
   }
   planHunt() {
     const g = this.game, b = this.workBuilding();
+    // thỉnh thoảng săn khủng long ăn cỏ nhỏ (vũ khí tốt thì dám săn con to hơn)
+    if (Math.random() < 0.35 && g.dinos) { const d = g.dinos.findPrey(b.x, b.z, 80, 2.5 + g.gear.weapon); if (d) return g.dinos.sendHunter(this, d); }
     const prey = g.wildlife.findPrey(b.x, b.z, 70);
     if (!prey) { this.status = 'Không thấy thú săn (khám phá thêm)'; return false; }
     prey.hunted = this.id;

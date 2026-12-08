@@ -17,6 +17,7 @@ export const RES = {
   hide: { name: 'Da thú', how: 'Săn thú lớn', icon: fi('<path d="M6 4c2 1 4 1 6 0s4-1 6 0l-1 4 2 4-2 3 1 5c-2-1-4-1-6 0s-4 1-6 0l1-5-2-3 2-4z" fill="#b07a48" stroke="#5a3519"/><path d="M9 9c2 1 4 1 6 0M9 14c2 1 4 1 6 0" fill="none" stroke="#7a4d26"/>') },
   flint: { name: 'Đá lửa', short: 'Đ.lửa', how: 'Mỏ đá đập đá lửa', icon: fi('<path d="M5 19l4-13 6-2.5 4.5 7.5-5.5 9.5z" fill="#4a4f66" stroke="#1d2030"/><path d="M9 6l3 7 7.5-2M12 13l2 7" fill="none" stroke="#8e95b8"/><path d="M18 3l1.5-1.5M20 5.5h2" stroke="#ffb84a" stroke-width="1.6"/>') },
   gold: { name: 'Vàng', how: 'Mỏ đá đào vàng (thời Đồ đồng)', icon: fi('<path d="M3 17l3-6h12l3 6z" fill="#e0a81e" stroke="#6e4f05"/><path d="M6 11l2-3.5h8l2 3.5z" fill="#ffd54a" stroke="#6e4f05"/><path d="M8 9h5M5 15h7" stroke="#fff2b0"/>') },
+  bone: { name: 'Xương', how: 'Săn khủng long', icon: fi('<path d="M7 5.5a2.2 2.2 0 1 0-2.6 2.9L14.6 18.6a2.2 2.2 0 1 0 2.9 2.6 2.2 2.2 0 1 0 2.6-2.9L9.9 8.1A2.2 2.2 0 1 0 7 5.5z" fill="#efe6d2" stroke="#7d7262"/><path d="M9 9l7 7" stroke="#c9bea8"/>') },
   gem: { name: 'Đá quý', short: 'Đ.quý', how: 'Khám phá hang động, di tích', icon: fi('<path d="M6 4h12l3 5-9 11L3 9z" fill="#47b8e8" stroke="#145a78"/><path d="M3 9h18M9 4l3 16 3-16" fill="none" stroke="#145a78"/><path d="M7 5l-2 3.5" stroke="#d8f4ff"/>') },
 };
 export const RES_KEYS = Object.keys(RES);
@@ -71,8 +72,10 @@ export const BUILDINGS = {
     work: [20, 28, 36], reveal: [30, 42, 56], desc: 'Xua tan sương mù quanh tháp. Có thể đặt ngoài lãnh thổ (trong vùng đã khám phá).', outside: true },
   totem: { name: 'Cột Tổ Tiên', r: 1.4, era: [2, 3], cost: [{ wood: 40, stone: 40, copper: 15, gem: 2 }, { wood: 60, stone: 60, iron: 20, gem: 4 }],
     work: [30, 40], unique: true, desc: 'Niềm tự hào bộ lạc: dân vui hơn, sinh con nhanh hơn, lãnh thổ +8.' },
+  hatchery: { name: 'Trại ấp trứng', r: 2.6, era: [0, 1, 2], unique: true, cost: [{ wood: 35, stone: 15, hide: 6 }, { wood: 50, stone: 40, bone: 12 }, { wood: 60, stone: 60, bone: 30, copper: 10 }],
+    work: [20, 30, 40], desc: 'Ấp trứng khủng long lấy từ tổ ngoài hoang dã (2/4/6 ô ấp theo cấp). Con non lớn lên sẽ săn cùng thợ săn, canh làng, chở gỗ đá hoặc bay do thám.' },
 };
-export const BUILD_ORDER = ['hut', 'storage', 'woodcamp', 'gatherer', 'water', 'quarry', 'hunter', 'fishery', 'barracks', 'forge', 'farm', 'pen', 'workshop', 'tower', 'totem'];
+export const BUILD_ORDER = ['hut', 'storage', 'woodcamp', 'gatherer', 'water', 'quarry', 'hunter', 'fishery', 'barracks', 'forge', 'farm', 'pen', 'workshop', 'tower', 'hatchery', 'totem'];
 
 export const JOBS = {
   idle: { name: 'Rảnh rỗi', tool: 'none' },

@@ -9,7 +9,7 @@ import { WORLD, HALF } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const SHOW_RES = ['wood', 'stone', 'berry', 'meat', 'fish', 'grain', 'water', 'tools', 'hide', 'flint', 'copper', 'iron', 'gold', 'gem'];
+const SHOW_RES = ['wood', 'stone', 'berry', 'meat', 'fish', 'grain', 'water', 'tools', 'hide', 'bone', 'flint', 'copper', 'iron', 'gold', 'gem'];
 
 export class UI {
   constructor(game) {
@@ -291,6 +291,7 @@ export class UI {
   vMenu() {
     const g = this.g;
     return `<div class="list">
+      <button class="btn big ok" data-act="dinodex">Bách khoa khủng long</button>
       <button class="btn big" data-act="save">Lưu game</button>
       <button class="btn big ghost" data-act="load">Tải lại bản lưu gần nhất</button>
       <div class="row"><button class="btn ghost" style="flex:1" data-act="export">Sao chép mã lưu</button><button class="btn ghost" style="flex:1" data-act="import">Nhập mã lưu</button></div>
@@ -307,12 +308,13 @@ export class UI {
   openSelection(o) {
     this.tab = null;
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.remove('on'));
-    this.openSheet(o instanceof Villager ? o.name : o.name, 'sel');
+    this.openSheet(o.isDino ? this.g.dinos.label(o) : o.name, 'sel');
   }
   vSel() {
     const o = this.g.selected;
     if (!o) { setTimeout(() => this.closeSheet(), 0); return ''; }
     if (o instanceof Villager) { if (!this.g.villagers.includes(o)) { setTimeout(() => this.closeSheet(), 0); return ''; } return this.vVillager(o); }
+    if (o.isDino || o.isNest) { const h = this.g.dinos.sheet(o); if (!h) setTimeout(() => this.closeSheet(), 0); return h; }
     if (o instanceof Building) { if (!this.g.buildings.list.includes(o)) { setTimeout(() => this.closeSheet(), 0); return ''; } return this.vBuilding(o); }
     return '';
   }
@@ -358,6 +360,7 @@ export class UI {
     }
     if (b.type === 'campfire') h += '<div class="sec">Thời kỳ</div>' + this.eraBlock();
     if (b.type === 'forge') h += this.forgeBlock();
+    if (b.type === 'hatchery') h += g.dinos.hatcheryBlock(b);
     if (b.type === 'barracks') h += `<p class="note">Chiến binh tự ra đánh khi làng bị đột kích. Muốn tấn công trại địch: mở tab Khám phá, chọn trại bộ lạc ăn thịt người đã tìm thấy → “Tấn công”. Đã hạ ${g.stats.raidersKilled || 0} kẻ địch, phá ${g.stats.campsDestroyed || 0}/20 trại.</p>`;
     if (b.level < b.maxLevel) {
       const lv = b.level + 1, er = d.era[lv];
@@ -442,6 +445,7 @@ export class UI {
       case 'mode': sel.mode = d.m; for (const v of g.workers(sel)) v.clear(); return this.refreshSheet();
       case 'upgrade': return g.upgradeBuilding(sel);
       case 'demolish': return this.confirm(`Phá bỏ ${sel.name}?`, 'Bạn sẽ nhận lại một nửa chi phí.', () => g.demolish(sel));
+      default: g.dinos.act(a, d, sel);
     }
   }
   jobStep(job, dir) {

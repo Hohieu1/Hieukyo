@@ -19,12 +19,13 @@ import { ANIMAL_NAMES } from './wildlife.js';
 import { GameAudio } from './audio.js';
 import { Fauna } from './fauna.js';
 import { Enemies } from './enemies.js';
+import { Dinos } from './dinos.js';
 import { WEAPONS, ARMORS } from './data.js';
 
 const SAVE_KEY = 'bolac3d.save.v2';      // v2: bản đồ lớn — bản lưu v1 (bản đồ nhỏ) không dùng được nữa
 const OLD_SAVE_KEY = 'bolac3d.save.v1';
 const SETTINGS_KEY = 'bolac3d.settings.v1';
-const START_RES = { wood: 120, stone: 60, berry: 70, meat: 40, grain: 0, water: 80, tools: 5, copper: 0, iron: 0, gem: 0, fish: 20, hide: 10, flint: 10, gold: 0 };
+const START_RES = { wood: 120, stone: 60, berry: 70, meat: 40, grain: 0, water: 80, tools: 5, copper: 0, iron: 0, gem: 0, fish: 20, hide: 10, flint: 10, gold: 0, bone: 0 };
 
 const _frus = new THREE.Frustum(), _m4 = new THREE.Matrix4();
 
@@ -59,6 +60,7 @@ export class Game {
     this.wildlife = new Wildlife(this);
     this.fauna = new Fauna(this);
     this.enemies = new Enemies(this);
+    this.dinos = new Dinos(this);
     this.gear = { weapon: 0, armor: 0 };
     this.explore = new Explore(this);
     this.quests = new Quests(this);
@@ -118,6 +120,7 @@ export class Game {
     this.villagers = [];
     this.buildings.clearAll();
     this.wildlife.clearAll();
+    this.dinos.clearAll();
     this.enemies.reset();
     this.fauna.load([]);
     this.gear = { weapon: 0, armor: 0 };
@@ -146,6 +149,7 @@ export class Game {
     people.forEach((p, i) => { const a = (i / people.length) * Math.PI * 2; this.spawnVillager({ ...p, x: Math.cos(a) * 4, z: Math.sin(a) * 4 + 0.5 }); });
     FOW.reveal(0, 0, 34);
     this.wildlife.populate();
+    this.dinos.populate();
     this.started = true; this.paused = false;
     this.rig.focus(0, 4, 38);
     this.ui.show();
@@ -440,10 +444,14 @@ export class Game {
       if (d < bd) { bd = d; best = v; }
     }
     if (best) return this.select(best);
+    const dn = this.dinos.pick(cx, cy, this.camera, this.mobile ? 34 : 26);
+    if (dn) return this.select(dn);
     const bh = ray.intersectObjects(this.buildings.list.map((b) => b.group), true)[0];
     if (bh) { let o = bh.object; while (o && !o.userData.building) o = o.parent; if (o) return this.select(o.userData.building); }
     if (gp) {
       for (const p of this.world.pois) if (p.discovered && Math.hypot(p.x - gp.x, p.z - gp.z) < 7) return this.selectPOI(p);
+      const nest = this.dinos.nestAt(gp);
+      if (nest) return this.select(nest);
       for (const b of this.buildings.list) if (Math.hypot(b.x - gp.x, b.z - gp.z) < b.r + 0.5) return this.select(b);
       if (!FOW.explored(gp.x, gp.z)) return this.ui.fogTap(gp);
       const node = this.nodeAt(gp);
@@ -531,6 +539,7 @@ export class Game {
     for (let i = this.villagers.length - 1; i >= 0; i--) { const v = this.villagers[i]; if (v) v.update(dt); }
     this.defendTick();
     this.wildlife.update(dt);
+    this.dinos.update(dt);
     this.fauna.update(dt);
     this.enemies.update(dt);
     this.explore.update();
@@ -635,7 +644,7 @@ export class Game {
       bushes: nodes(w.bushes, (b) => !b.gone && (!b.alive || Math.floor(b.amount) !== b.max), (b) => (b.alive ? Math.floor(b.amount) : -1)),
       rocks: nodes(w.rocks, (k) => !k.gone && (!k.alive || k.amount !== k.max), (k) => (k.alive ? k.amount : -1)),
       wild: this.wildlife.serialize(), explore: this.explore.serialize(), quests: this.quests.serialize(),
-      gear: this.gear, foes: this.enemies.serialize(), fish: this.fauna.serialize(),
+      gear: this.gear, foes: this.enemies.serialize(), fish: this.fauna.serialize(), dinos: this.dinos.serialize(),
       cam: { x: this.rig.goal.x, z: this.rig.goal.z, yaw: this.rig.goalYaw, dist: this.rig.goalDist },
     };
   }
@@ -682,6 +691,7 @@ export class Game {
     this.wildlife.load(s.wild || []);
     this.enemies.load(s.foes);
     this.fauna.load(s.fish);
+    this.dinos.load(s.dinos);
     if (this.wildlife.list.length < 10) this.wildlife.populate();
     this.explore.load(s.explore || {});
     this.quests.load(s.quests);
