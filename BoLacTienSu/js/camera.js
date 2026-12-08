@@ -31,7 +31,7 @@ export class CameraRig {
     window.addEventListener('pointermove', (e) => this.move(e));
     window.addEventListener('pointerup', (e) => this.up(e));
     window.addEventListener('pointercancel', (e) => this.up(e, true));
-    d.addEventListener('wheel', (e) => { e.preventDefault(); this.goalDist = clamp(this.goalDist * Math.pow(1.0015, e.deltaY), this.minDist, this.maxDist); }, { passive: false });
+    d.addEventListener('wheel', (e) => { e.preventDefault(); if (this.fp) return; this.goalDist = clamp(this.goalDist * Math.pow(1.0015, e.deltaY), this.minDist, this.maxDist); }, { passive: false });
     d.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('keydown', (e) => { if (e.target.tagName !== 'INPUT') this.keys.add(e.key.toLowerCase()); });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
@@ -72,6 +72,7 @@ export class CameraRig {
     p.x = e.clientX; p.y = e.clientY;
     if (Math.hypot(p.x - p.sx, p.y - p.sy) > 8) this.moved = true;
     if (!this.moved) return;
+    if (this.fp) { if (this.pointers.size === 1) this.fp.drag(p.x - px, p.y - py); return; }
     if (this.pointers.size === 1) {
       if (p.btn === 2) { this.goalYaw -= (p.x - px) * 0.006; return; }
       this.follow = null;
@@ -115,6 +116,8 @@ export class CameraRig {
   focus(x, z, dist) { this.goal.set(x, this.goal.y, z); this.vel.set(0, 0); if (dist) this.goalDist = dist; }
 
   update(dt) {
+    if (this.fp) return this.fp.updateCamera(this, dt);
+    this._fpInit = false;
     // bàn phím
     const k = this.keys, sp = this.dist * 0.9 * dt;
     let mx = 0, mz = 0;

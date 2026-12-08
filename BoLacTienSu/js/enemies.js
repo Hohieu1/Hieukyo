@@ -88,6 +88,17 @@ export class Enemies {
     g.audio?.event('warhorn');
     g.ui?.alert(`${camp.name} kéo ${size} chiến binh tới đột kích từ phía ${dir}! Dân sẽ trốn vào nhà, chiến binh và thợ săn ra nghênh chiến.`);
     FOW.reveal(start.x, start.z, 10);
+    // chiến binh kéo ra chặn đường giặc ở rìa làng
+    const ga = Math.atan2(start.x - cf.x, start.z - cf.z), gr = g.territory() + 8;
+    let i = 0;
+    for (const v of g.villagers) {
+      if (v.isChild || v.job !== 'warrior' || v.mission || v.ctrl || v.health < 40) continue;
+      if (v.party) { v.party.hunters = Math.max(0, (v.party.hunters || 1) - 1); v.party = null; }
+      const a = ga + (i++ - 1.5) * 0.12, p = nav.nearestWalkable(cf.x + Math.sin(a) * gr, cf.z + Math.cos(a) * gr, 8) || cf;
+      v.clear(); v.asleep = false; v.char.root.visible = true; v.fighting = null; v.updateLook();
+      v.status = 'Ra chặn đường giặc';
+      v.goto(p.x, p.z, { run: true }).anim('idle', 40, { face: start, tool: 'w' + g.gear.weapon });
+    }
     g.stats.raids = (g.stats.raids || 0) + 1;
   }
   endRaid(won) {
@@ -131,7 +142,8 @@ export class Enemies {
   isThreat(e, cf, terr) {
     if (!e.alive || e.state === 'dead' || e.state === 'flee' || e.guard) return false;
     const d = Math.hypot(e.x - cf.x, e.z - cf.z);
-    return d < terr + 22 || (e.state === 'fight' && e.target && d < terr + 75);
+    // giặc đang đánh dân ở đâu trong vùng làm việc của làng cũng tính là đe doạ
+    return d < terr + 22 || (e.state === 'fight' && e.target && d < terr + 170);
   }
 
   step(e, dt, cf, terr) {
@@ -275,7 +287,10 @@ export class Enemies {
     const foes = this.list.filter((e) => this.isThreat(e, cf, terr) || (!e.guard && e.alive && e.state === 'march' && Math.hypot(e.x - cf.x, e.z - cf.z) < terr + 30));
     if (!foes.length) return;
     // thiếu chiến binh: đàn ông đàn bà khoẻ mạnh cầm gậy ra giữ làng
-    const ready = g.villagers.filter((v) => this.isFighter(v) && !v.mission && v.health >= 30).length;
+    // người cầm vũ khí ở đủ gần (gần làng, hoặc gần chỗ đang có giặc) mới tính
+    const nearFoe = (v) => Math.hypot(v.pos.x - cf.x, v.pos.z - cf.z) < terr + 60 || !v.char.root.visible || foes.some((e) => Math.hypot(e.x - v.pos.x, e.z - v.pos.z) < 110);
+    const busy = (v) => v.fighting && !v.fighting.isDino && v.fighting.alive;
+    const ready = g.villagers.filter((v) => this.isFighter(v) && !v.mission && !v.ctrl && v.health >= 30 && nearFoe(v)).length;
     let need = Math.ceil(foes.length * 1.5) - ready;
     if (need > 0) {
       const cands = g.villagers.filter((v) => !v.isChild && !this.isFighter(v) && !v.mission && v.job !== 'scout' && v.health > 55 && Math.hypot(v.pos.x - cf.x, v.pos.z - cf.z) < terr + 45)
@@ -285,15 +300,21 @@ export class Enemies {
       if (n && this.raid && !this.raid.militia) { this.raid.militia = true; g.ui?.toast(`Không đủ chiến binh — ${n} người khoẻ mạnh cầm gậy ra giữ làng!`, 'bad'); }
     }
     const count = new Map();
-    for (const v of g.villagers) if (v.fighting && v.fighting.alive) count.set(v.fighting, (count.get(v.fighting) || 0) + 1);
+    let sent = 0;
+    for (const v of g.villagers) if (busy(v)) count.set(v.fighting, (count.get(v.fighting) || 0) + 1);
     for (const v of g.villagers) {
-      if (!this.isFighter(v) || v.fighting || v.mission || v.health < 30) continue;
-      if (Math.hypot(v.pos.x - cf.x, v.pos.z - cf.z) > terr + 45 && v.char.root.visible) continue;
+      if (!this.isFighter(v) || busy(v) || v.mission || v.ctrl || v.health < 30) continue;
+      if (!nearFoe(v)) continue;
       // ưu tiên kẻ địch đang có ít người đánh nhất, rồi gần nhất
       let best = null, bs = 1e9;
       for (const e of foes) { const s = (count.get(e) || 0) * 30 + Math.hypot(e.x - v.pos.x, e.z - v.pos.z); if (s < bs) { bs = s; best = e; } }
-      if (best) { count.set(best, (count.get(best) || 0) + 1); this.engage(v, best); }
+      if (best) {
+        // đang đi săn khủng long thì bỏ con mồi, quay về giữ làng
+        if (v.party) { v.party.hunters = Math.max(0, (v.party.hunters || 1) - 1); v.party = null; }
+        count.set(best, (count.get(best) || 0) + 1); this.engage(v, best); sent++;
+      }
     }
+    if (sent && this.raid && !this.raid.told) { this.raid.told = true; g.ui?.toast(`${sent} người cầm vũ khí ra nghênh chiến!`, 'good'); }
   }
   weaponTool() { const w = this.game.gear.weapon; return 'w' + w; }
   engage(v, e) {
@@ -307,7 +328,7 @@ export class Enemies {
       if (!e.alive || e.state === 'dead' || e.state === 'flee' && Math.hypot(e.x - vv.pos.x, e.z - vv.pos.z) > 12 || !g.villagers.includes(vv)) { vv.fighting = null; return false; }
       if (vv.health < 18) { vv.fighting = null; vv.status = 'Bị thương — rút về'; const c = g.campfire(); vv.actions.unshift({ t: 'goto', x: c.x + 2, z: c.z + 2, run: true }); return; }
       const d = Math.hypot(e.x - vv.pos.x, e.z - vv.pos.z);
-      if (d > 60) { vv.fighting = null; return false; }
+      if (d > 140) { vv.fighting = null; return false; }
       if (d > 1.8) {
         const a = Math.atan2(vv.pos.x - e.x, vv.pos.z - e.z);
         vv.actions.unshift({ t: 'goto', x: e.x + Math.sin(a) * 1.2, z: e.z + Math.cos(a) * 1.2, run: true, chase: 1.0 }, { t: 'do', fn: step });

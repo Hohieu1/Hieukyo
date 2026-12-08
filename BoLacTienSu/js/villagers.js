@@ -104,6 +104,7 @@ export class Villager {
     if (this.revealT <= 0 && !this.asleep) { this.revealT = 0.5; FOW.reveal(this.pos.x, this.pos.z, this.job === 'scout' ? 16 : 10); }
 
     // hành động hiện tại
+    if (this.ctrl) { g.fp.driveVillager(this, dt); this.char.update(dt, this.moving ? this.fpSpeed : 0); return; }
     if (!this.cur) {
       if (this.actions.length) this.start(this.actions.shift());
       else {

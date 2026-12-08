@@ -382,6 +382,7 @@ export class UI {
       ${bar('food', v.hunger, 'No bụng')}${bar('water', v.thirst, 'Đủ nước')}${bar('', v.energy, 'Sức lực')}${bar('hp', v.health, 'Sức khoẻ')}</div><!--split-->`;
     if (!v.isChild) {
       h += `<div class="row" style="margin-top:10px"><button class="btn ok" style="flex:1" data-act="order">Ra lệnh</button><button class="btn" style="flex:1" data-act="follow">Theo dõi</button></div>
+        <div class="row" style="margin-top:6px"><button class="btn" style="flex:1" data-act="fpv">Góc nhìn thứ nhất (nhập vai)</button></div>
         <div class="row" style="margin-top:8px"><button class="btn ghost" style="flex:1" data-act="vjob" data-job="builder">Làm thợ xây</button><button class="btn ghost" style="flex:1" data-act="vjob" data-job="idle">Cho rảnh</button></div>
         ${v.task ? '<div class="row" style="margin-top:8px"><button class="btn bad" style="flex:1" data-act="stoptask">Thôi, nghỉ việc này</button></div>' : ''}
         <p class="note">“Ra lệnh”: chạm vào đất để đi tới, vào cây/đá/bụi quả để thu hoạch liên tục (làm mãi đến khi giao việc khác), vào sương mù hay hang động để khám phá, vào công trình đang xây để giúp xây.</p>`;
@@ -496,6 +497,7 @@ export class UI {
       case 'help': return this.help();
       case 'newgame': return this.confirm('Chơi mới từ đầu?', 'Bộ lạc hiện tại sẽ bị xoá.', () => g.newGame());
       case 'order': this.ordering = true; $('orderText').textContent = `Chạm vào bản đồ để ra lệnh cho ${sel.name}`; $('orderBar').hidden = false; return this.closeSheet();
+      case 'fpv': if (sel) g.fp.enter(sel); return;
       case 'follow': g.rig.follow = sel.pos; g.rig.goalDist = 22; return this.closeSheet();
       case 'stoptask': sel.stopTask(); sel.clear(); sel.status = 'Thôi làm'; return this.refreshSheet();
       case 'vjob': g.setJob(sel, d.job, null); return this.refreshSheet();

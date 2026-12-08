@@ -338,7 +338,8 @@ export class Dinos {
       e.cool -= edt;
       e.anim = 'idle';
       let speed;
-      if (e.tame) speed = this.petAI(e, edt);
+      if (e.ctrl && g.fp.obj === e) speed = g.fp.driveDino(e, edt, S);
+      else if (e.tame) speed = this.petAI(e, edt);
       else if (S.fly) speed = this.flyAI(e, edt);
       else if (S.kind === 'predator') speed = this.predAI(e, edt);
       else speed = this.herbAI(e, edt);
@@ -796,7 +797,7 @@ export class Dinos {
     const g = this.game, S = SPEC[e.sp];
     if (!e.alive || e.tame) return;
     const want = Math.min(8, 1 + Math.ceil(e.hp / 4));
-    const cand = g.villagers.filter((v) => !v.isChild && v.health > 45 && !v.party && !v.mission && (v.job === 'hunt' || v.job === 'warrior'))
+    const cand = g.villagers.filter((v) => !v.isChild && v.health > 45 && !v.party && !v.mission && !v.ctrl && (v.job === 'hunt' || v.job === 'warrior'))
       .sort((a, b) => Math.hypot(a.pos.x - e.x, a.pos.z - e.z) - Math.hypot(b.pos.x - e.x, b.pos.z - e.z)).slice(0, want);
     if (!cand.length) return g.ui.toast('Không có thợ săn hay chiến binh nào rảnh tay — xây Trại săn / Doanh trại và giao người.', 'bad');
     for (const v of cand) { v.clear(); v.asleep = false; v.char.root.visible = true; this.sendHunter(v, e); }
@@ -812,7 +813,7 @@ export class Dinos {
     for (const e of this.list) {
       if (!e.alive || e.tame || (SPEC[e.sp].kind !== 'predator' && !e.angry) || (e.hunters || 0) >= 3) continue;
       if (Math.hypot(e.x - c.x, e.z - c.z) > R) continue;
-      const free = g.villagers.filter((v) => !v.isChild && v.health > 45 && !v.party && !v.mission && (v.job === 'hunt' || v.job === 'warrior'));
+      const free = g.villagers.filter((v) => !v.isChild && v.health > 45 && !v.party && !v.mission && !v.ctrl && (v.job === 'hunt' || v.job === 'warrior'));
       for (const v of free.slice(0, 3 - (e.hunters || 0))) { v.clear(); v.asleep = false; v.char.root.visible = true; this.sendHunter(v, e); }
     }
   }
@@ -949,7 +950,7 @@ export class Dinos {
       h += `<dt>Lớn</dt><dd>${bar(e.age * 100, 'food')}${e.age < 0.5 ? '<small>Lớn được nửa thì mới làm việc</small>' : ''}</dd><dt>Đói no</dt><dd>${e.fed ? 'No' : 'Đói — không chịu làm'}</dd>
         <dt>Việc</dt><dd>${ROLES[e.role]?.name || 'Nghỉ'}</dd></div><!--split--><div class="sec">Giao việc</div><div class="row" style="flex-wrap:wrap">`;
       for (const r of [...S.roles, 'rest']) h += `<button class="btn ${e.role === r ? 'ok' : ''}" data-act="dinorole" data-r="${r}">${ROLES[r].name}</button>`;
-      h += `</div><p class="note">${ROLES[e.role]?.desc || ''}</p><div class="row" style="margin-top:8px"><button class="btn" style="flex:1" data-act="dinofollow">Theo dõi</button><button class="btn bad" style="flex:1" data-act="dinofree">Thả về rừng</button></div>`;
+      h += `</div><p class="note">${ROLES[e.role]?.desc || ''}</p><div class="row" style="margin-top:8px"><button class="btn ok" style="flex:1" data-act="fpv">Cưỡi (góc nhìn thứ nhất)</button></div><div class="row" style="margin-top:6px"><button class="btn" style="flex:1" data-act="dinofollow">Theo dõi</button><button class="btn bad" style="flex:1" data-act="dinofree">Thả về rừng</button></div>`;
       return h;
     }
     const temper = S.kind === 'predator' ? 'Săn mồi — nguy hiểm' : S.kind === 'flyer' ? 'Bay lượn, nhát người' : S.temper === 'defend' ? 'Hiền nhưng sẽ chống trả quyết liệt' : 'Nhút nhát, dễ bỏ chạy';

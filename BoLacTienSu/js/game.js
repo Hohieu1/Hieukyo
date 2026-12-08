@@ -20,6 +20,7 @@ import { GameAudio } from './audio.js';
 import { Fauna } from './fauna.js';
 import { Enemies } from './enemies.js';
 import { Dinos } from './dinos.js';
+import { FirstPerson } from './fpv.js';
 import { WEAPONS, ARMORS } from './data.js';
 
 const SAVE_KEY = 'bolac3d.save.v2';      // v2: bản đồ lớn — bản lưu v1 (bản đồ nhỏ) không dùng được nữa
@@ -61,6 +62,7 @@ export class Game {
     this.fauna = new Fauna(this);
     this.enemies = new Enemies(this);
     this.dinos = new Dinos(this);
+    this.fp = new FirstPerson(this);
     this.gear = { weapon: 0, armor: 0 };
     this.explore = new Explore(this);
     this.quests = new Quests(this);
@@ -116,6 +118,7 @@ export class Game {
 
   // ---------------- Bắt đầu / dọn dẹp ----------------
   reset() {
+    this.fp?.exit(true);
     for (const v of this.villagers) v.dispose();
     this.villagers = [];
     this.buildings.clearAll();
