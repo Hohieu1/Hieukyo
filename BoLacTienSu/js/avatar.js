@@ -219,20 +219,26 @@ export class Avatar {
     if (!quiet) g.ui.toast('Đã trở về làng.');
   }
   // chọn loài từ menu: sinh một con ở nơi hợp với loài, gần camera
-  start(sp) {
+  // at: hồi sinh tại điểm bắt đầu của lần vào game gần nhất
+  start(sp, at) {
     const g = this.g, D = g.dinos, S = SPEC[sp];
+    const ok = (x, z) => S.aquatic ? D.waterSpot(x, z) : D.okSpot(sp, x, z);
     // thế giới mở: xuất hiện ở vùng có khủng long ngang cấp mình (càng xa trung tâm cấp càng cao)
     const lv = this.prof[sp]?.lv || 1, ring = g.wild ? Math.min(640, 70 + 6.2 * (lv - 1)) : 0;
     const t = g.wild ? { x: 0, z: 0 } : g.rig.target;
     let p = null;
+    // điểm cũ bị chiếm (cây mọc, nước...) thì tìm chỗ trống sát bên
+    if (at) for (let i = 0; i < 60 && !p; i++) { const a = i * 2.4, r = i * 0.6, x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r; if (ok(x, z)) p = { x, z }; }
     for (let i = 0; i < 300 && !p; i++) {
       const a = Math.random() * 6.28, r = g.wild ? Math.max(20, ring + (Math.random() - 0.5) * 40 - i * 0.8) : 40 + i * 1.2, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
       if (S.aquatic ? D.waterSpot(x, z) : D.okSpot(sp, x, z) && g.world.forestDensity(x, z) < (i < 200 ? 0.2 : 0.5)) p = { x, z };
     }
     if (!p) return g.ui.toast('Không tìm được chỗ hợp cho loài này gần đây — thử di chuyển bản đồ.', 'bad');
+    if (!at) { this.spawnPt = { sp, x: p.x, z: p.z }; try { localStorage.setItem(PROF_KEY + '.spawn', JSON.stringify(this.spawnPt)); } catch (er) { /* */ } }
     const e = D.spawn(sp, p.x, p.z, { home: { x: p.x, z: p.z } });
     e.air = false; e.alt = 0;
     this.enter(e);
+    if (at) { e.graceT = 10; g.ui.toast('Đã hồi sinh tại điểm bắt đầu.', 'good'); }
   }
   picker() {
     const g = this.g, must = g.wild && !this.obj;
@@ -821,11 +827,20 @@ export class Avatar {
     const box = document.createElement('div');
     box.id = 'avDead';
     box.innerHTML = `<div><h2>${DINOS[e.sp].name} đã gục ngã</h2><p>Sống được ${min} phút · hạ ${st.kills} con · ăn ${Math.round(st.ate)} phần</p><p>Cấp ${P.lv} · mất ${lost} kinh nghiệm</p>
-      <div class="row"><button class="btn ok" id="avAgain">${this.g.wild ? 'Hồi sinh' : 'Hoá thân lại'}</button><button class="btn" id="avPick">Chọn loài khác</button>${this.g.wild ? '' : '<button class="btn bad" id="avHome">Về làng</button>'}</div></div>`;
+      <div class="row"><button class="btn ok" id="avAgain">${this.g.wild ? 'Hồi sinh tại điểm bắt đầu' : 'Hoá thân lại'}</button><button class="btn" id="avPick">Chọn loài khác</button>${this.g.wild ? '' : '<button class="btn bad" id="avHome">Về làng</button>'}</div></div>`;
     document.getElementById('hud').appendChild(box);
     const sp = e.sp;
-    box.querySelector('#avAgain').onclick = () => { this.leave(true); this.start(sp); };
-    box.querySelector('#avPick').onclick = () => { this.leave(true); this.picker(); };
+    // hồi sinh tại điểm bắt đầu của lần vào game gần nhất (tự hồi sinh sau 8 giây)
+    const pt = this.spawnPt?.sp === sp ? this.spawnPt : null;
+    const again = () => { clearInterval(this.deadTimer); if (!document.getElementById('avDead')) return; this.leave(true); this.start(sp, pt); };
+    box.querySelector('#avAgain').onclick = again;
+    if (this.g.wild) {
+      let n = 8; const b = box.querySelector('#avAgain'), lab = b.textContent;
+      b.textContent = `${lab} (${n})`;
+      clearInterval(this.deadTimer);
+      this.deadTimer = setInterval(() => { if (!document.getElementById('avDead')) return clearInterval(this.deadTimer); if (this.g.paused) return; n--; b.textContent = `${lab} (${n})`; if (n <= 0) again(); }, 1000);
+    }
+    box.querySelector('#avPick').onclick = () => { clearInterval(this.deadTimer); this.leave(true); this.picker(); };
     box.querySelector('#avHome')?.addEventListener('click', () => this.leave());
   }
 
