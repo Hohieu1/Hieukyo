@@ -61,10 +61,18 @@ export const FOW = {
     data.fill(0);
     if (b64 && b64[0] === 'R') {
       const bin = atob(b64.slice(1));
+      let tot = 0;
+      for (let i = 0; i + 1 < bin.length; i += 2) tot += ((bin.charCodeAt(i) << 8) | bin.charCodeAt(i + 1)) & 4095;
+      // bản lưu từ bản đồ cỡ khác: đặt vùng đã khám phá vào giữa bản đồ mới
+      const M = Math.round(Math.sqrt(tot)), src = M === N ? data : new Uint8Array(M * M);
       let k = 0;
       for (let i = 0; i + 1 < bin.length; i += 2) {
         const c = (bin.charCodeAt(i) << 8) | bin.charCodeAt(i + 1), q = c >> 12, n = c & 4095, v = q === 15 ? 255 : q * 17;
-        data.fill(v, k, Math.min(data.length, k + n)); k += n;
+        src.fill(v, k, Math.min(src.length, k + n)); k += n;
+      }
+      if (src !== data) {
+        const o = (N - M) >> 1;
+        for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const x = i + o, y = j + o; if (x >= 0 && y >= 0 && x < N && y < N) data[y * N + x] = src[j * M + i]; }
       }
     }
     this.recount();

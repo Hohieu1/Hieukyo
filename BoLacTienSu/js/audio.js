@@ -352,7 +352,7 @@ export class GameAudio {
     const s = this.spatial(x, z, 1.4 + Math.min(3, L / 5));
     if (!s && !force) return;
     const vol = force ? (typeof force === 'number' ? force : 1) : s.vol;
-    if (vol < 0.03) return;
+    if (!(vol >= 0.03) || !isFinite(L)) return;
     const size = Math.max(0.6, Math.min(30, L));
     const dur0 = { roar: 1.1 + size * 0.09, screech: 0.45 + size * 0.05, bellow: 1.6 + size * 0.06, honk: 1.0 + size * 0.04, grunt: 0.35 + size * 0.03, squawk: 0.5, hurt: 0.45 + size * 0.03, die: 1.4 + size * 0.06, alarm: 0.5 + size * 0.03 }[type] || 1;
     const dur = Math.min(3.4, dur0);

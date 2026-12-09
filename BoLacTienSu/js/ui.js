@@ -284,7 +284,7 @@ export class UI {
   drawMini() {
     const c = $('mini');
     if (!c) return;
-    const g = this.g, w = g.world, ctx = c.getContext('2d'), M = 576, CW = c.width;
+    const g = this.g, w = g.world, ctx = c.getContext('2d'), M = WORLD / 2, CW = c.width;
     if (!this.miniBase) {
       const img = new ImageData(M, M), GW = w.G + 1, step = WORLD / M / 2;
       for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {

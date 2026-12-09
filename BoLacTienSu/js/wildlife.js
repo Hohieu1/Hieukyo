@@ -19,7 +19,7 @@ const SPEC = {
   tiger: { hp: 3, walk: 2.0, run: 5.4, dmg: 42, sense: 34, bites: 2 },
 };
 // số lượng mong muốn trên toàn bản đồ
-const TARGET = { deer: 150, boar: 40, rabbit: 90, snake: 45, tiger: 4, leopard: 7, wolf: 15 };
+const TARGET = { deer: 200, boar: 56, rabbit: 120, snake: 60, tiger: 6, leopard: 10, wolf: 21 };
 
 export class Wildlife {
   constructor(game) {

@@ -49,6 +49,13 @@ export function makeGeography(seed) {
   const r4 = meander([-140, -540], [-372, -206], 24, 0.8, r);
   const r5 = meander([-60, -316], [-150, -120], 22, 0.7, r);  // từ hồ nhỏ phía bắc chảy về tây nam
   const rivers = [r0, r1, r2, r3, r4, r5];
+  // bản đồ mở rộng: sông cũ chảy tiếp ra biển mới, thêm hồ và sông ở vùng xa (vùng cũ giữ nguyên)
+  if (HALF > 600) {
+    for (const rv of [r0, r1, r2]) { const e = rv[rv.length - 1]; rv.push(...meander(e, [e[0] * 1.15, HALF + 30], 24, 0.8, r).slice(1)); }
+    lakes.push({ x: -700, z: -560, r: 30 }, { x: 690, z: -630, r: 26 }, { x: -740, z: 430, r: 24 }, { x: 740, z: 360, r: 28 }, { x: 110, z: -720, r: 22 }, { x: 560, z: 40, r: 20 }, { x: -620, z: -40, r: 22 });
+    rivers.push(meander([-676, -545], [-404, -196], 24, 0.8, r), meander([668, -616], [352, -342], 24, 0.8, r), meander([106, -698], [-48, -340], 22, 0.8, r),
+      meander([740, 388], [720, HALF + 30], 24, 0.8, r), meander([-740, 454], [-700, HALF + 30], 24, 0.8, r), meander([-598, -40], [-404, -170], 22, 0.7, r));
+  }
   const segs = [];
   for (const rv of rivers) for (let i = 0; i < rv.length - 1; i++) {
     const s = { ax: rv[i][0], az: rv[i][1], bx: rv[i + 1][0], bz: rv[i + 1][1] };
@@ -68,7 +75,7 @@ export function makeGeography(seed) {
     for (let i = (ri === 0 ? orig.length - 1 : 0); i < rv.length - 1; i++) {
       const L = Math.hypot(rv[i + 1][0] - rv[i][0], rv[i + 1][1] - rv[i][1]);
       acc += L;
-      if (acc > 85 && rv[i + 1][1] < 400) { fords.push([rv[i + 1][0], rv[i + 1][1]]); acc = 0; }
+      if (acc > 85 && rv[i + 1][1] < 400 + (HALF - 576) * 0.75) { fords.push([rv[i + 1][0], rv[i + 1][1]]); acc = 0; }
     }
   });
   const N = makeNoise2D(seed + 3);
@@ -81,7 +88,7 @@ export function makeGeography(seed) {
       for (const s of grid[j * GN + i]) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) d = Math.min(d, distToSeg(x, z, s));
       return d;
     },
-    coast(x) { return 430 + N.fbm(x * 0.004 + 9.3, 0.5, 3) * 70; },
+    coast(x) { return 430 + (HALF - 576) * 0.75 + N.fbm(x * 0.004 + 9.3, 0.5, 3) * 70; },
   };
 }
 
