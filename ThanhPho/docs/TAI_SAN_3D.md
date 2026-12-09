@@ -39,7 +39,7 @@ Mọi mô hình lặp lại được vẽ bằng InstancedMesh, chỉ trong bán
 Quán trà đá (bàn nhựa thấp, ghế xanh/đỏ, cốc, bình trà, thùng đá) ⬜ · Xe bánh mì inox + tủ kính ⬜ · Cửa hàng kem (lấy cảm hứng, không dùng nhãn hiệu thật) ⬜ · Phở, bún chả, bún riêu, cà phê vỉa hè, tạp hoá, cơm bình dân, quầy hoa quả, xe hàng rong ⬜
 
 ## 4. Phương tiện (cần làm)
-Xe số, tay ga, xe điện, xe ôm, xe ôm công nghệ (áo khoác màu chung, không dùng nhãn hiệu thật), xe buýt + bảng số tuyến + điểm dừng, taxi, ô tô, xe tải nhỏ, xe đạp, xe đạp điện ⬜
+✅ Xe tay ga (TD, `models/env/moto.glb`, nhuộm màu từng chiếc) · ✅ Ô tô con sedan (TD, `car.glb`, vòm bánh cắt thật) · ⬜ Xe số, xe điện, xe ôm, xe ôm công nghệ (áo khoác màu chung, không dùng nhãn hiệu thật), xe buýt + bảng số tuyến + điểm dừng, taxi, ô tô, xe tải nhỏ, xe đạp, xe đạp điện ⬜
 (Poly Haven không có xe CC0 → tự dựng trong Blender bằng mặt cong, không dùng khối hộp.)
 
 ## 5. Người dân NPC (cần làm)

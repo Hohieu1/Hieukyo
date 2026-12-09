@@ -34,6 +34,6 @@ for (const n of names) {
   gl.scene.position.x = x; x += (+q.get('gap') || 6); s.add(gl.scene);
 }
 const d = +q.get('d') || 14, h = +q.get('h') || 3;
-cam.position.set(0, h, d); cam.lookAt(0, +q.get('ty') || 3, 0);
+cam.position.set(+q.get("cx")||0, h, d); cam.lookAt(0, +q.get('ty') || 3, 0);
 r.render(s, cam); window.done = true;
 </script></body></html>
