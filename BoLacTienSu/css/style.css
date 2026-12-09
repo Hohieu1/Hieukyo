@@ -264,6 +264,7 @@ body.avatar #res, body.avatar #eraBtn, body.avatar #speedBtn, body.avatar #tabs 
 /* bản đồ nhỏ góc trên bên phải (thế giới mở) */
 #avHud .avMap { position: absolute; top: calc(var(--sa-t, 0px) + 6px); right: calc(var(--sa-r, 0px) + 8px); width: 124px; pointer-events: auto; touch-action: none; text-align: center; }
 #avHud .avMap canvas { width: 124px; height: 124px; display: block; border-radius: 50%; box-shadow: 0 2px 10px #0009; }
+#avHud .avSide .btn.zm { min-width: 44px; padding-left: 0; padding-right: 0; font-size: 20px; }
 #avHud .avMap span { display: inline-block; margin-top: 3px; font-size: 11px; color: #ffe2a8; background: #000a; padding: 1px 8px; border-radius: 8px; white-space: nowrap; }
 body.wild.avatar #top { display: none; }
 @media (max-height: 430px) {

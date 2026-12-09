@@ -158,7 +158,7 @@ class Chunked {
   constructor(scene, geo, mat, items, o = {}) {
     const lists = Array.from({ length: NCH * NCH }, () => []);
     for (const it of items) { const c = chunkOf(it.x, it.z); it.ch = c; it.ci = lists[c].length; lists[c].push(it); }
-    this.maxD = o.maxD || 300; this.shadow = !!o.shadow;
+    this.maxD = o.maxD || 300; this.shadow = !!o.shadow; this.geo = geo; this.far = o.far; this.lodD = o.lodD || 0;
     this.chunks = lists.map((list, c) => {
       if (!list.length) return null;
       const m = new THREE.InstancedMesh(geo, mat, list.length);
@@ -173,7 +173,11 @@ class Chunked {
   // ẩn vùng xa; chỉ vùng gần tâm nhìn mới đổ bóng
   frame(cam, fogFar, tg) {
     const d = Math.min(this.maxD, fogFar) + CHUNK * 0.75;
-    for (const ch of this.chunks) if (ch) { ch.mesh.visible = Math.hypot(ch.cx - cam.x, ch.cz - cam.z) < d; if (this.shadow) ch.mesh.castShadow = Math.hypot(ch.cx - tg.x, ch.cz - tg.z) < CHUNK * 0.71 + 50; }
+    for (const ch of this.chunks) if (ch) {
+      const dc = Math.hypot(ch.cx - cam.x, ch.cz - cam.z);
+      ch.mesh.visible = dc < d;
+      if (this.far) { const g = dc > this.lodD + CHUNK * 0.71 ? this.far : this.geo; if (ch.mesh.geometry !== g) ch.mesh.geometry = g; }   // vùng xa dùng bản ít tam giác
+      if (this.shadow) ch.mesh.castShadow = Math.hypot(ch.cx - tg.x, ch.cz - tg.z) < CHUNK * 0.71 + 50; }
   }
 }
 function chunkOf(x, z) {
@@ -654,14 +658,14 @@ export class World {
       const a = (i / 9) * Math.PI * 2, r = 0.55 + (i % 3) * 0.1;
       berryParts.push(P.ico(0.11, 0, '#c42a4a', [Math.cos(a) * r, 0.45 + (i % 2) * 0.3, Math.sin(a) * r * 0.9], 0.15));
     }
-    const berryGeo = mergeParts(berryParts);
+    const berryGeo = mergeParts(berryParts), berryFar = mergeParts(berryParts.filter((_, i) => i % 3 === 0));
     const mR = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#300010' });
     patchFOW(mR);
     spots.forEach(([x, z, y], i) => { const b = { id: i, x, z, y, s: 0.8 + R() * 0.5, rot: R() * 6.28, amount: 35, max: 35, alive: true }; this.bushes.push(b); this.bushHash.add(b); });
-    this.bushC = new Chunked(this.scene, bushGeo, foliageMat(this.forest.atlas), this.bushes, { shadow: !this.low, maxD: 240 });
+    this.bushC = new Chunked(this.scene, bushGeo, foliageMat(this.forest.atlas), this.bushes, { shadow: !this.low, maxD: this.low ? 170 : 230, far: buildBush(this.low, true), lodD: this.low ? 25 : 45 });
     // dùng bản sao dữ liệu vùng cho quả (cùng chỉ số với bụi)
     const proxies = this.bushes.map((b) => ({ x: b.x, z: b.z }));
-    this.berryC = new Chunked(this.scene, berryGeo, mR, proxies, { maxD: 200 });
+    this.berryC = new Chunked(this.scene, berryGeo, mR, proxies, { maxD: this.low ? 60 : 110, far: berryFar, lodD: 0 });
     this.bushes.forEach((b, i) => { b.berry = proxies[i]; this.setBushMatrix(b); });
     const c = new THREE.Color();
     for (const b of this.bushes) { const v = 0.85 + R() * 0.3; this.bushC.color(b, c.setRGB(v, v * (0.95 + R() * 0.1), v * 0.9)); }

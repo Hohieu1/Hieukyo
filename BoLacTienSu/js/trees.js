@@ -286,13 +286,13 @@ export function foliageMat(atlas) {
   return m;
 }
 // Bụi cây: vài cụm lá thấp
-export function buildBush(low) {
+export function buildBush(low, far) {
   const r = mulberry32(4242), gb = new GB();
   const crown = { x: 0, y: 0.55, z: 0, r: 1.0 };
-  const n = low ? 4 : 7;
+  const n = far ? 1 : low ? 4 : 7;
   for (let k = 0; k < n; k++) {
-    const a = r() * 6.28, d = Math.sqrt(r()) * 0.6;
-    gb.cluster(V3(Math.cos(a) * d, 0.35 + r() * 0.5, Math.sin(a) * d), 0.5 + r() * 0.2, 3, 'leaf', crown, [0.95, 1, 0.9], r);
+    const a = r() * 6.28, d = far ? 0 : Math.sqrt(r()) * 0.6;
+    gb.cluster(V3(Math.cos(a) * d, far ? 0.6 : 0.35 + r() * 0.5, Math.sin(a) * d), far ? 0.85 : 0.5 + r() * 0.2, far ? 2 : 3, 'leaf', crown, [0.95, 1, 0.9], r);
   }
   return gb.build();
 }
@@ -425,7 +425,7 @@ export class Forest {
   }
   setHi(t) {
     const m = this.hi[t.kind];
-    m.setMatrixAt(t.hi, this.matrix(t, t.alive ? t.s * t.grow : 0, _M));
+    m.setMatrixAt(t.hi, this.matrix(t, t.alive && !t.occ ? t.s * t.grow : 0, _M));
     m.instanceMatrix.needsUpdate = true;
   }
   update(t) { if (t.hi >= 0) this.setHi(t); else this.setLo(t); }
@@ -442,7 +442,7 @@ export class Forest {
       cand.sort((a, b) => ((a.x - target.x) ** 2 + (a.z - target.z) ** 2) - ((b.x - target.x) ** 2 + (b.z - target.z) ** 2));
       const counts = [0, 0, 0, 0], next = new Set();
       for (const t of cand) if (counts[t.kind] < this.cap) { counts[t.kind]++; next.add(t); }
-      for (const t of this.near) if (!next.has(t)) { t.hi = -1; this.setLo(t); }
+      for (const t of this.near) if (!next.has(t)) { t.hi = -1; t.occ = false; this.setLo(t); }
       counts.fill(0);
       const col = new THREE.Color();
       for (const t of next) {
@@ -455,8 +455,25 @@ export class Forest {
       this.hi.forEach((m, k) => { m.count = counts[k]; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
       this.near = next;
     }
+    // cây chắn giữa camera và nhân vật (hoặc camera chui vào tán lá): tạm ẩn cho khỏi che tầm nhìn
+    if (this.occlude) {
+      // đoạn thẳng từ camera tới nhân vật (3 chiều); cây nào có tán chạm đoạn này thì ẩn
+      const ax = camPos.x, ay = camPos.y, az = camPos.z, bx = target.x - ax, by = target.y + 1 - ay, bz = target.z - az, bl = bx * bx + by * by + bz * bz || 1;
+      for (const t of this.near) {
+        const sc = t.s * t.grow, rad = CROWN[t.kind] * sc * 0.85 + 0.8, top = TOPY[t.kind] * sc;
+        let occ = false;
+        for (let f = 0.3; f <= 1.001 && !occ; f += 0.175) {
+          const py = t.y + top * f, u = Math.max(0, Math.min(1, ((t.x - ax) * bx + (py - ay) * by + (t.z - az) * bz) / bl));
+          const dx = ax + bx * u - t.x, dy = (ay + by * u - py) * 1.6, dz = az + bz * u - t.z;
+          occ = dx * dx + dy * dy + dz * dz < rad * rad;
+        }
+        if (occ !== !!t.occ) { t.occ = occ; this.setHi(t); }
+      }
+    } else for (const t of this.near) if (t.occ) { t.occ = false; this.setHi(t); }
     const maxD = fogFar + CHUNK * 0.75;
     for (const ch of this.chunks) if (ch) ch.mesh.visible = Math.hypot(ch.cx - camPos.x, ch.cz - camPos.z) < maxD;
   }
 }
 const _M = new THREE.Matrix4();
+// bán kính tán và chiều cao ngọn (đo từ mô hình) theo loài cây
+const CROWN = [4.3, 5, 5.8, 3.3], TOPY = [11, 9, 12.8, 9.7];

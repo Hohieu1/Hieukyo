@@ -205,7 +205,7 @@ export class Avatar {
   leave(quiet) {
     const g = this.g, e = this.obj;
     if (!e) return;
-    this.fpBody(e, false);
+    this.fpBody(e, false); g.world.forest.occlude = false;
     e.avatar = false; e.ctrl = false; e.hideBody = false; e.stealthT = 0; e.sub = false;
     e.hero = 1; e.grows = false; e.cover = 0; e.perch = null; e.drinking = false; setLevel(e, e.lv || 1);
     this.stalk = false;
@@ -281,8 +281,8 @@ export class Avatar {
       <div class="fpCross"></div>
       <div class="avPad" id="avPad"><div class="fpJoy" id="avJoy"><i id="avKnob"></i></div></div>
       <div class="avSkills">${skills}</div>
-      <div class="avSide"><button class="btn" id="avEat">Ăn / Uống <small>(F)</small></button>${S.fly ? '<button class="btn" id="avPerch">Đậu cây <small>(E)</small></button>' : ''}<button class="btn" id="avRun">Chạy</button><button class="btn" id="avStalk">Rình <small>(C)</small></button></div>${S.fly ? '<div class="avFly"><button class="btn" id="avUp">▲<small>Lên</small></button><button class="btn" id="avDown">▼<small>Xuống</small></button></div>' : ''}
-      <div class="fpHelp" id="avHelp">${g.mobile ? 'Chạm vùng bên kia để di chuyển · Kéo màn hình: xoay nhìn' : `WASD: đi · Shift: chạy · Space: đánh · 1–5: chiêu đặc biệt · F: ăn / uống · C: rình mồi${S.fly ? ' · E: đậu cây' : ''} · V: góc nhìn · Kéo / lăn chuột: xoay, thu phóng${S.fly ? ' · Q/Z: lên/xuống' : ''}`}</div>`;
+      <div class="avSide"><button class="btn" id="avEat">Ăn / Uống <small>(F)</small></button>${S.fly ? '<button class="btn" id="avPerch">Đậu cây <small>(E)</small></button>' : ''}<button class="btn" id="avRun">Chạy</button><button class="btn" id="avStalk">Rình <small>(C)</small></button><button class="btn zm" id="avZin" title="Phóng to">＋</button><button class="btn zm" id="avZout" title="Thu nhỏ">－</button></div>${S.fly ? '<div class="avFly"><button class="btn" id="avUp">▲<small>Lên</small></button><button class="btn" id="avDown">▼<small>Xuống</small></button></div>' : ''}
+      <div class="fpHelp" id="avHelp">${g.mobile ? 'Chạm vùng bên kia để di chuyển · Kéo màn hình: xoay nhìn · Chụm / mở 2 ngón hoặc nút ＋－: thu phóng' : `WASD: đi · Shift: chạy · Space: đánh · 1–5: chiêu đặc biệt · F: ăn / uống · C: rình mồi${S.fly ? ' · E: đậu cây' : ''} · V: góc nhìn · Kéo: xoay · Lăn chuột hoặc + / −: thu phóng${S.fly ? ' · Q/Z: lên/xuống' : ''}`}</div>`;
     document.getElementById('hud').appendChild(h);
     this.hud = h;
     const $ = (id) => h.querySelector('#' + id);
@@ -297,7 +297,9 @@ export class Avatar {
     $('avEat').onclick = () => this.eat();
     if (S.fly) $('avPerch').onclick = () => this.perchToggle();
     // bản đồ nhỏ: chạm để đổi tầm nhìn gần / xa / cả đảo
-    $('avMap').onpointerdown = (ev) => { ev.stopPropagation(); this.mapZ = ((this.mapZ || 0) + 1) % 3; this.mapT = 0; };
+    $('avMapC').onpointerdown = (ev) => { ev.stopPropagation(); this.mapZ = ((this.mapZ || 0) + 1) % 3; this.mapT = 0; };
+    $('avZin').onpointerdown = (ev) => { ev.stopPropagation(); this.setZoom(this.zoom / 1.3); };
+    $('avZout').onpointerdown = (ev) => { ev.stopPropagation(); this.setZoom(this.zoom * 1.3); };
     $('avRun').onclick = () => { this.runOn = !this.runOn; $('avRun').classList.toggle('ok', this.runOn); if (this.runOn && this.stalk) this.setStalk(false); };
     $('avStalk').onclick = () => this.setStalk(!this.stalk);
     $('avStalk').classList.toggle('ok', !!this.stalk);
@@ -455,7 +457,11 @@ export class Avatar {
       });
   }
   toggleView() { this.view = this.view === 1 ? 3 : 1; if (this.view === 1) this.pitch = Math.min(this.pitch, -0.45); this.g.rig._fpInit = false; this.refreshHud(); }
-  wheel(dy) { this.zoom = THREE.MathUtils.clamp(this.zoom * Math.pow(1.0015, dy), 0.45, 3); }
+  wheel(dy) { this.setZoom(this.zoom * Math.pow(1.0015, dy)); }
+  setZoom(z) {
+    if (this.view === 1) { if (z > 1.1) this.toggleView(); return; }   // đang góc nhìn 1 mà kéo ra thì về góc 3
+    this.zoom = THREE.MathUtils.clamp(z, 0.35, 4);
+  }
   drag(dx, dy) {
     this.yaw -= dx * 0.005;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.004, -1.1, 0.7);
@@ -472,6 +478,7 @@ export class Avatar {
     if (k.has('f')) { k.delete('f'); this.eat(); }
     if (k.has('v')) { k.delete('v'); this.toggleView(); }
     if (k.has('c')) { k.delete('c'); this.setStalk(!this.stalk); }
+    for (const [kk, f] of [['=', 1 / 1.3], ['+', 1 / 1.3], ['-', 1.3]]) if (k.has(kk)) { k.delete(kk); this.setZoom(this.zoom * f); }
     if (k.has('e')) { k.delete('e'); if (SPEC[this.obj.sp].fly) this.perchToggle(); }
     if (k.has('shift') && this.stalk) this.setStalk(false);
     let climb = this.climb || 0;
@@ -552,10 +559,11 @@ export class Avatar {
     if (running && !(e.sprintT > 0)) e.stam = Math.max(0, e.stam - dt * (e.air ? 4 : 9));
     else e.stam = Math.min(100, e.stam + dt * 8);
     if (e.air) return this.fly(e, dt, S, sp / S.run, dx / dm, dz / dm, sp);
-    const fwd = Math.max(0.25, Math.cos(Math.min(1.4, Math.abs(ang(want - e.heading)))));
+    const fwd = Math.max(0.25, Math.cos(Math.min(1.4, Math.abs(ang(want - e.heading))))) * (!S.aquatic && w.h(e.x, e.z) < 0.1 ? 0.6 : 1);
     const stp = sp * dt * fwd;
     const nx = e.x + Math.sin(e.heading) * stp, nz = e.z + Math.cos(e.heading) * stp;
-    const ok = (x, z) => S.aquatic ? (g.nav.walkable(x, z) || w.h(x, z) < 0.05) && w.h(x, z) > -40 : g.nav.walkable(x, z) && w.h(x, z) > 0.1;
+    const wade = -0.25 - Math.min(1.2, this.L(e) * 0.08);   // lội được chỗ nước nông, con to lội sâu hơn
+    const ok = (x, z) => S.aquatic ? (g.nav.walkable(x, z) || w.h(x, z) < 0.05) && w.h(x, z) > -40 : (g.nav.walkable(x, z) || w.h(x, z) < 0.1) && w.h(x, z) > wade;
     if (ok(nx, nz)) { e.x = nx; e.z = nz; }
     else if (ok(nx, e.z)) e.x = nx;
     else if (ok(e.x, nz)) e.z = nz;
@@ -996,6 +1004,7 @@ export class Avatar {
     const p = e.pos;
     const cam = rig.camera;
     this.fpBody(e, this.view === 1);
+    g.world.forest.occlude = this.view !== 1;
     if (this.view === 1) {
       e.hideBody = false;
       // mắt nằm trong hộp sọ: nhìn ra thấy mõm, hàm răng (khi cắn) và tay / vuốt phía trước
@@ -1025,7 +1034,7 @@ export class Avatar {
       // trong rừng rậm: kéo camera lại gần cho khỏi bị tán cây che
       const fd = e.air ? 0 : g.world.forestDensity(p.x - Math.sin(this.yaw) * 6, p.z - Math.cos(this.yaw) * 6);
       this.fdS = (this.fdS ?? fd) + (fd - (this.fdS ?? fd)) * Math.min(1, dt * 2);
-      const D = (4 + l * 1.15 + (S.fly ? 4 : 0)) * this.zoom * (1 - 0.55 * Math.min(1, Math.max(0, this.fdS - 0.15) * 2)), H = hip * 1.3 + 1.2 + l * 0.18;
+      const D = (4 + l * 1.15 + (S.fly ? 4 : 0)) * this.zoom * (1 - 0.25 * Math.min(1, Math.max(0, this.fdS - 0.15) * 2)), H = hip * 1.3 + 1.2 + l * 0.18;
       const cp = Math.cos(this.pitch);
       _t.set(p.x, p.y + hip * 1.1 + 0.4, p.z);
       _v.set(_t.x - Math.sin(this.yaw) * D * cp, _t.y + H * 0.4 - Math.sin(this.pitch) * D, _t.z - Math.cos(this.yaw) * D * cp);

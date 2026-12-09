@@ -63,7 +63,7 @@ export class CameraRig {
   }
   twoState() {
     const [a, b] = [...this.pointers.values()];
-    return { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, dist: this.goalDist, yaw: this.goalYaw, goal: this.goal.clone() };
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, dist: this.goalDist, yaw: this.goalYaw, goal: this.goal.clone(), fz: this.fp?.zoom ?? 1 };
   }
   move(e) {
     const p = this.pointers.get(e.pointerId);
@@ -72,7 +72,11 @@ export class CameraRig {
     p.x = e.clientX; p.y = e.clientY;
     if (Math.hypot(p.x - p.sx, p.y - p.sy) > 8) this.moved = true;
     if (!this.moved) return;
-    if (this.fp) { if (this.pointers.size === 1) this.fp.drag(p.x - px, p.y - py); return; }
+    if (this.fp) {
+      if (this.pointers.size === 1) this.fp.drag(p.x - px, p.y - py);
+      else if (this.pointers.size === 2 && this.twoStart && this.fp.setZoom) { const s = this.twoState(); this.fp.setZoom(this.twoStart.fz * (this.twoStart.d / Math.max(20, s.d))); }   // chụm / mở 2 ngón: thu phóng
+      return;
+    }
     if (this.pointers.size === 1) {
       if (p.btn === 2) { this.goalYaw -= (p.x - px) * 0.006; return; }
       this.follow = null;
