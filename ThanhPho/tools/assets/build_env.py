@@ -379,6 +379,19 @@ def leaf_cards(name, branches, P, mat, lv_min, per, size, rnd):
                 nn = v.co - cen
                 nn.z = nn.z * 0.7 + 0.35 * nn.length
                 nrm.append(nn.normalized())
+        # thẻ thứ ba gần nằm ngang: tán vẫn kín khi nhìn từ trên cao xuống
+        a = rnd.uniform(0, math.pi)
+        u1 = Vector((math.cos(a), math.sin(a), rnd.uniform(-0.25, 0.25))).normalized() * s * 0.5
+        u2 = Vector((-math.sin(a), math.cos(a), rnd.uniform(-0.25, 0.25))).normalized() * s * 0.5
+        c0 = p + up * s * 0.45
+        vs = [bm.verts.new(c0 - u1 - u2), bm.verts.new(c0 + u1 - u2), bm.verts.new(c0 + u1 + u2), bm.verts.new(c0 - u1 + u2)]
+        f = bm.faces.new(vs)
+        for l, uv in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+            l[uvl].uv = uv
+        for v in vs:
+            nn = v.co - cen
+            nn.z = nn.z * 0.7 + 0.35 * nn.length
+            nrm.append(nn.normalized())
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
