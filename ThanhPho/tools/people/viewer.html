@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Thư viện người Hà Nội</title>
+<style>html,body{margin:0;height:100%;background:#1b1d20;font:13px system-ui;color:#ddd}canvas{display:block;width:100%;height:100%}
+#lab{position:fixed;left:0;right:0;bottom:6px;display:flex;justify-content:space-around;pointer-events:none;text-shadow:0 1px 2px #000}</style>
+<script type="importmap">{ "imports": { "three": "../../lib/three.module.min.js" } }</script>
+</head><body><canvas id="c"></canvas><div id="lab"></div>
+<script type="module">
+// Xem người trong thư viện: ?ids=M001,F013&clip=walk&t=0.3&d=5&h=1.3&ty=1&ry=0&gap=0.9
+import * as THREE from 'three';
+import { PeopleLibrary } from '../../js/people/library.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ canvas: c, antialias: true });
+r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+const s = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(+q.get('fov') || 35, innerWidth / innerHeight, 0.05, 200);
+const tex = await new THREE.TextureLoader().loadAsync('../../textures/sky/day.jpg');
+tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace;
+s.background = new THREE.Color(0x30343a); s.environment = tex; s.environmentIntensity = 0.75;
+const sun = new THREE.DirectionalLight(0xfff1dd, 2.4); sun.position.set(6, 10, 8); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); s.add(sun);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x6d6a64, roughness: 0.9 }));
+g.rotation.x = -Math.PI / 2; g.receiveShadow = true; s.add(g);
+const lib = await new PeopleLibrary(r, { base: '../../' }).init();
+if (q.get('dbg')) { const o = lib.material.bind(lib); lib.material = (n, g) => { const m = o(n, g); if (n.startsWith(q.get('dbg'))) { m.alphaTest = 0; if (!q.get('keep')) m.map = null; m.color.set(q.get('keep') ? 0xffffff : 0xff0000); m.alphaToCoverage = false; m.vertexColors = !q.get('keep'); } return m; }; }
+let ids = (q.get('ids') || 'M001').split(',');
+if (q.get('all')) ids = lib.index.people.slice(+q.get('from') || 0, (+q.get('from') || 0) + (+q.get('all'))).map(p => p.id);
+const cols = +q.get('cols') || ids.length, gap = +q.get('gap') || 0.9, row = +q.get('rowgap') || 1.6;
+const bodies = [];
+for (let i = 0; i < ids.length; i++) {
+  const b = await lib.spawn(ids[i]);
+  const cx = i % cols, cy = Math.floor(i / cols);
+  b.root.position.set((cx - (cols - 1) / 2) * gap, 0, -cy * row);
+  b.root.rotation.y = +q.get('ry') || 0;
+  b.root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  s.add(b.root); bodies.push(b);
+  const clip = q.get('clip') || 'idle';
+  b.play(clip, 0);
+  const a = b.action(clip); a.time = (+q.get('t') || 0) * a.getClip().duration;
+  b.mixer.update(0);
+  const seat = q.get('seat');
+  if (seat) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.32, +seat, 0.32), new THREE.MeshStandardMaterial({ color: 0x2a6fd0 })); m.position.copy(b.root.position); m.position.y = +seat / 2; m.position.z += +(q.get('sz') || 0); s.add(m); }
+}
+if (q.get('lab')) lab.innerHTML = ids.map(id => { const p = lib.byId.get(id); return `<span>${id} ${p.name}<br>${p.cat_label}, ${p.years}t, ${p.height}m</span>`; }).join('');
+const d = +q.get('d') || 5, h = +q.get('h') || 1.3;
+cam.position.set(+q.get('cx') || 0, h, d); cam.lookAt(+q.get('cx') || 0, +q.get('ty') || 1, -(+q.get('tz') || 0));
+await new Promise(res => setTimeout(res, 400));
+for (const b of bodies) for (const m of b.meshes0) if (m.material.map && !m.material.map.image) await new Promise(res => setTimeout(res, 50));
+setTimeout(() => { r.render(s, cam); window.done = true; }, 800);
+if (q.get('anim')) { const clk = new THREE.Clock(); r.setAnimationLoop(() => { const dt = clk.getDelta(); bodies.forEach(b => b.mixer.update(dt)); r.render(s, cam); }); }
+</script></body></html>

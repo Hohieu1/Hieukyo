@@ -1,0 +1,509 @@
+// AI giao thông: xe máy, ô tô, taxi, xe công nghệ, xe tải, xe buýt chạy theo mạng lưới đường thật.
+// - Chạy bên phải theo hướng đi (Việt Nam), xe máy sát lề / len lỏi, ô tô giữa làn; đường một chiều trải đều mặt đường.
+// - Giữ khoảng cách theo mô hình IDM (tăng / giảm tốc mượt), nhìn phía trước theo hình hộp: xe khác, người đi bộ, người chơi.
+// - Dừng đèn đỏ ở vạch dừng (lùi khỏi nút giao), qua nút giao bằng đường cong rẽ, không đi lên vỉa hè.
+// - Xe buýt ghé điểm dừng bên phải, mở cửa, khách lên / xuống (do PedSystem xử lý người).
+// - Mật độ theo giờ trong ngày; chỉ tạo xe quanh người chơi, xe xa thì cập nhật thưa / gỡ bỏ.
+import * as THREE from 'three';
+import { pointAt, RANK_SPEED } from './roadnet.js';
+import { lightState } from './signals.js';
+import { MOTOS } from './vehicles.js';
+
+const _p = {}, _q = {};
+const TAU = Math.PI * 2;
+
+// mật độ theo giờ (0–1), cao điểm sáng 7–9 h, chiều 17–19 h
+export function density(h) {
+  const P = [0.12, 0.08, 0.06, 0.06, 0.1, 0.25, 0.55, 0.95, 1, 0.8, 0.7, 0.72, 0.7, 0.65, 0.68, 0.72, 0.8, 0.98, 1, 0.85, 0.7, 0.55, 0.4, 0.22];
+  const i = Math.floor(h) % 24, t = h - Math.floor(h);
+  return P[i] * (1 - t) + P[(i + 1) % 24] * t;
+}
+
+const KIND = {
+  moto: { len: 1.9, hw: 0.38, amax: 2.6, b: 4.5, s0: 0.9, T: 0.7, vf: 0.82, maxRank: 5 },
+  car: { len: 4.5, hw: 0.92, amax: 2.0, b: 4, s0: 2.0, T: 1.1, vf: 1, maxRank: 4 },
+  truck: { len: 5.4, hw: 1.0, amax: 1.4, b: 3.5, s0: 2.4, T: 1.3, vf: 0.85, maxRank: 3 },
+  bus: { len: 10.5, hw: 1.25, amax: 1.1, b: 3, s0: 2.6, T: 1.4, vf: 0.75, maxRank: 3 },
+};
+const ROUTES = ['09  Bờ Hồ – Cầu Giấy', '18  Long Biên – Kim Mã', '36  Bờ Hồ – Linh Đàm', '14  Bờ Hồ – Cổ Nhuế', '31  Hoàng Mai – Bách Khoa'];
+
+export class Traffic {
+  constructor(ctx) {
+    this.ctx = ctx;           // { scene, net, vm, lib, cast, rng }
+    this.list = [];
+    this.t = 0;
+    this.nextId = 1;
+    this.cand = []; this.candAt = { x: 1e9, z: 1e9, v: -1 };
+    this.busCount = 0;
+    this.stats = { spawned: 0, despawned: 0 };
+    this.spawning = 0;
+  }
+
+  // ---- chọn chỗ sinh xe: cạnh đường trong vành [r0, r1] quanh người chơi
+  candidates(px, pz) {
+    const net = this.ctx.net;
+    if (Math.hypot(px - this.candAt.x, pz - this.candAt.z) < 40 && this.candAt.v === net.version) return this.cand;
+    const out = [];
+    for (const e of net.edges.values()) {
+      if (e.rank > 5 || e.len < 14) continue;
+      const m = (e.px.length >> 1);
+      const d = Math.hypot(e.px[m] - px, e.pz[m] - pz);
+      if (d < 260) out.push({ e, d });
+    }
+    this.cand = out; this.candAt = { x: px, z: pz, v: net.version };
+    return out;
+  }
+
+  laneFor(V, e) {
+    const half = e.w / 2, r = V.laneR;
+    if (V.kind === 'bus') return e.one ? half - 1.6 : Math.max(1.4, half - 1.6);
+    if (e.one) {
+      if (V.kind === 'moto') return half - 0.7 - r * Math.max(0.5, e.w * 0.55);
+      const lanes = Math.max(1, Math.floor((e.w - 1) / 3.2));
+      const k = Math.floor(r * lanes);
+      return -half + 0.5 + (e.w - 1) * (k + 0.5) / lanes;
+    }
+    if (V.kind === 'moto') return Math.max(0.7, half - 0.75 - r * Math.min(2.6, half * 0.55));
+    return Math.min(Math.max(1.35, half * 0.45 + (r - 0.5) * 0.6), Math.max(1.35, half - 1.1));
+  }
+
+  async spawn(kind, { model, near = false, role = null, passenger = null, px, pz, view } = {}) {
+    const { net, vm, rng } = this.ctx;
+    const K = KIND[kind];
+    const cand0 = this.candidates(px, pz);
+    const cand = cand0.filter((c) => c.e.rank <= K.maxRank && (kind !== 'bus' || c.e.rank <= 3) &&
+      (near ? c.d > 18 && c.d < 140 : c.d > 70 && c.d < 240));
+    if (!cand.length) return null;
+    // xe buýt: xuất hiện phía trước một điểm dừng gần người chơi (đúng chiều có điểm dừng bên phải)
+    let busAt = null;
+    if (kind === 'bus') {
+      const st = net.stops.filter((q) => q.bound && Math.hypot(q.x - px, q.z - pz) < 320 && Math.hypot(q.x - px, q.z - pz) > 30)
+        .map((q) => [q, net.edges.get(q.edge)]).filter(([q, e]) => e && e.rank <= 3 && !(e.one && q.side < 0));
+      // ưu tiên điểm dừng đang có người chờ (có nhà chờ)
+      const withSpot = st.filter(([q]) => q.spot);
+      const pool = withSpot.length ? withSpot : st;
+      if (pool.length) {
+        const [q, e] = pool[Math.floor(rng() * pool.length)];
+        const dir = q.side > 0 ? 1 : -1, sAlong = dir > 0 ? q.s : e.len - q.s;
+        busAt = { e, dir, s: Math.max(4, sAlong - 70) };
+      }
+    }
+    for (let tries = 0; tries < 8; tries++) {
+      const c = busAt ? { e: busAt.e, d: 100 } : cand[Math.floor(rng() * cand.length)];
+      const e = c.e;
+      const dir = busAt ? busAt.dir : e.one ? 1 : rng() < 0.5 ? 1 : -1;
+      const s = busAt ? busAt.s : 6 + rng() * Math.max(0.1, e.len - 12);
+      pointAt(e, dir > 0 ? s : e.len - s, _p);
+      // tránh hiện ra ngay trước mắt (trừ lúc mới vào game)
+      if (!near && !busAt && view && view(_p.x, _p.z) && c.d < 160) continue;
+      if (this.list.some((V) => Math.hypot(V.x - _p.x, V.z - _p.z) < (kind === 'moto' ? 4 : 9))) continue;
+      const name = model || (kind === 'moto' ? MOTOS[Math.floor(rng() * MOTOS.length)] : kind === 'bus' ? 'bus' : kind === 'truck' ? 'truck' : ['car_family', 'car_family', 'car_taxi', 'car_ride'][Math.floor(rng() * 4)]);
+      const ledText = kind === 'bus' ? ROUTES[Math.floor(rng() * ROUTES.length)] : null;
+      const V = {
+        id: this.nextId++, kind, name, K, e, dir, s, v: RANK_SPEED[e.rank] * K.vf * 0.6, laneR: rng(), lat: 0, latGoal: 0,
+        x: _p.x, z: _p.z, yaw: 0, lean: 0, state: 'drive', stuck: 0, riders: [], role, route: ledText, visited: new Set(), dwell: 0, door: 0,
+        jit: 0.85 + rng() * 0.3, loading: true,
+      };
+      V.lat = V.latGoal = this.laneFor(V, e);
+      V.len = K.len; V.hw = K.hw;
+      this.list.push(V);
+      this.stats.spawned++;
+      this.place(V);
+      const made = await vm.make(name, rng, { ledText });
+      if (V.dead) return null;
+      Object.assign(V, { obj: made.root, wheels: made.wheels, doors: made.doors, meta: made.meta });
+      V.len = made.meta.length || K.len;
+      V.obj.rotation.order = 'YXZ';
+      this.ctx.scene.add(V.obj);
+      if (kind === 'moto' && (role === 'driver_green' || role === 'driver_yellow')) this.ctx.addMount?.(V);
+      if (kind === 'moto') await this.mountRiders(V, role, passenger);
+      V.loading = false;
+      this.place(V);
+      return V;
+    }
+    return null;
+  }
+
+  // xe xuất phát từ chỗ đỗ (tài xế vừa đón khách): đặt đúng cạnh / vị trí / người
+  async spawnAt({ e, dir, s, model, role, driverId, passengerId, color }) {
+    const { vm, rng } = this.ctx;
+    const K = KIND.moto;
+    const V = {
+      id: this.nextId++, kind: 'moto', name: model, K, e, dir, s, v: 0, laneR: 0.1, lat: 0, latGoal: 0, x: 0, z: 0, yaw: 0, lean: 0,
+      state: 'drive', stuck: 0, riders: [], role, visited: new Set(), dwell: 0, door: 0, jit: 1, loading: true, len: K.len, hw: K.hw,
+    };
+    V.lat = e.w / 2 - 0.6; V.latGoal = this.laneFor(V, e);
+    this.list.push(V); this.stats.spawned++;
+    this.place(V);
+    V.yaw = Math.atan2(V.hx, V.hz);
+    const made = await vm.make(model, rng, { color });
+    if (V.dead) return null;
+    Object.assign(V, { obj: made.root, wheels: made.wheels, doors: made.doors, meta: made.meta });
+    V.obj.rotation.order = 'YXZ';
+    if (role === 'driver_green' || role === 'driver_yellow') this.ctx.addMount?.(V);
+    this.ctx.scene.add(V.obj);
+    await this.mountRiders(V, role, passengerId || true, driverId);
+    V.loading = false;
+    return V;
+  }
+
+  // người lái + người ngồi sau (xe máy): lấy từ thư viện 200 người
+  async mountRiders(V, role, passenger, driverId) {
+    const { cast } = this.ctx;
+    const id = driverId || cast.pick(role ? { role } : { rider: true });
+    if (!id) return;
+    const seat = V.meta.seat || [0, 0.8, 0.25], seat2 = V.meta.seat2 || [0, 0.86, 0.5];
+    const body = await cast.body(id);
+    if (V.dead) { cast.release(body); return; }
+    body.play('ride', 0);
+    body.root.position.set(0, seat[1] - 0.8, -seat[2]);
+    this.ctx.helmetize?.(body);
+    V.obj.add(body.root);
+    V.riders.push(body);
+    if (passenger || (!role && this.ctx.rng() < 0.28)) {
+      const pid = typeof passenger === 'string' ? passenger : cast.pick({ rider: true, not: id });
+      if (!pid) return;
+      const pb = await cast.body(pid);
+      if (V.dead) { cast.release(pb); return; }
+      pb.play('ride_pass', 0);
+      this.ctx.helmetize?.(pb);
+      pb.root.position.set(0, seat2[1] - 0.86, -seat2[2]);
+      V.obj.add(pb.root);
+      V.riders.push(pb);
+    }
+  }
+
+  remove(V) {
+    V.dead = true;
+    if (V.obj) V.obj.removeFromParent();
+    for (const b of V.riders) this.ctx.cast.release(b);
+    V.riders = [];
+    if (V.kind === 'bus') this.busCount--;
+    this.stats.despawned++;
+  }
+
+  // ---- vị trí trên làn: điểm trên tâm đường + lệch phải
+  place(V) {
+    if (V.state === 'turn') {
+      const T = V.turn, u = Math.min(1, V.s / T.len), w = 1 - u;
+      const x = w * w * T.x0 + 2 * w * u * T.x1 + u * u * T.x2, z = w * w * T.z0 + 2 * w * u * T.z1 + u * u * T.z2;
+      const dx = 2 * w * (T.x1 - T.x0) + 2 * u * (T.x2 - T.x1), dz = 2 * w * (T.z1 - T.z0) + 2 * u * (T.z2 - T.z1);
+      V.x = x; V.z = z; V.hx = dx; V.hz = dz;
+    } else {
+      const e = V.e;
+      pointAt(e, V.dir > 0 ? V.s : e.len - V.s, _p);
+      const dx = _p.dx * V.dir, dz = _p.dz * V.dir;
+      V.x = _p.x - dz * V.lat; V.z = _p.z + dx * V.lat;
+      V.hx = dx; V.hz = dz;
+    }
+  }
+
+  // nút cuối của cạnh theo hướng đi
+  endNode(V) { return V.dir > 0 ? V.e.b : V.e.a; }
+
+  // xe buýt: lập lộ trình tới điểm dừng gần người chơi nhất chưa ghé (điểm dừng phải ở bên phải chiều đi)
+  planBus(V) {
+    const { net } = this.ctx;
+    const n = this.endNode(V);
+    const P = this.player || { x: V.x, z: V.z };
+    const stops = net.stops.filter((st) => st.bound && !V.visited.has(st) && Math.hypot(st.x - P.x, st.z - P.z) < 320)
+      .sort((a, b) => (b.spot ? 1 : 0) - (a.spot ? 1 : 0) || Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z));
+    for (const st of stops.slice(0, 4)) {
+      const e = net.edges.get(st.edge);
+      if (!e || e.rank > 3) continue;
+      const dir = st.side > 0 ? 1 : -1;
+      if (e.one && dir < 0) continue;
+      if (e === V.e && dir === V.dir) continue;
+      const r = net.route(n, e, dir, 3);
+      if (r) { V.plan = r; return; }
+    }
+    V.plan = null;
+  }
+
+  chooseNext(V) {
+    const { net, rng } = this.ctx;
+    const n = this.endNode(V);
+    if (V.kind === 'bus') {
+      if (!V.plan || !V.plan.length) this.planBus(V);
+      if (V.plan && V.plan.length) {
+        const [e, d] = V.plan[0];
+        if ((d > 0 ? e.a : e.b) === n) { V.plan.shift(); return [e, d]; }
+        V.plan = null;
+      }
+    }
+    let ex = net.exits(n, V.K.maxRank).filter(([e]) => e.id !== V.e.id && e.len > 3);
+    if (V.kind === 'bus') { const b = ex.filter(([e]) => e.rank <= 3); if (b.length) ex = b; }
+    if (!ex.length) {
+      // ngõ cụt / hết dữ liệu: quay đầu nếu đường hai chiều
+      if (!V.e.one) return [V.e, -V.dir];
+      return null;
+    }
+    let tot = 0;
+    const W = ex.map(([e, d]) => {
+      let w = 1 / (1 + Math.abs(e.rank - V.e.rank));
+      if (e.rank <= 3) w *= 1.4;
+      if (V.kind === 'bus' && e.stops.length) w *= 3;
+      const N = net.nodes.get(d > 0 ? e.b : e.a);
+      if (!N || !N.edges.length) w *= 0.05;
+      tot += w; return w;
+    });
+    let r = rng() * tot;
+    for (let k = 0; k < ex.length; k++) { r -= W[k]; if (r <= 0) return ex[k]; }
+    return ex[ex.length - 1];
+  }
+
+  // bắt đầu đường cong qua nút giao sang cạnh kế tiếp
+  startTurn(V) {
+    const nx = this.chooseNext(V);
+    if (!nx) return false;
+    const [e2, d2] = nx;
+    const net = this.ctx.net;
+    const n = this.endNode(V);
+    const back2 = Math.min(e2.len * 0.4, net.stopBack(n, e2.id));
+    const lat2 = this.laneFor(V, e2);
+    pointAt(e2, d2 > 0 ? back2 : e2.len - back2, _q);
+    const dx2 = _q.dx * d2, dz2 = _q.dz * d2;
+    const x2 = _q.x - dz2 * lat2, z2 = _q.z + dx2 * lat2;
+    const x0 = V.x, z0 = V.z, dx0 = V.hx, dz0 = V.hz;
+    const D = Math.hypot(x2 - x0, z2 - z0);
+    if (e2.id === V.e.id) {
+      // quay đầu: cung rộng
+      const k = Math.max(3, D);
+      V.turn = { x0, z0, x1: x0 + dx0 * k - dz0 * 0, z1: z0 + dz0 * k, x2, z2 };
+    } else {
+      // điểm điều khiển: giao của hai tia (nếu hợp lý), không thì trung điểm đẩy theo hướng
+      const den = dx0 * dz2 - dz0 * dx2;
+      let x1, z1;
+      if (Math.abs(den) > 0.15) {
+        const t = ((x2 - x0) * dz2 - (z2 - z0) * dx2) / den;
+        if (t > 0 && t < D * 1.5) { x1 = x0 + dx0 * t; z1 = z0 + dz0 * t; }
+      }
+      if (x1 === undefined) { x1 = (x0 + x2) / 2 + dx0 * D * 0.25; z1 = (z0 + z2) / 2 + dz0 * D * 0.25; }
+      V.turn = { x0, z0, x1, z1, x2, z2 };
+    }
+    const T = V.turn;
+    // độ dài gần đúng của đường cong
+    let L = 0, px = T.x0, pz = T.z0;
+    for (let k = 1; k <= 8; k++) {
+      const u = k / 8, w = 1 - u;
+      const x = w * w * T.x0 + 2 * w * u * T.x1 + u * u * T.x2, z = w * w * T.z0 + 2 * w * u * T.z1 + u * u * T.z2;
+      L += Math.hypot(x - px, z - pz); px = x; pz = z;
+    }
+    T.len = Math.max(0.5, L);
+    T.e = e2; T.dir = d2; T.s = back2; T.lat = lat2;
+    V.state = 'turn'; V.s = 0;
+    return true;
+  }
+
+  // ---- khoảng trống phía trước (m) và tốc độ vật phía trước
+  gapAhead(V, obs) {
+    const fx = V.hx, fz = V.hz;
+    let gap = 60, lv = 0, who = null;
+    const look = 8 + V.v * 3;
+    for (const o of obs) {
+      if (o.V === V) continue;
+      if (V.ghost > 0 && o.V) continue;          // đang gỡ kẹt: bỏ qua xe khác vài giây
+      const rx = o.x - V.x, rz = o.z - V.z;
+      const fd = rx * fx + rz * fz;
+      if (fd <= 0 || fd > look) continue;
+      const ld = -rx * fz + rz * fx;
+      const ofx = o.hx || 0, ofz = o.hz || 0;
+      const al = Math.abs(ofx * fx + ofz * fz);                 // 1 = cùng hướng
+      const ohw = o.r != null ? o.r : o.hw * al + (o.len / 2) * (1 - al);
+      const ohl = o.r != null ? o.r : (o.len / 2) * al + o.hw * (1 - al);
+      if (Math.abs(ld) > V.hw + ohw + (V.kind === 'moto' ? 0.25 : 0.45)) continue;
+      const g = fd - V.len / 2 - ohl;
+      if (g < gap) { gap = g; lv = o.v ? o.v * (ofx * fx + ofz * fz) : 0; who = o; }
+    }
+    V.blk = who;
+    return [gap, lv];
+  }
+
+  update(dt, { px, pz, hour, view, vis, obstacles, camX, camZ }) {
+    this.t += dt;
+    this.player = { x: px, z: pz };
+    const { net, rng } = this.ctx;
+    // ---- số lượng mong muốn
+    const dens = density(hour);
+    const low = this.ctx.low;
+    const want = Math.round((low ? 16 : 26) * (0.35 + 0.65 * dens));
+    const wantBus = dens > 0.2 && this.t > 4 ? 1 : 0;      // chờ nhà chờ xe buýt dựng xong
+    const live = this.list.length;
+    if (this.spawning < 3 && live < want) {
+      this.spawning++;
+      const first = this.t < 3;
+      const r = rng();
+      let kind = r < 0.74 ? 'moto' : r < 0.93 ? 'car' : 'truck';
+      if (this.busCount < wantBus) { kind = 'bus'; this.busCount++; }
+      let role = null;
+      if (kind === 'moto') { const q = rng(); role = q < 0.12 ? 'driver_green' : q < 0.22 ? 'driver_yellow' : q < 0.27 ? 'xe_om' : null; }
+      this.spawn(kind, { near: first, px, pz, view, role, passenger: role && rng() < 0.45 }).then((V) => { if (!V && kind === 'bus') this.busCount--; }).finally(() => this.spawning--);
+    }
+    // ---- vật cản: xe + người (đi bộ dưới lòng đường) + người chơi
+    const obs = [];
+    for (const V of this.list) if (!V.loading) obs.push({ V, x: V.x, z: V.z, hx: V.hx, hz: V.hz, hw: V.hw, len: V.len, v: V.v });
+    for (const o of obstacles) obs.push(o);
+
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const V = this.list[i];
+      const d = Math.hypot(V.x - px, V.z - pz);
+      if (d > (V.kind === 'bus' ? 480 : 290) || (V.stuck > 30 && d > 45) || V.lost) { this.remove(V); this.list.splice(i, 1); continue; }
+      if (V.loading) continue;
+      this.drive(V, dt, obs, net, rng);
+      // hình
+      const o = V.obj;
+      const yaw = Math.atan2(V.hx, V.hz);
+      let dy = yaw - V.yaw; dy -= Math.round(dy / TAU) * TAU;
+      V.yaw += dy * Math.min(1, dt * 10);
+      if (V.kind === 'moto') {
+        const yr = dy / Math.max(dt, 1e-3) * 0.1;
+        V.lean += (Math.max(-0.35, Math.min(0.35, -yr * V.v * 0.05)) - V.lean) * Math.min(1, dt * 4);
+      }
+      o.position.set(V.x, 0, V.z);
+      o.rotation.set(0, V.yaw, V.lean);
+      const dc = Math.hypot(V.x - camX, V.z - camZ);
+      o.visible = dc < (V.kind === 'moto' ? 170 : 260) && vis(V.x, V.z, V.len / 2 + 1.5);
+      if (o.visible && dc < 70) for (const w of V.wheels) w.rotation.x += V.v * dt / (V.meta.r || 0.32);
+      if (V.doors.length) this.animDoors(V, dt);
+      for (const b of V.riders) b.update(dt, dc, o.visible);
+    }
+  }
+
+  drive(V, dt, obs, net, rng) {
+    const K = V.K;
+    const e = V.e;
+    let v0 = (V.state === 'turn' ? Math.min(RANK_SPEED[e.rank], RANK_SPEED[V.turn.e.rank]) * 0.55 : RANK_SPEED[e.rank]) * K.vf * V.jit;
+    let [gap, lv] = this.gapAhead(V, obs);
+    // ---- đèn đỏ / vạch dừng
+    if (V.state === 'drive') {
+      const n = this.endNode(V);
+      const back = net.stopBack(n, e.id);
+      const toEnd = e.len - back - V.s;
+      const L = V.dir > 0 ? e.lb : e.la;
+      if (L) {
+        const light = net.lights.get(L[0]);
+        if (light) {
+          const st = lightState(light, L[1], this.t);
+          const stopD = toEnd - V.len / 2 - 0.5;
+          const canStop = stopD > V.v * V.v / (2 * 5);
+          if ((st === 'r' || (st === 'y' && canStop)) && stopD > -1.5) { if (stopD < gap) { gap = Math.max(0, stopD); lv = 0; } }
+        }
+      }
+      // xe buýt: ghé điểm dừng ở bên phải
+      if (V.kind === 'bus') this.busStop(V, e);
+      if (V.stopAt != null) { const g = V.stopAt - V.s - V.len / 2 + K.s0 - 0.3; if (g < gap) { gap = Math.max(0, g); lv = 0; } }
+      // xe máy: len sang bên khi bị chắn
+      if (V.kind === 'moto' && gap < 6 && V.v < 4 && rng() < dt * 2) {
+        const half = e.w / 2, tryLat = V.latGoal + (rng() < 0.5 ? -1.1 : 1.1);
+        const lo = e.one ? -half + 0.6 : 0.5, hi = half - 0.5;
+        if (tryLat > lo && tryLat < hi) V.latGoal = tryLat;
+      }
+      // vật cản đứng yên (người chơi / người đứng dưới lòng đường) quá 2,5 s: lách sang bên có chỗ, rồi về làn
+      const B = V.blk;
+      if (B && B.r != null && V.stuck > 2.5 && !V.dodge) {
+        const rx = B.x - V.x, rz = B.z - V.z, ld = -rx * V.hz + rz * V.hx;
+        const need = V.hw + B.r + 0.5;
+        const half = e.w / 2, lo = -half + V.hw + 0.3, hi = half - V.hw - 0.3;
+        const left = V.lat + ld - need, right = V.lat + ld + need;     // hai vị trí lách
+        const cand = [right, left].filter((x) => x >= lo && x <= hi).sort((a, b) => Math.abs(a - V.lat) - Math.abs(b - V.lat));
+        if (cand.length) { V.latGoal = cand[0]; V.dodge = 6; }
+      }
+      if (V.dodge) { V.dodge -= dt; if (V.dodge <= 0) { V.dodge = 0; V.latGoal = this.laneFor(V, e); } }
+      V.lat += (V.latGoal - V.lat) * Math.min(1, dt * (V.dodge ? 2.5 : 1.5));
+    }
+    // ---- gỡ kẹt giữa các xe: đối đầu thì cùng né phải; khoá nhau lâu thì xe số nhỏ hơn đi trước
+    if (V.ghost > 0) V.ghost -= dt;
+    const O = V.blk && V.blk.V;
+    if (O && V.stuck > 3) {
+      const opp = V.hx * O.hx + V.hz * O.hz < -0.5;
+      if (opp && V.state === 'drive' && !V.dodge) { V.latGoal = Math.min(e.w / 2 - V.hw - 0.1, V.lat + 1.2); V.dodge = 5; }
+      const mutual = O.blk && O.blk.V === V;
+      if ((mutual && V.stuck > 8 && V.id < O.id) || V.stuck > 22) { V.ghost = 2.5; V.stuck = 0; }
+    }
+    // ---- IDM
+    const v = V.v, dv = v - lv;
+    const sStar = K.s0 + Math.max(0, v * K.T + v * dv / (2 * Math.sqrt(K.amax * K.b)));
+    let a = K.amax * (1 - Math.pow(v / Math.max(0.5, v0), 4) - Math.pow(sStar / Math.max(0.05, gap), 2));
+    a = Math.max(-9, Math.min(K.amax, a));
+    V.v = Math.max(0, v + a * dt);
+    if (gap < 0.05) V.v = 0;
+    V.stuck = V.v < 0.3 && V.state !== 'dwell' ? V.stuck + dt : 0;
+    // kẹt lâu ở nút giao: nhích qua (tránh khoá chéo)
+    if (V.stuck > 8 && V.state === 'turn') V.v = 1.2;
+    if (V.state === 'dwell') { V.v = 0; V.dwell -= dt; if (V.dwell <= 0) { V.state = 'drive'; V.stopAt = null; } }
+    V.s += V.v * dt;
+    // ---- chuyển cạnh
+    if (V.state === 'drive') {
+      const n = this.endNode(V);
+      const back = Math.min(e.len * 0.4, net.stopBack(n, e.id));
+      if (V.s >= e.len - back) {
+        this.place(V);
+        if (!this.startTurn(V)) { V.lost = true; return; }
+      }
+    } else if (V.state === 'turn' && V.s >= V.turn.len) {
+      const T = V.turn;
+      V.e = T.e; V.dir = T.dir; V.s = T.s; V.lat = V.latGoal = T.lat; V.state = 'drive';
+      V.laneR = V.kind === 'moto' ? rng() : V.laneR;
+      V.latGoal = this.laneFor(V, V.e);
+    }
+    this.place(V);
+  }
+
+  busStop(V, e) {
+    if (V.stopAt != null || V.state !== 'drive') return;
+    for (const st of e.stops) {
+      if (V.visited.has(st)) continue;
+      const right = (V.dir > 0 && st.side > 0) || (V.dir < 0 && st.side < 0);
+      if (!right) continue;
+      const sAlong = V.dir > 0 ? st.s : e.len - st.s;
+      if (sAlong - V.s > 4 && sAlong - V.s < 70) {
+        V.stopAt = sAlong + V.len / 2 - 1; V.stopInfo = st;
+        V.latGoal = Math.max(1.4, e.w / 2 - 1.35);
+        return;
+      }
+    }
+  }
+
+  // đến điểm dừng: dừng 12 s, mở cửa, báo cho người chờ
+  animDoors(V, dt) {
+    if (V.state === 'drive' && V.stopAt != null && V.v < 0.05 && V.stopAt - V.s - V.len / 2 < 1.5) {
+      V.state = 'dwell'; V.dwell = 12; V.visited.add(V.stopInfo); V.plan = null;
+      this.ctx.onBusStop?.(V, V.stopInfo);
+    }
+    const open = V.state === 'dwell' && V.dwell > 1.6 && V.dwell < 11.4;
+    V.door += ((open ? 1 : 0) - V.door) * Math.min(1, dt * 3);
+    for (const d of V.doors) {
+      const sgn = d.k ? -1 : 1;
+      d.o.position.x = d.x - 0.09 * Math.min(1, V.door * 3);
+      d.o.position.z = d.z + sgn * 0.5 * V.door;
+    }
+  }
+
+  // vị trí cửa xe buýt (toạ độ thế giới) để người lên / xuống
+  doorWorld(V, which = 'door_m') {
+    const m = V.meta.doors?.[which];
+    if (!m) return { x: V.x, z: V.z };
+    const lx = m[0] - 0.9, lz = -m[1];
+    const c = Math.cos(V.yaw), s = Math.sin(V.yaw);
+    return { x: V.x + lx * c + lz * s, z: V.z - lx * s + lz * c };
+  }
+
+  // đẩy người chơi ra khỏi thân xe (hộp xoay)
+  pushOut(pos, r = 0.35) {
+    for (const V of this.list) {
+      if (V.loading) continue;
+      const rx = pos.x - V.x, rz = pos.z - V.z;
+      if (rx * rx + rz * rz > 64) continue;
+      const fx = V.hx, fz = V.hz;
+      const lf = rx * fx + rz * fz, ll = -rx * fz + rz * fx;
+      const hl = V.len / 2 + r, hw = V.hw + r;
+      if (Math.abs(lf) < hl && Math.abs(ll) < hw) {
+        const pf = hl - Math.abs(lf), pl = hw - Math.abs(ll);
+        if (pl < pf) { const d = Math.sign(ll || 1) * pl; pos.x += -fz * d; pos.z += fx * d; }
+        else { const d = Math.sign(lf || 1) * pf; pos.x += fx * d; pos.z += fz * d; }
+      }
+    }
+  }
+
+  count(kind) { return this.list.filter((V) => !V.loading && (!kind || V.kind === kind)).length; }
+}

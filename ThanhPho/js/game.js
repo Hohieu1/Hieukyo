@@ -21,6 +21,7 @@ import { FollowCam } from './camera/followCam.js';
 import { Hud } from './ui/hud.js';
 import { Touch } from './ui/touch.js';
 import { Maps } from './ui/maps.js';
+import { Population } from './traffic/population.js';
 
 // điểm xuất phát mặc định: bờ đông Hồ Gươm (gần phố Đinh Tiên Hoàng)
 const SPAWN = { x: 150, z: -40 };
@@ -76,6 +77,15 @@ export class Game {
     this.bindEvents();
     this.bindMenu();
     this.ctrl.place(SPAWN.x, 0, SPAWN.z, 0);
+    // dân cư + giao thông (thư viện 200 người, xe máy, ô tô, xe buýt); lỗi thì chơi tiếp không có NPC
+    try {
+      progress(0.6, 'Tải người dân và xe cộ…');
+      this.pop = await new Population({
+        scene: this.scene, renderer: r, city: this.city, col: this.col, low: this.settings.quality === 'low',
+        say: (t) => this.hud.toast(t, 3.5), base: globalThis.PEOPLE_BASE ?? new URL('../', import.meta.url).href,
+      }).init();
+      await this.pop.prepare(SPAWN.x, SPAWN.z);
+    } catch (e) { console.warn('không nạp được dân cư / giao thông', e); this.pop = null; }
     progress(0.62, 'Dựng phố quanh Hồ Gươm…');
     // nạp trước ô nơi xuất phát
     await this.waitChunks(SPAWN.x, SPAWN.z, (p) => progress(0.62 + p * 0.36, 'Dựng phố quanh Hồ Gươm…'));
@@ -244,6 +254,13 @@ export class Game {
       }
       if (n >= 6) this.acc = 0;
       if (this.cam.fp && this.ctrl.state === 'move' && this.ctrl.speed < 0.2) this.ctrl.yaw = this.cam.facingYaw, this.ctrl.apply();
+      if (this.pop) {
+        this.pop.update(dt, { px: this.ctrl.pos.x, pz: this.ctrl.pos.z, hour: this.sky.hour, camera: this.camera });
+        // không đi xuyên qua xe
+        const bx = this.ctrl.pos.x, bz = this.ctrl.pos.z;
+        this.pop.traffic.pushOut(this.ctrl.pos, 0.35);
+        if (bx !== this.ctrl.pos.x || bz !== this.ctrl.pos.z) this.ctrl.apply();
+      }
       this.hero.update(dt);
       this.sky.update(dt, this.ctrl.pos);
       this.city.setNight(this.sky.night);

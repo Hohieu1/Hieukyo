@@ -35,16 +35,21 @@ Mọi mô hình lặp lại được vẽ bằng InstancedMesh, chỉ trong bán
 | Cửa cuốn (mô hình) | 🟡 PH | rollershutter_door đã xử lý, chưa đặt |
 | Bó vỉa, rãnh nước, vạch kẻ đường | ✅ TD | Vạch theo bề rộng đường thật |
 
-## 3. Hàng quán (cần làm – khu phố mẫu trước)
-Quán trà đá (bàn nhựa thấp, ghế xanh/đỏ, cốc, bình trà, thùng đá) ⬜ · Xe bánh mì inox + tủ kính ⬜ · Cửa hàng kem (lấy cảm hứng, không dùng nhãn hiệu thật) ⬜ · Phở, bún chả, bún riêu, cà phê vỉa hè, tạp hoá, cơm bình dân, quầy hoa quả, xe hàng rong ⬜
+## 3. Hàng quán / hoạt động đường phố
+✅ Quán trà đá (bàn thấp, ghế nhựa đỏ/xanh, ấm, cốc trà, biển "TRÀ ĐÁ") · ✅ Xe bánh mì (tủ kính, bánh, bánh xe, biển chữ) · ✅ Nhà chờ xe buýt (mái, kính, ghế dài, biển "XE BUÝT") · ✅ Vạch sang đường ở nút giao · ✅ Đèn tín hiệu 3 bóng (`js/traffic/streetprops.js`, `signals.js`, dựng thủ tục).
+⬜ Phở, bún chả, cơm bình dân, quầy hoa quả, hàng rong.
 
-## 4. Phương tiện (cần làm)
-✅ Xe tay ga (TD, `models/env/moto.glb`, nhuộm màu từng chiếc) · ✅ Ô tô con sedan (TD, `car.glb`, vòm bánh cắt thật) · ⬜ Xe số, xe điện, xe ôm, xe ôm công nghệ (áo khoác màu chung, không dùng nhãn hiệu thật), xe buýt + bảng số tuyến + điểm dừng, taxi, ô tô, xe tải nhỏ, xe đạp, xe đạp điện ⬜
-(Poly Haven không có xe CC0 → tự dựng trong Blender bằng mặt cong, không dùng khối hộp.)
+## 4. Phương tiện (`models/vehicles/`, dựng bằng `tools/assets/vehicles2.py`, 5–8 nghìn tam giác/xe)
+✅ Xe số kiểu Wave, Sirius, Exciter · ✅ Xe tay ga kiểu Vision, Air Blade, Lead · ✅ Xe điện · ✅ Taxi, ô tô gia đình, ô tô công nghệ, xe tải giao hàng · ✅ Xe buýt 10,5 m (2 cửa bên phải mở trượt, kính, biển LED tuyến vẽ chữ khi chạy) · ✅ Giá đỡ điện thoại cho tài xế công nghệ.
+Hình dáng lấy cảm hứng từ các dòng xe phổ biến; **không dùng tên / logo thương hiệu thật**: màu sắc nhận diện hư cấu (taxi trắng/xanh lá, xe buýt vàng dải đỏ).
+⬜ Xe đạp, xe đạp điện.
 
-## 5. Người dân NPC (cần làm)
-Người đi làm, học sinh, sinh viên, người già, người bán hàng, nhân viên, tài xế xe ôm, shipper, người tập thể dục ⬜
-Dựng từ MakeHuman (CC0) với nhiều tỷ lệ cơ thể, khuôn mặt, trang phục; dùng chung bộ xương và hoạt ảnh của nhân vật chính.
+## 5. Người dân NPC — thư viện 200 người (`models/people/<id>.glb`, `data/people.json`)
+✅ 100 nam (M001–M100) + 100 nữ (F001–F100) dựng từ MakeHuman CC0 (`tools/people/`): khuôn mặt, dáng người, chiều cao, tóc, da, trang phục, giày dép, phụ kiện khác nhau (200 chữ ký cấu trúc khác nhau, không phải chỉ đổi màu áo).
+Nhóm: thanh niên, trưởng thành, trung niên, cao tuổi, văn phòng, lao động, bán hàng, tài xế, học sinh/sinh viên, tự do.
+Tài xế: 6 áo xanh lá (xe công nghệ), 6 áo vàng-đen (xe công nghệ), 4 xe ôm truyền thống — ba vai riêng trong AI.
+Mỗi người 2 mức chi tiết (≈10,5 nghìn / 3 nghìn tam giác), ~150 KB. Hoạt ảnh dùng chung (`people_anims_m/f.glb`): đứng, đi, đi kiểu người già, chạy, nói chuyện, nghe điện thoại, vẫy, nhìn quanh, ngồi ghế đẩu, ngồi uống trà, ngồi ghế, lái xe máy, ngồi sau, ngồi xe xem điện thoại, ngồi xe nghỉ.
+AI: `js/traffic/` — mạng đường từ OSM (`tools/hanoi/build_roads.py` → `data/hanoi/g_*.json`), xe chạy theo làn bên phải, đèn tín hiệu, giữ khoảng cách, xe buýt ghé điểm dừng; người đi bộ trên vỉa hè, sang đường ở vạch, chờ đèn, tránh nhau, ngồi quán, xếp hàng, chờ xe buýt lên/xuống; tài xế chờ khách, đón khách.
 
 ## 6. Âm thanh (cần làm)
 Còi, động cơ, xe buýt, tiếng nói, rao hàng, chuông xe đạp, nền đô thị ⬜ – âm thanh 3D theo khoảng cách (Web Audio).
