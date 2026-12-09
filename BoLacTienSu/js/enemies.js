@@ -183,7 +183,7 @@ export class Enemies {
         const sense = e.guard ? 22 : e.state === 'march' ? 14 : 26;
         let best = null, bd = sense;
         for (const v of g.villagers) {
-          if (!v.char.root.visible || v.captive) continue;
+          if (!v.char.root.visible || v.captive || v.mount) continue;
           const d = Math.hypot(v.pos.x - e.x, v.pos.z - e.z) - (this.isFighter(v) ? 3 : 0);
           if (d < bd) { bd = d; best = v; }
         }
@@ -259,6 +259,7 @@ export class Enemies {
     const g = this.game;
     const def = ARMORS[g.gear.armor].def * (v.job === 'warrior' ? 1 : 0.5);
     const dmg = e.atk * (0.75 + Math.random() * 0.5) * (1 - def);
+    if (v.mount) return this.hitPet(v.mount, e);
     if (v.isDino) return this.hitPet(v, e);
     if (v.captive) return;
     v.health -= dmg; v.bitten = 'raid'; v.killer = e.camp.name;
@@ -288,7 +289,9 @@ export class Enemies {
   }
   hitPet(p, e) {
     const g = this.game;
-    p.hp -= Math.max(1, Math.round(e.atk * 0.25));
+    // giáo đá khó xuyên da con to
+    const L = p.size || 4;
+    p.hp -= Math.max(0.5, e.atk * 0.25 * Math.min(1, Math.max(0.45, 4 / L)));
     p.angryAt = e;
     this.clash(e.x, e.z);
     if (p.hp <= 0) { g.dinos.kill(p); g.ui?.toast(`${g.dinos.label(p)} đã ngã xuống khi chiến đấu với ${e.camp.name}.`, 'bad'); e.target = null; }
@@ -400,12 +403,17 @@ export class Enemies {
     if (camp.destroyed) return g.ui.toast('Trại này đã bị phá huỷ', 'bad');
     const army = g.villagers.filter((v) => !v.isChild && v.job === 'warrior' && v.health > 55);
     if (!army.length) return g.ui.toast('Chưa có chiến binh khoẻ mạnh — xây Doanh trại và giao người làm chiến binh', 'bad');
+    // khủng long đã thuần, đủ lớn: chiến binh cưỡi đi đánh (con to nhất cho người khoẻ nhất)
+    const mounts = g.dinos.mounts();
+    army.sort((a, b) => b.health - a.health);
+    let rode = 0;
     army.forEach((v, i) => {
       v.stopTask(); v.clear(); v.asleep = false; v.char.root.visible = true; v.fighting = null;
       v.mission = camp; v.status = 'Hành quân tới ' + camp.name;
       v.updateLook();
+      if (mounts[i]) { g.dinos.mount(v, mounts[i], camp); rode++; }
     });
-    g.ui.toast(`${army.length} chiến binh lên đường tấn công ${camp.name}!`, 'good');
+    g.ui.toast(`${army.length} chiến binh lên đường tấn công ${camp.name}!${rode ? ` ${rode} người cưỡi khủng long đi trước.` : g.dinos.list.some((e) => e.tame) ? '' : ' (Có khủng long đã thuần thì chiến binh sẽ cưỡi đi đánh.)'}`, 'good');
     g.audio?.event('warhorn');
   }
   // gọi từ Villager.think khi đang có nhiệm vụ

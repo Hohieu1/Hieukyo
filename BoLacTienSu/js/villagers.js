@@ -112,6 +112,19 @@ export class Villager {
     if (this.revealT <= 0 && !this.asleep) { this.revealT = 0.5; FOW.reveal(this.pos.x, this.pos.z, this.job === 'scout' ? 16 : 10); }
 
     // hành động hiện tại
+    // đang cưỡi khủng long: ngồi trên lưng, theo con vật
+    if (this.mount) {
+      const e = this.mount;
+      if (!e.alive || e.dead) { this.mount = null; this.mission = null; }
+      else {
+        this.pos.set(e.x, g.dinos.seatY(e), e.z); this.heading = e.heading;
+        this.char.root.position.set(e.x, this.pos.y - 0.5 * this.char.root.scale.y, e.z);
+        this.char.root.rotation.y = e.heading;
+        this.char.anim = 'sit'; this.moving = false;
+        this.char.update(dt, 0);
+        return;
+      }
+    }
     if (this.ctrl) { g.fp.driveVillager(this, dt); this.char.update(dt, this.moving ? this.fpSpeed : 0); return; }
     if (!this.cur) {
       if (this.actions.length) this.start(this.actions.shift());

@@ -460,8 +460,10 @@ export class UI {
     const army = g.villagers.filter((v) => !v.isChild && v.job === 'warrior');
     const going = g.villagers.filter((v) => v.mission === c).length;
     return `<div class="kv"><dt>Sức mạnh</dt><dd>${'★'.repeat(c.strength)}${'☆'.repeat(5 - c.strength)}</dd><dt>Chiến binh</dt><dd>${c.warriors}/${c.max}</dd><dt>Khoảng cách</dt><dd>${dist} bước</dd>
-      <dt>Quân ta</dt><dd>${army.length} chiến binh · vũ khí ${WEAPONS[g.gear.weapon].name}, ${ARMORS[g.gear.armor].name}</dd>${going ? `<dt>Đang đánh</dt><dd>${going} chiến binh</dd>` : ''}</div>
-      <p class="note">Bọn chúng đột kích làng vào lúc chạng vạng. Phá trại để chấm dứt, thu vàng, đá quý và giải cứu người bị bắt. Trại mạnh cần nhiều chiến binh và vũ khí tốt.</p>
+      <dt>Quân ta</dt><dd>${army.length} chiến binh · vũ khí ${WEAPONS[g.gear.weapon].name}, ${ARMORS[g.gear.armor].name}</dd><dt>Kỵ binh</dt><dd>${(() => { const m = g.dinos.mounts(), n = Math.min(m.length, army.length); return n ? `${n} chiến binh sẽ cưỡi ${m.slice(0, n).map((e) => g.dinos.label(e)).join(', ')}` : m.length ? 'Có khủng long nhưng thiếu chiến binh để cưỡi' : 'Chưa có khủng long đã thuần đủ lớn để cưỡi'; })()}</dd>
+      ${(() => { const dz = g.dinos.list.filter((e) => e.foe === c && e.alive); return dz.length ? `<dt>Khủng long canh trại</dt><dd>${dz.map((e) => g.dinos.label(e).split(' của ')[0]).join(', ')}</dd>` : ''; })()}
+      ${going ? `<dt>Đang đánh</dt><dd>${going} chiến binh</dd>` : ''}</div>
+      <p class="note">Bọn chúng đột kích làng vào lúc chạng vạng. Phá trại để chấm dứt, thu vàng, đá quý và giải cứu người bị bắt. Trại mạnh cần nhiều chiến binh và vũ khí tốt. Chiến binh cưỡi khủng long đã thuần (con lớn quá nửa, không bay) đi trước; con to quật được nhiều tên một lúc. Phá trại thì khủng long canh trại quy phục bộ lạc mình.</p>
       <div class="row"><button class="btn bad big" style="flex:1" data-act="attack" data-id="${p.id}">Tấn công!</button><button class="btn" data-act="poifocus" data-id="${p.id}">Xem</button></div>`;
   }
   nodeInfo({ kind, n }) {
