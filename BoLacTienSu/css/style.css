@@ -203,11 +203,13 @@ body.avatar #res, body.avatar #eraBtn, body.avatar #speedBtn, body.avatar #tabs 
 #avHud .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 8px; transition: width .15s; }
 #avHud .bar span { position: absolute; left: 0; right: 0; top: 0; font-size: 11px; line-height: 15px; text-align: center; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
 #avHud .bar.hp { height: 18px; } #avHud .bar.hp span { line-height: 18px; font-size: 12px; font-weight: 700; }
+#avHud .bar.water i { background: #4aa8e8; }
+#avHud .bar.water.low i { background: #e85a4a; }
 #avHud .bar.hp i { background: linear-gradient(#ff6a5a, #c22a1a); } #avHud .bar.food i { background: #6cbf4a; } #avHud .bar.stam i { background: #e8c04a; }
 #avHud .bar.xp { height: 9px; } #avHud .bar.xp i { background: linear-gradient(90deg, #a46cff, #e0b0ff); } #avHud .bar.xp span { font-size: 9px; line-height: 9px; }
 #avHud .bar.hp.low { animation: avLow .7s infinite alternate; } @keyframes avLow { to { box-shadow: 0 0 10px #f33; } }
 #avHud #avState { color: #ffb080; font-size: 12px; min-height: 0; }
-#avHud .avTR { position: absolute; right: calc(var(--sa-r, 0px) + 10px); top: calc(var(--sa-t, 0px) + 62px); display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#avHud .avTR { position: absolute; right: calc(var(--sa-r, 0px) + 140px); top: calc(var(--sa-t, 0px) + 62px); display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 #avHud .avTR .btn { padding: 6px 10px; font-size: 13px; }
 #avHud #avWarn { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -10px); opacity: 0; transition: opacity .3s, transform .3s; background: #000c; color: #ffd27a; font-weight: 700; font-size: 16px; padding: 8px 16px; border-radius: 12px; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
 #avHud #avWarn.warn { color: #ff7a5a; border: 1px solid #ff5a3a88; }
@@ -258,3 +260,22 @@ body.avatar #res, body.avatar #eraBtn, body.avatar #speedBtn, body.avatar #tabs 
   #avHud .bar.hp { height: 16px; } #avHud .bar.hp span { line-height: 16px; }
   #avHud .bar { height: 13px; } #avHud .bar span { line-height: 13px; font-size: 10px; }
 }
+
+/* bản đồ nhỏ góc trên bên phải (thế giới mở) */
+#avHud .avMap { position: absolute; top: calc(var(--sa-t, 0px) + 6px); right: calc(var(--sa-r, 0px) + 8px); width: 124px; pointer-events: auto; touch-action: none; text-align: center; }
+#avHud .avMap canvas { width: 124px; height: 124px; display: block; border-radius: 50%; box-shadow: 0 2px 10px #0009; }
+#avHud .avMap span { display: inline-block; margin-top: 3px; font-size: 11px; color: #ffe2a8; background: #000a; padding: 1px 8px; border-radius: 8px; white-space: nowrap; }
+body.wild.avatar #top { display: none; }
+@media (max-height: 430px) {
+  #avHud .avMap, #avHud .avMap canvas { width: 104px; } #avHud .avMap canvas { height: 104px; }
+  #avHud .avTR { right: calc(var(--sa-r, 0px) + 118px); }
+}
+@media (pointer: coarse) { #avHud .avSide small { display: none; } }
+#avHud .avSide .btn { white-space: nowrap; }
+#avHud.swap .avSide { right: calc(var(--sa-r, 0px) + 140px); flex-wrap: wrap; }
+/* nút bay lên / xuống: cạnh cần di chuyển */
+#avHud .avFly { position: absolute; bottom: calc(var(--sa-b, 0px) + 14px); display: flex; gap: 10px; pointer-events: auto; }
+#avHud.swap .avFly { left: calc(var(--sa-l, 0px) + 196px); }
+#avHud:not(.swap) .avFly { right: calc(var(--sa-r, 0px) + 196px); }
+#avHud .avFly .btn { width: 58px; height: 58px; border-radius: 50%; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 18px; line-height: 1; touch-action: none; }
+#avHud .avFly .btn small { font-size: 10px; margin-top: 2px; display: block; }

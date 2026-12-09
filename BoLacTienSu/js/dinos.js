@@ -327,6 +327,7 @@ export class Dinos {
     UID = Math.max(UID, e.uid + 1);
     if (o.juv) e.juv = o.juv;
     e.sex = o.sex || (Math.random() < 0.5 ? 'm' : 'f');
+    e.thirst = Math.random() * 0.8;   // 0..1: tới 1 là khát, phải đi ra sông hồ uống
     e.breedCD = (this.game.simT || 0) + DAYLEN() * (0.3 + Math.random() * 1.5);   // mùa sinh sản lệch nhau, không đẻ cùng lúc
     if (!e.tame && !o.foe && !o.raider) { setLevel(e, o.lv ?? wildLevel(e.home.x, e.home.z)); if (o.hp != null) e.hp = Math.min(e.maxHp, o.hp); }
     if (e.air) { e.alt = 14 + Math.random() * 16; e.orbA = Math.random() * 6.28; e.orbR = 18 + Math.random() * 30; e.airT = 30 + Math.random() * 60; }
@@ -569,6 +570,8 @@ export class Dinos {
   // khủng long hoang dã nhìn thấy người chơi đang hoá thân: đủ mạnh (tính cả bầy) thì săn, yếu hơn nhiều thì bỏ chạy
   senseAvatar(e, dt, av) {
     if (e.avIgnore > 0) { e.avIgnore -= dt; return; }
+    // cá sấu rình ở mép nước: ai cúi xuống uống nước gần đó là bị đớp
+    if (SPEC[e.sp].aquatic && av.drinking && !(av.stealthT > 0) && Math.hypot(av.x - e.x, av.z - e.z) < 24 && !e.angryAt && this.effL(e) > this.effL(av) * 0.5) { this.aggroAv(e, av, []); return; }
     e.avScan = (e.avScan ?? Math.random() * 0.5) - dt;
     if (e.avScan > 0) return;
     e.avScan = 0.5;
@@ -820,6 +823,7 @@ export class Dinos {
       else if (e.tame) speed = this.petAI(e, edt);
       else if (e.foe) speed = this.foeAI(e, edt);
       else if (e.mother && e.juv && (speed = this.kidAI(e, edt)) !== null) { /* con non theo mẹ */ }
+      else if (e.thirst > 1 && !e.tame && !e.foe && !e.raider && !S.aquatic && !S.fly && (speed = this.drinkAI(e, edt)) !== null) { /* đi uống nước */ }
       else if (e.love && (speed = this.loveAI(e, edt)) !== null) { /* tán tỉnh, đẻ trứng, giữ tổ */ }
       else if (S.fly) speed = this.flyAI(e, edt);
       else if (S.kind === 'predator') speed = this.predAI(e, edt);
@@ -1123,6 +1127,11 @@ export class Dinos {
     // đói thì săn con mồi: khủng long ăn cỏ nhỏ hơn, hươu, lợn rừng
     e.hunger = (e.hunger || 0) + dt;
     if (e.prey && (!e.prey.alive || Math.hypot(e.prey.x - e.x, e.prey.z - e.z) > 50)) e.prey = null;
+    // cá sấu: phục kích con đang cúi uống nước ở bờ
+    if (S.aquatic && !e.prey && (e.hunger || 0) > 25) {
+      const myL = this.effL(e);
+      for (const p of this.list) if (p.drinking && p.alive && !p.dead && !p.tame && p !== e && !SPEC[p.sp].aquatic && this.effL(p) < myL * 1.6 && Math.abs(p.x - e.x) < 24 && Math.abs(p.z - e.z) < 24) { e.prey = p; e.hunger = 50; this.call(e, 'angry'); break; }
+    }
     if (!e.prey && e.hunger > 70 && !e.raider && !S.aquatic) {
       e.hunger = 50;
       let best = null, bd = 40 * 40;
@@ -1836,9 +1845,58 @@ export class Dinos {
     if (!e.target) { e.anim = (this.game.simT + e.uid) % 10 < 5 && S.kind === 'herb' ? 'eat' : 'idle'; return 0; }
     return S.walk;
   }
+  // ---------------- Khát nước ----------------
+  // điểm bờ gần nhất có nước: { x, z (chỗ đứng trên bờ), wx, wz (mặt nước) }
+  waterNear(x, z, R = 420) {
+    const w = this.world, nav = this.game.nav;
+    for (let r = 6; r <= R; r += 6) {
+      const n = Math.max(12, Math.round(r / 3)), a0 = Math.random() * 6.28;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + i / n * 6.28, wx = x + Math.cos(a) * r, wz = z + Math.sin(a) * r;
+        if (w.h(wx, wz) > 0.02 || w.h(wx, wz) < -40) continue;
+        // lùi dần về phía mình tới chỗ đất khô đứng được
+        for (let k = 1; k < 30; k++) {
+          const bx = wx - Math.cos(a) * k, bz = wz - Math.sin(a) * k;
+          if (w.h(bx, bz) >= 0.12 && nav.walkable(bx, bz)) return { x: bx, z: bz, wx: wx - Math.cos(a) * (k - 1.5), wz: wz - Math.sin(a) * (k - 1.5) };
+        }
+      }
+    }
+    return null;
+  }
+  drinkAI(e, dt) {
+    const S = SPEC[e.sp];
+    if (!this.calm(e) || e.love?.stage === 'nest') { e.drinking = false; return null; }
+    if (!e.drinkAt) {
+      // cả đàn đi chung một bến nước
+      const mate = this.list.find((p) => p !== e && p.drinkAt && p.home === e.home && p.alive);
+      e.drinkAt = mate ? { ...mate.drinkAt, x: mate.drinkAt.x + (Math.random() - 0.5) * 4, z: mate.drinkAt.z + (Math.random() - 0.5) * 4 } : this.waterNear(e.x, e.z);
+      if (!e.drinkAt) { e.thirst = 0.6; return null; }
+      e.drinkT = 0;
+    }
+    const p = e.drinkAt, d = Math.hypot(p.x - e.x, p.z - e.z);
+    if (d > 2 + e.r * 0.5 && e.drinkT === 0) {
+      e.drinking = false;
+      e.walkWater = (e.walkWater || 0) + dt;
+      if (e.walkWater > 120) { e.drinkAt = null; e.walkWater = 0; e.thirst = 0.6; return null; }   // đi mãi không tới: thôi
+      e.target = { x: p.x, z: p.z }; e.anim = 'walk';
+      return S.walk * 1.4;
+    }
+    e.target = null; e.walkWater = 0;
+    e.heading += ang(Math.atan2(p.wx - e.x, p.wz - e.z) - e.heading) * Math.min(1, dt * 3);
+    e.drinking = true; e.anim = 'eat';
+    e.drinkT += dt;
+    if (e.drinkT > 7) { e.thirst = 0; e.drinkAt = null; e.drinking = false; e.drinkT = 0; }
+    return 0;
+  }
   tickSlow(dt) {
     const g = this.game;
     this.breed(dt); this.grow(dt);
+    // muông thú khát dần: 2–3 ngày phải ra sông hồ uống một lần
+    for (const e of this.list) {
+      if (e.tame || e.avatar || !e.alive || SPEC[e.sp].aquatic || SPEC[e.sp].fly) continue;
+      e.thirst = (e.thirst || 0) + dt / (DAYLEN() * (2 + (e.uid % 10) / 10));
+      if (e.drinking && e.thirst <= 1 && !e.drinkAt) e.drinking = false;
+    }
     for (const e of this.list) e.hunters = 0;
     for (const v of g.villagers) if (v.party && v.party.alive) v.party.hunters++; else v.party = null;
     let told = false;

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { DINOS } from './dinodata.js';
 import { DINO_SPEC as SPEC, setLevel, MAX_LV, ADULT_LV } from './dinos.js';
+import { WORLD, HALF } from './config.js';
 
 const ang = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const _v = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Vector3();
@@ -179,7 +180,7 @@ export class Avatar {
     if (this.obj) this.leave(true);
     this.obj = e; e.avatar = true; e.ctrl = true;
     e.target = null; e.angryAt = null; e.prey = null; e.rest = 0; e.flee = 0; e.angry = null;
-    e.food ??= 70; e.stam = 100;
+    e.food ??= 70; e.water ??= 80; e.stam = 100; e.perch = null;
     this.kit = kitOf(e.sp);
     this.cds = [0, 0, 0, 0, 0, 0];
     const P = this.profOf(e.sp);
@@ -206,7 +207,7 @@ export class Avatar {
     if (!e) return;
     this.fpBody(e, false);
     e.avatar = false; e.ctrl = false; e.hideBody = false; e.stealthT = 0; e.sub = false;
-    e.hero = 1; e.grows = false; e.cover = 0; setLevel(e, e.lv || 1);
+    e.hero = 1; e.grows = false; e.cover = 0; e.perch = null; e.drinking = false; setLevel(e, e.lv || 1);
     this.stalk = false;
     if (e.air && !SPEC[e.sp].fly) e.air = false;
     this.obj = null;
@@ -273,14 +274,15 @@ export class Avatar {
     h.innerHTML = `<div class="avHurt"></div><div id="avPlates"></div>
       <div class="avPanel"><div class="avHead"><b id="avName"></b><span class="lv" id="avLv"></span></div><div class="stage" id="avStage"></div>
         <div class="bar hp"><i></i><span></span></div><div class="bar stam"><i></i><span></span></div>
-        <div class="bar food"><i></i><span></span></div><div class="bar xp"><i></i><span></span></div><div id="avState"></div></div>
+        <div class="bar food"><i></i><span></span></div><div class="bar water"><i></i><span></span></div><div class="bar xp"><i></i><span></span></div><div id="avState"></div></div>
       <div class="avTR">${g.canFull ? '<button class="btn" id="avFull" title="Toàn màn hình">⛶</button>' : ''}<button class="btn" id="avView"></button><button class="btn" id="avSwap">⇄ Đổi tay</button>${this.g.wild ? '<button class="btn" id="avPickB">Đổi loài</button><button class="btn" id="avMenu">☰</button>' : '<button class="btn bad" id="avExit">Về làng ✕</button>'}</div>
       <div id="avWarn"></div>
+      <div class="avMap" id="avMap"><canvas id="avMapC" width="240" height="240"></canvas><span id="avMapT"></span></div>
       <div class="fpCross"></div>
       <div class="avPad" id="avPad"><div class="fpJoy" id="avJoy"><i id="avKnob"></i></div></div>
       <div class="avSkills">${skills}</div>
-      <div class="avSide"><button class="btn" id="avEat">Ăn (F)</button><button class="btn" id="avRun">Chạy</button><button class="btn" id="avStalk">Rình (C)</button>${S.fly ? '<button class="btn" id="avUp">Lên (Q)</button><button class="btn" id="avDown">Xuống (Z)</button>' : ''}</div>
-      <div class="fpHelp" id="avHelp">${g.mobile ? 'Chạm vùng bên kia để di chuyển · Kéo màn hình: xoay nhìn' : `WASD: đi · Shift: chạy · Space: đánh · 1–5: chiêu đặc biệt · F: ăn · C: rình mồi · V: góc nhìn · Kéo / lăn chuột: xoay, thu phóng${S.fly ? ' · Q/Z: lên/xuống' : ''}`}</div>`;
+      <div class="avSide"><button class="btn" id="avEat">Ăn / Uống <small>(F)</small></button>${S.fly ? '<button class="btn" id="avPerch">Đậu cây <small>(E)</small></button>' : ''}<button class="btn" id="avRun">Chạy</button><button class="btn" id="avStalk">Rình <small>(C)</small></button></div>${S.fly ? '<div class="avFly"><button class="btn" id="avUp">▲<small>Lên</small></button><button class="btn" id="avDown">▼<small>Xuống</small></button></div>' : ''}
+      <div class="fpHelp" id="avHelp">${g.mobile ? 'Chạm vùng bên kia để di chuyển · Kéo màn hình: xoay nhìn' : `WASD: đi · Shift: chạy · Space: đánh · 1–5: chiêu đặc biệt · F: ăn / uống · C: rình mồi${S.fly ? ' · E: đậu cây' : ''} · V: góc nhìn · Kéo / lăn chuột: xoay, thu phóng${S.fly ? ' · Q/Z: lên/xuống' : ''}`}</div>`;
     document.getElementById('hud').appendChild(h);
     this.hud = h;
     const $ = (id) => h.querySelector('#' + id);
@@ -293,6 +295,9 @@ export class Avatar {
     }
     $('avSwap').onclick = () => { this.swap = !this.swap; h.classList.toggle('swap', this.swap); try { localStorage.setItem(PROF_KEY + '.sw2', this.swap ? '1' : '0'); } catch (er) { /* */ } };
     $('avEat').onclick = () => this.eat();
+    if (S.fly) $('avPerch').onclick = () => this.perchToggle();
+    // bản đồ nhỏ: chạm để đổi tầm nhìn gần / xa / cả đảo
+    $('avMap').onpointerdown = (ev) => { ev.stopPropagation(); this.mapZ = ((this.mapZ || 0) + 1) % 3; this.mapT = 0; };
     $('avRun').onclick = () => { this.runOn = !this.runOn; $('avRun').classList.toggle('ok', this.runOn); if (this.runOn && this.stalk) this.setStalk(false); };
     $('avStalk').onclick = () => this.setStalk(!this.stalk);
     $('avStalk').classList.toggle('ok', !!this.stalk);
@@ -336,12 +341,14 @@ export class Avatar {
     $('#avName').textContent = DINOS[e.sp].name;
     $('#avLv').textContent = `Cấp ${P.lv}`;
     $('#avStage').textContent = `${stageOf(e)} · dài ${(this.L(e)).toFixed(1)} m`;
-    $('#avState').textContent = [e.stunT > 0 ? 'Choáng!' : '', e.stealthT > 0 && !e.sub ? 'Đang rình' : '', e.cover > 0.4 ? 'Đang ẩn nấp' : '', e.sub ? 'Đang lặn' : '', e.guardT > 0 ? 'Thủ thế' : '', e.bleed ? 'Chảy máu' : '', e.food < 15 ? 'Đói lả!' : ''].filter(Boolean).join(' · ');
-    $('#avView').textContent = this.view === 1 ? 'Góc nhìn 3 (V)' : 'Góc nhìn 1 (V)';
+    $('#avState').textContent = [e.stunT > 0 ? 'Choáng!' : '', e.stealthT > 0 && !e.sub ? 'Đang rình' : '', e.cover > 0.4 ? 'Đang ẩn nấp' : '', e.sub ? 'Đang lặn' : '', e.guardT > 0 ? 'Thủ thế' : '', e.bleed ? 'Chảy máu' : '', e.food < 15 ? 'Đói lả!' : '', e.water < 15 ? 'Khát khô!' : '', e.perch ? 'Đang đậu trên cây' : '', e.drinking ? 'Đang uống nước' : ''].filter(Boolean).join(' · ');
+    $('#avView').textContent = (this.view === 1 ? 'Góc nhìn 3' : 'Góc nhìn 1') + (this.g.mobile ? '' : ' (V)');
     const bar = (c, v, max, txt) => { $(`.bar.${c} i`).style.width = Math.max(0, Math.min(100, v / max * 100)) + '%'; $(`.bar.${c} span`).textContent = txt; };
     bar('hp', e.hp, e.maxHp, `Máu ${Math.ceil(e.hp * HPX)} / ${Math.round(e.maxHp * HPX)}`);
     bar('stam', e.stam, 100, `Thể lực ${Math.round(e.stam)}`);
     bar('food', e.food, 100, `No ${Math.round(e.food)}`);
+    bar('water', e.water, 100, `Nước ${Math.round(e.water)}`);
+    h.querySelector('.bar.water').classList.toggle('low', e.water < 20);
     bar('xp', P.lv >= MAX_LV ? 1 : P.xp, P.lv >= MAX_LV ? 1 : need, P.lv >= MAX_LV ? 'Cấp tối đa' : `KN ${P.xp} / ${need}`);
     h.querySelector('.bar.hp').classList.toggle('low', e.hp < e.maxHp * 0.3);
     h.querySelectorAll('.sk').forEach((b, i) => {
@@ -352,7 +359,62 @@ export class Avatar {
     });
   }
   // bảng tên + cấp + máu trên đầu các con quanh mình
+  // ảnh nền bản đồ (một lần): nước, cát, cỏ, rừng, núi
+  mapBase() {
+    if (this._mapBase) return this._mapBase;
+    const w = this.g.world, M = WORLD / 4, GW = w.G + 1, step = 2, c = document.createElement('canvas');
+    c.width = c.height = M;
+    const x = c.getContext('2d'), img = x.createImageData(M, M);
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+      const h = w.hgrid[Math.min(GW - 1, j * step) * GW + Math.min(GW - 1, i * step)], k = (j * M + i) * 4;
+      let col;
+      if (h < -2.5) col = [34, 84, 132]; else if (h < 0.05) col = [58, 130, 178]; else if (h < 0.8) col = [205, 190, 135]; else if (h > 24) col = [236, 238, 240]; else if (h > 11) col = [128, 120, 110];
+      else { const f = w.forestDensity(i * 4 - HALF, j * 4 - HALF); col = [96 - f * 56, 152 - f * 50, 62 - f * 24]; }
+      img.data[k] = col[0]; img.data[k + 1] = col[1]; img.data[k + 2] = col[2]; img.data[k + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    return (this._mapBase = c);
+  }
+  drawMap() {
+    const g = this.g, e = this.obj, cv = this.hud?.querySelector('#avMapC');
+    if (!cv || !e) return;
+    const ctx = cv.getContext('2d'), W = cv.width, base = this.mapBase(), M = base.width;
+    const view = [180, 480, WORLD][this.mapZ || 0];            // bề rộng vùng nhìn (m)
+    const cx = (this.mapZ || 0) === 2 ? 0 : e.x, cz = (this.mapZ || 0) === 2 ? 0 : e.z, sc = W / view;
+    ctx.save();
+    ctx.clearRect(0, 0, W, W);
+    ctx.beginPath(); ctx.arc(W / 2, W / 2, W / 2 - 2, 0, 7); ctx.clip();
+    ctx.fillStyle = '#1d3a52'; ctx.fillRect(0, 0, W, W);
+    const k = M / WORLD;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(base, (cx - view / 2 + HALF) * k, (cz - view / 2 + HALF) * k, view * k, view * k, 0, 0, W, W);
+    const PX = (x) => W / 2 + (x - cx) * sc, PZ = (z) => W / 2 + (z - cz) * sc;
+    const myL = g.dinos.effL(e), dot = (this.mapZ || 0) === 2 ? 2.2 : 3.4;
+    for (const x of g.dinos.list) {
+      if (x === e || !x.alive || x.dead) continue;
+      const px = PX(x.x), pz = PZ(x.z);
+      if (px < 0 || pz < 0 || px > W || pz > W) continue;
+      const S = SPEC[x.sp], danger = x.angryAt === e || (S.kind === 'predator' && g.dinos.effL(x) > myL * 0.7);
+      ctx.fillStyle = x.angryAt === e ? '#ff3b2a' : danger ? '#ff9a4a' : x.sp === e.sp ? '#9fe0ff' : S.fly ? '#d7c6ff' : '#f2e6a0';
+      ctx.beginPath(); ctx.arc(px, pz, dot * (x.juv ? 0.7 : 1), 0, 7); ctx.fill();
+    }
+    for (const n of g.dinos.nests) if (n.eggs >= 1) { const px = PX(n.x), pz = PZ(n.z); if (px > 0 && pz > 0 && px < W && pz < W) { ctx.fillStyle = '#fff3cf'; ctx.fillRect(px - 2, pz - 2, 4, 4); } }
+    if (this.spawnPt) { const px = PX(this.spawnPt.x), pz = PZ(this.spawnPt.z); ctx.strokeStyle = '#7dff9a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, pz, 5, 0, 7); ctx.stroke(); }
+    // mình: mũi tên theo hướng mặt
+    const px = PX(e.x), pz = PZ(e.z), a = e.heading;
+    ctx.translate(px, pz); ctx.rotate(-a + Math.PI);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 3); ctx.lineTo(-6, 7); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#ffe2a8aa'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(W / 2, W / 2, W / 2 - 2, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#ffe2a8'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('B', W / 2, 22);
+    const env = g.env, hh = Math.floor(env.hour), mm = Math.floor((env.hour - hh) * 6) * 10;
+    const t = this.hud.querySelector('#avMapT'), txt = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · Ngày ${env.day}`;
+    if (t.textContent !== txt) t.textContent = txt;
+  }
   drawPlates() {
+    this.mapT = (this.mapT || 0) - 1;
+    if (this.mapT <= 0) { this.mapT = 8; this.drawMap(); }
     const g = this.g, e = this.obj, box = this.hud?.querySelector('#avPlates');
     if (!box || !e) return;
     const cam = g.camera, W = innerWidth, H = innerHeight, list = [];
@@ -410,6 +472,7 @@ export class Avatar {
     if (k.has('f')) { k.delete('f'); this.eat(); }
     if (k.has('v')) { k.delete('v'); this.toggleView(); }
     if (k.has('c')) { k.delete('c'); this.setStalk(!this.stalk); }
+    if (k.has('e')) { k.delete('e'); if (SPEC[this.obj.sp].fly) this.perchToggle(); }
     if (k.has('shift') && this.stalk) this.setStalk(false);
     let climb = this.climb || 0;
     if (k.has('q')) climb = 1; if (k.has('z')) climb = -1;
@@ -425,6 +488,11 @@ export class Avatar {
     // đói, thể lực, hồi máu
     e.food = Math.max(0, e.food - dt * (0.12 + S.L * 0.004));
     if (e.food <= 0) { e.hp -= dt * 0.4; if (e.hp <= 0) { g.dinos.kill(e); return 0; } }
+    // khát: khoảng 2,5 ngày phải ra sông hồ uống một lần (cá sấu ở dưới nước thì tự đủ nước)
+    if (S.aquatic && w.h(e.x, e.z) < 0.05) e.water = Math.min(100, e.water + dt * 8);
+    else e.water = Math.max(0, e.water - dt * 100 / (240 * 2.5));
+    if (e.water <= 0) { e.hp -= dt * e.maxHp * 0.004; if (e.hp <= 0) { g.dinos.kill(e); return 0; } }
+    if (!this.act) e.drinking = false;
     else if (e.food > 45 && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + dt * e.maxHp * 0.006);
     for (let i = 0; i < 6; i++) this.cds[i] = Math.max(0, this.cds[i] - dt);
     for (const k of ['stealthT', 'guardT', 'hasteT', 'sprintT', 'graceT']) if (e[k] > 0) e[k] = Math.max(0, e[k] - dt);
@@ -442,6 +510,12 @@ export class Avatar {
     const water = w.h(e.x, e.z) < 0.05;
     const inWater = S.aquatic && water;
     if (!inWater && e.sub) { e.sub = false; e.stealthT = 0; }
+    // đậu trên ngọn cây: thú săn dưới đất không với tới; đi / bấm Lên là bay đi
+    if (e.perch) {
+      const t = e.perch;
+      if (!t.alive || inp.m > 0.3 || inp.climb > 0) { this.perchToggle(); }
+      else { e.x = t.x; e.z = t.z; e.alt = this.treeTop(t); e.air = true; e.anim = 'idle'; e.bank = 0; e.stam = Math.min(100, e.stam + dt * 12); return 0; }
+    }
     // bay: bấm Lên (Q) khi đang đứng đất là cất cánh luôn
     if (S.fly && !e.air && inp.climb > 0 && !this.act) this.toggleFly(e);
     if (S.fly) {
@@ -667,6 +741,19 @@ export class Avatar {
     }
     g.floatText({ x: e.x, z: e.z }, n ? `${n} đồng loại tới giúp!` : 'Không có đồng loại gần đây', n ? '#ffd27a' : '#ccc');
   }
+  // độ cao ngọn cây (theo kiểu cây và cỡ cây)
+  treeTop(t) { return [5.6, 5.6, 9.8, 6.0][t.kind] * t.s * (t.grow ?? 1) * 0.92; }
+  perchToggle() {
+    const e = this.obj, g = this.g;
+    if (!e || !SPEC[e.sp].fly) return;
+    if (e.perch) { e.perch = null; e.air = true; e.alt += 1.5; g.floatText({ x: e.x, z: e.z }, 'Rời cành', '#9fd'); return; }
+    let best = null, bd = 9 + (e.air ? e.alt * 0.6 : 0);
+    g.world.treeHash.query(e.x, e.z, bd, (t) => { if (!t.alive) return; const d = Math.hypot(t.x - e.x, t.z - e.z); if (d < bd) { bd = d; best = t; } });
+    if (!best) return g.floatText({ x: e.x, z: e.z }, 'Không có cây gần đây', '#ccc');
+    this.act = null; e.perch = best; e.air = true; e.x = best.x; e.z = best.z; e.alt = this.treeTop(best);
+    if (this.stalk) this.setStalk(false);
+    g.floatText({ x: e.x, z: e.z }, 'Đậu trên cây — an toàn', '#9fd');
+  }
   toggleFly(e) {
     if (e.air) { e.air = false; e.alt = 0; this.g.floatText({ x: e.x, z: e.z }, 'Hạ cánh', '#9fd'); return; }
     if (e.stam < 15) return false;
@@ -777,9 +864,36 @@ export class Avatar {
     if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * n / 300);
     this.g.floatText({ x: e.x, z: e.z }, `${msg} +${Math.round(n)}`, '#9f9');
   }
+  // chỗ nước ngay trước mặt / dưới chân
+  waterFront(e) {
+    const w = this.g.world, R = this.reach(e) + 2;
+    for (const k of [0, 0.5, 1]) for (const a of [0, -0.6, 0.6]) { const x = e.x + Math.sin(e.heading + a) * R * k, z = e.z + Math.cos(e.heading + a) * R * k; if (w.h(x, z) < 0.05) return { x, z }; }
+    return null;
+  }
+  drink() {
+    const e = this.obj, g = this.g;
+    const wp = this.waterFront(e);
+    if (!wp) return false;
+    if (e.water >= 99) { g.floatText({ x: e.x, z: e.z }, 'Không khát', '#ccc'); return true; }
+    e.heading = Math.atan2(wp.x - e.x, wp.z - e.z);
+    let tt = 0;
+    e.anim = 'eat';
+    this.act = (ee, dt, inp) => {
+      if (inp.m > 0.3 || this.queue >= 0) { ee.drinking = false; return; }
+      tt += dt; ee.anim = 'eat'; ee.drinking = true;
+      ee.water = Math.min(100, ee.water + 14 * dt);
+      if (ee.water >= 100 || tt > 10) { ee.drinking = false; return; }
+      return 0;
+    };
+    g.floatText({ x: e.x, z: e.z }, 'Uống nước', '#7ac8ff');
+    return true;
+  }
   eat() {
     const e = this.obj, g = this.g, S = SPEC[e.sp], w = g.world;
     if (!e || this.act) return;
+    if (e.perch) return g.floatText({ x: e.x, z: e.z }, 'Đang đậu trên cây', '#ccc');
+    // đứng sát mép nước: khát hơn đói thì uống trước
+    if (this.waterFront(e) && (e.water < 99 && (e.water <= e.food || e.food >= 99))) { this.drink(); return; }
     if (e.food >= 99) return g.floatText({ x: e.x, z: e.z }, 'No rồi', '#ccc');
     const meat = S.kind !== 'herb';
     let src = null, kind = '';
@@ -803,6 +917,7 @@ export class Avatar {
       for (const x of g.dinos.list) if (x.dead && x.carcass !== false && x !== e) { const d = Math.hypot(x.x - e.x, x.z - e.z) - x.r; if (d < bd) { bd = d; src = x; } }
       if (src) kind = 'carcass';
       else if ((S.fly || S.aquatic || DINOS[e.sp].diet === 'cá') && w.h(e.x + Math.sin(e.heading) * this.reach(e), e.z + Math.cos(e.heading) * this.reach(e)) < 0.05) kind = 'fish';
+      if (!kind && e.water < 99 && this.drink()) return;
       if (!kind) return g.floatText({ x: e.x, z: e.z }, S.fly ? 'Bay ra mặt nước bắt cá hoặc săn mồi nhỏ' : 'Không có xác để ăn — đi săn đi!', '#ccc');
     } else kind = 'grass';
     let tt = 0;
