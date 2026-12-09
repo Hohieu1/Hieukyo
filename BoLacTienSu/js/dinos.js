@@ -579,6 +579,7 @@ export class Dinos {
     const d = Math.hypot(av.x - e.x, av.z - e.z), le = this.effL(e);
     let R = S.kind === 'predator' ? S.sense * 1.4 + le : 10 + le * 1.5;
     if (av.stealthT > 0 || av.sub) R *= 0.3;
+    if (av.cover > 0) R *= 1 - 0.65 * av.cover * (av.stealthT > 0 ? 1 : 0.5);   // nấp trong cỏ cao, sau bụi, tảng đá
     if (S.kind === 'predator' && g.env.isNight) R *= 1.25;
     if (d > R) return;
     const pw = (x) => this.effL(x) ** 1.5 * (1 + 0.06 * ((x.lv || 1) - 1)) * (0.4 + 0.6 * x.hp / x.maxHp);

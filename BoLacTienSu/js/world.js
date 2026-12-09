@@ -526,12 +526,15 @@ export class World {
       if (y < 0.5 || Math.hypot(x, z) < 21) continue;
       const mountain = y > 9 || s > 0.5;
       if (R() < (mountain ? 0.5 : 0.07)) rockSpots.push([x, z, y]);
+      // tảng đá lớn rải trên đồng cỏ, ven rừng: chỗ nấp rình mồi
+      else if (!mountain && y < 14 && R() < 0.1) rockSpots.push([x, z, y, undefined, 1]);
     }
     for (let k = 0; k < 2200 * area; k++) {
       const x = (R() - 0.5) * (WORLD - 20), z = (R() - 0.5) * (WORLD - 20);
       const y = this.h(x, z), fd = this.forestDensity(x, z);
       if (y < 0.8 || y > 14 || this.slope(x, z) > 0.5 || Math.hypot(x, z) < 19) continue;
-      if (fd > 0.02 && fd < 0.4 && R() < 0.25) bushSpots.push([x, z, y]);
+      if (fd > 0.02 && fd < 0.4 && R() < 0.45) bushSpots.push([x, z, y]);
+      else if (R() < 0.08) bushSpots.push([x, z, y]);   // bụi lẻ giữa đồng cỏ
     }
     // Mỏ khoáng sản: đồng và sắt ở chân núi (5 mỏ gần làng như cũ + nhiều mỏ ở vùng xa)
     const ore = (cx, cz, n, type) => {
@@ -615,8 +618,8 @@ export class World {
     geo.computeVertexNormals();
     const mat = new THREE.MeshLambertMaterial({ flatShading: true });
     patchFOW(mat);
-    spots.forEach(([x, z, y, type], i) => {
-      const r = { id: i, x, z, y, s: type ? 0.8 + R() * 0.4 : 0.5 + R() * 1.1, rot: R() * 6.28, type: type || 'stone', alive: true };
+    spots.forEach(([x, z, y, type, big], i) => {
+      const r = { id: i, x, z, y, s: type ? 0.8 + R() * 0.4 : big ? 1.8 + R() * 1.8 : 0.5 + R() * 1.1, big: !!big, rot: R() * 6.28, type: type || 'stone', alive: true };
       r.amount = r.max = r.type === 'stone' ? Math.round(45 + r.s * 30) : r.type === 'gold' ? 50 : 70;
       this.rocks.push(r); this.rockHash.add(r);
     });
@@ -698,9 +701,22 @@ export class World {
       if (Math.hypot(cx - target.x, cz - target.z) > R + 90) { if (m) { this.scene.remove(m); m.dispose(); } this.grassChunks.delete(key); }
     }
   }
+  // 0..1: độ dày cỏ cao ở một điểm
+  tallGrass(x, z) {
+    const y = this.h(x, z);
+    if (y < 0.7 || y > 12) return 0;
+    return Math.max(0, Math.min(1, (this.moist.fbm(x * 0.012 + 40, z * 0.012 - 13, 2) - 0.05) * 3.5));
+  }
+  // 0..1: chỗ nấp quanh một điểm (cỏ cao, bụi, tảng đá, rừng rậm) để rình mồi
+  cover(x, z) {
+    let c = Math.max(this.tallGrass(x, z) * 0.8, Math.min(0.7, this.forestDensity(x, z) * 1.2));
+    this.bushHash.query(x, z, 3, (b) => { if (b.alive && Math.hypot(b.x - x, b.z - z) < 2.2 * b.s + 0.8) c = Math.max(c, 0.75); });
+    this.rockHash.query(x, z, 6, (k) => { if (k.alive && Math.hypot(k.x - x, k.z - z) < k.s * 1.4 + 1) c = Math.max(c, k.s > 1.5 ? 0.85 : 0.5); });
+    return c;
+  }
   makeGrassChunk(i, j, GC) {
     const R = mulberry32(i * 7919 + j * 104729 + 17), spots = [];
-    const n = this.low ? 300 : 620;
+    const n = this.low ? 520 : 1100;
     for (let k = 0; k < n; k++) {
       const x = i * GC - HALF + R() * GC, z = j * GC - HALF + R() * GC;
       const y = this.h(x, z);
@@ -712,8 +728,10 @@ export class World {
     const c = new THREE.Color();
     spots.forEach(([x, z, y], k) => {
       _Q.setFromAxisAngle(_Y, R() * 6.28);
-      const s = 0.4 + R() * 0.45;
-      _M.compose(_V.set(x, y - 0.05, z), _Q, _S.set(s, s * (0.7 + R() * 0.5), s));
+      // bãi cỏ cao (cao tới ngực khủng long nhỏ): chỗ rình mồi
+      const tall = this.tallGrass(x, z);
+      const s = (0.4 + R() * 0.45) * (1 + tall * 1.6);
+      _M.compose(_V.set(x, y - 0.05, z), _Q, _S.set(s, s * (0.7 + R() * 0.5) * (1 + tall * 0.8), s));
       mesh.setMatrixAt(k, _M);
       const flower = R() < 0.08;
       c.setHSL(flower ? [0.0, 0.13, 0.75, 0.6][Math.floor(R() * 4)] : 0.2 + R() * 0.08 - Math.max(0, -this.moist.fbm(x * 0.003, z * 0.003, 3)) * 0.1, flower ? 0.7 : 0.45, flower ? 0.6 : 0.4 + R() * 0.15);

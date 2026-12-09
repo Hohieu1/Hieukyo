@@ -51,10 +51,10 @@ const KITS = {
     { id: 'sweep', name: 'Quét vuốt', cd: 9, cost: 20, desc: 'Quét vuốt một vòng ×1.0 trúng mọi thứ xung quanh.', fn: (A, e) => A.aoe(e, 1.0, { fx: 'slash', R: 1.2, knock: 1.4 }) },
     { id: 'storm', name: 'Bão vuốt', cd: 18, cost: 32, ult: 1, desc: 'Xoay 3 vòng cào mọi thứ xung quanh ×0.9, gây chảy máu.', fn: (A, e) => A.combo(e, 3, 0.4, 0.9, { bleed: 4, fx: 'slash', R: 1.3 }, true) }],
   peck: [SK.bite('Mổ'),
+    { id: 'fly', name: 'Cất cánh', cd: 1, cost: 0, desc: 'Cất cánh / hạ cánh. Khi bay: Q lên cao, Z xuống thấp.', fn: (A, e) => A.toggleFly(e) },
     { id: 'dive', name: 'Bổ nhào', cd: 6, cost: 16, desc: 'Đang bay: bổ nhào từ trên cao xuống mục tiêu ×2.2.', fn: (A, e) => A.dive(e) },
     { id: 'grab', name: 'Quắp mồi', cd: 10, cost: 15, desc: 'Quắp con mồi nhỏ mang lên trời rồi thả rơi; bay trên mặt nước thì bắt cá.', fn: (A, e) => A.grab(e) },
     { id: 'gust', name: 'Vỗ cánh', cd: 8, cost: 14, desc: 'Vỗ cánh tung bụi: choáng 1 giây, hất lùi mọi thứ trước mặt.', fn: (A, e) => A.aoe(e, 0.4, { fx: 'peck', R: 1.6, stun: 1, knock: 2, front: true }) },
-    { id: 'fly', name: 'Cất cánh', cd: 1, cost: 0, desc: 'Cất cánh / hạ cánh. Khi bay: Q lên cao, Z xuống thấp.', fn: (A, e) => A.toggleFly(e) },
     { id: 'meteor', name: 'Bổ nhào chí mạng', cd: 16, cost: 28, ult: 1, desc: 'Đang bay cao: lao thẳng xuống mục tiêu ×3.5, choáng 1.5 giây.', fn: (A, e) => A.dive(e, 3.5, 1.5) }],
   croc: [SK.bite('Đớp'),
     { id: 'roll', name: 'Lăn tử thần', cd: 10, cost: 24, desc: 'Ngoạm chặt rồi lăn tròn xé xác: ×3.2 trong 2 giây, đối thủ bị ghì chặt.', fn: (A, e) => A.deathRoll(e) },
@@ -206,7 +206,7 @@ export class Avatar {
     if (!e) return;
     this.fpBody(e, false);
     e.avatar = false; e.ctrl = false; e.hideBody = false; e.stealthT = 0; e.sub = false;
-    e.hero = 1; e.grows = false; setLevel(e, e.lv || 1);
+    e.hero = 1; e.grows = false; e.cover = 0; setLevel(e, e.lv || 1);
     this.stalk = false;
     if (e.air && !SPEC[e.sp].fly) e.air = false;
     this.obj = null;
@@ -336,7 +336,7 @@ export class Avatar {
     $('#avName').textContent = DINOS[e.sp].name;
     $('#avLv').textContent = `Cấp ${P.lv}`;
     $('#avStage').textContent = `${stageOf(e)} · dài ${(this.L(e)).toFixed(1)} m`;
-    $('#avState').textContent = [e.stunT > 0 ? 'Choáng!' : '', e.stealthT > 0 && !e.sub ? 'Đang rình' : '', e.sub ? 'Đang lặn' : '', e.guardT > 0 ? 'Thủ thế' : '', e.bleed ? 'Chảy máu' : '', e.food < 15 ? 'Đói lả!' : ''].filter(Boolean).join(' · ');
+    $('#avState').textContent = [e.stunT > 0 ? 'Choáng!' : '', e.stealthT > 0 && !e.sub ? 'Đang rình' : '', e.cover > 0.4 ? 'Đang ẩn nấp' : '', e.sub ? 'Đang lặn' : '', e.guardT > 0 ? 'Thủ thế' : '', e.bleed ? 'Chảy máu' : '', e.food < 15 ? 'Đói lả!' : ''].filter(Boolean).join(' · ');
     $('#avView').textContent = this.view === 1 ? 'Góc nhìn 3 (V)' : 'Góc nhìn 1 (V)';
     const bar = (c, v, max, txt) => { $(`.bar.${c} i`).style.width = Math.max(0, Math.min(100, v / max * 100)) + '%'; $(`.bar.${c} span`).textContent = txt; };
     bar('hp', e.hp, e.maxHp, `Máu ${Math.ceil(e.hp * HPX)} / ${Math.round(e.maxHp * HPX)}`);
@@ -429,6 +429,9 @@ export class Avatar {
     for (let i = 0; i < 6; i++) this.cds[i] = Math.max(0, this.cds[i] - dt);
     for (const k of ['stealthT', 'guardT', 'hasteT', 'sprintT', 'graceT']) if (e[k] > 0) e[k] = Math.max(0, e[k] - dt);
     if (this.stalk) e.stealthT = Math.max(e.stealthT || 0, 0.3);
+    // chỗ nấp: cỏ cao, bụi, tảng đá, rừng rậm; con càng to càng khó giấu mình
+    this.coverT = (this.coverT || 0) - dt;
+    if (this.coverT <= 0) { this.coverT = 0.25; e.cover = e.air ? 0 : this.g.world.cover(e.x, e.z) * Math.min(1, 4 / Math.max(1, this.L(e))); }
     this.grow(e, dt);
     this.hudT = (this.hudT || 0) - dt; if (this.hudT <= 0) { this.hudT = 0.15; this.refreshHud(); }
     const inp = this.input();
@@ -439,7 +442,8 @@ export class Avatar {
     const water = w.h(e.x, e.z) < 0.05;
     const inWater = S.aquatic && water;
     if (!inWater && e.sub) { e.sub = false; e.stealthT = 0; }
-    // bay
+    // bay: bấm Lên (Q) khi đang đứng đất là cất cánh luôn
+    if (S.fly && !e.air && inp.climb > 0 && !this.act) this.toggleFly(e);
     if (S.fly) {
       if (e.air) {
         e.alt = THREE.MathUtils.clamp(e.alt + inp.climb * dt * 6 - (inp.m < 0.05 && inp.climb === 0 ? 0 : 0), 0, 45);
