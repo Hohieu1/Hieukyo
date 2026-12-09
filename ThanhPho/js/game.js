@@ -53,7 +53,7 @@ export class Game {
     this.index = await this.city.load();
     this.sky = new Sky(this.scene, r, q);
     progress(0.2, 'Tải nhân vật…');
-    this.hero = await loadHero(new URL('../models/hero.glb', import.meta.url).href, (p) => progress(0.2 + p * 0.4, 'Tải nhân vật…'));
+    this.hero = await loadHero(globalThis.HERO_URL || new URL('../models/hero.glb', import.meta.url).href, (p) => progress(0.2 + p * 0.4, 'Tải nhân vật…'));
     this.scene.add(this.hero.object);
     this.stats = new Stats(this.bus);
     this.ctrl = new Controller(this.hero, this.col, this.stats, this.bus);
