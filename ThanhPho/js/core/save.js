@@ -1,6 +1,6 @@
 // Lưu / tải tiến trình vào localStorage. Có phiên bản để sau này đổi cấu trúc mà không làm hỏng bản lưu cũ.
-const KEY = 'haithanh.save.v1';
-const SETTINGS_KEY = 'haithanh.settings';
+const KEY = 'phohanoi.save.v1';
+const SETTINGS_KEY = 'phohanoi.settings';
 export const SAVE_VERSION = 1;
 
 export function hasSave() {

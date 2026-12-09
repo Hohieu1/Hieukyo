@@ -1,0 +1,244 @@
+// Ghép mọi hệ thống: renderer, thành phố, trời, nhân vật, camera, giao diện, lưu / tải.
+// Mô phỏng chạy bước cố định SIM_HZ; hình vẽ theo khung hình của trình duyệt.
+import * as THREE from 'three';
+import { SIM_HZ, QUALITY, TIME } from './config.js';
+import { EventBus } from './core/events.js';
+import { Input } from './core/input.js';
+import { writeSave, readSave, readSettings, writeSettings } from './core/save.js';
+import { Collision } from './world/collision.js';
+import { makeTextures } from './world/textures.js';
+import { City } from './world/city.js';
+import { Sky } from './world/sky.js';
+import { loadHero } from './player/character.js';
+import { Controller } from './player/controller.js';
+import { Stats } from './player/stats.js';
+import { FollowCam } from './camera/followCam.js';
+import { Hud } from './ui/hud.js';
+import { Touch } from './ui/touch.js';
+import { Maps } from './ui/maps.js';
+
+// điểm xuất phát mặc định: bờ đông Hồ Gươm (gần phố Đinh Tiên Hoàng)
+const SPAWN = { x: 150, z: -40 };
+
+export class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.bus = new EventBus();
+    this.settings = { quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', sens: 1, invertY: false, ...readSettings() };
+    this.q = QUALITY[this.settings.quality] || QUALITY.low;
+    this.paused = true;
+    this.started = false;
+  }
+
+  async init(progress) {
+    const q = this.q;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.settings.quality === 'high', powerPreference: 'high-performance' });
+    r.setPixelRatio(Math.min(devicePixelRatio || 1, q.pixelRatio));
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.0;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(62, 1, 0.2, 2200);
+    this.resize();
+    addEventListener('resize', () => this.resize());
+
+    progress(0.05, 'Tạo vân bề mặt…');
+    await tick();
+    this.textures = makeTextures(7, this.settings.quality === 'low');
+    this.col = new Collision();
+    this.city = new City(this.scene, this.col, this.textures, { radius: 1, keep: 2 });
+    progress(0.12, 'Đọc bản đồ Hà Nội…');
+    this.index = await this.city.load();
+    this.sky = new Sky(this.scene, r, q);
+    progress(0.2, 'Tải nhân vật…');
+    this.hero = await loadHero(new URL('../models/hero.glb', import.meta.url).href, (p) => progress(0.2 + p * 0.4, 'Tải nhân vật…'));
+    this.scene.add(this.hero.object);
+    this.stats = new Stats(this.bus);
+    this.ctrl = new Controller(this.hero, this.col, this.stats, this.bus);
+    this.input = new Input(this.canvas);
+    this.cam = new FollowCam(this.camera, this.col);
+    this.hud = new Hud();
+    this.touch = new Touch(this.input, this.canvas);
+    this.maps = new Maps(this.index, new URL('../data/hanoi/' + this.index.map.file, import.meta.url).href);
+    this.applySettings();
+    this.bindEvents();
+    this.bindMenu();
+    this.ctrl.place(SPAWN.x, 0, SPAWN.z, 0);
+    progress(0.62, 'Dựng phố quanh Hồ Gươm…');
+    // nạp trước ô nơi xuất phát
+    await this.waitChunks(SPAWN.x, SPAWN.z, (p) => progress(0.62 + p * 0.36, 'Dựng phố quanh Hồ Gươm…'));
+    // biên dịch trước shader để lần vẽ đầu không khựng
+    r.compile(this.scene, this.camera);
+    progress(1, 'Sẵn sàng');
+    this.last = performance.now();
+    this.acc = 0;
+    r.setAnimationLoop(() => this.frame());
+  }
+
+  // chờ các ô quanh (x,z) dựng xong
+  async waitChunks(x, z, prog) {
+    const t0 = performance.now();
+    for (;;) {
+      this.city.update(x, z, 0);
+      const [ci, cj] = this.city.chunkOf(x, z);
+      let need = 0, done = 0;
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        const k = (ci + di) + '_' + (cj + dj);
+        if (!this.city.has.has(k)) continue;
+        need++;
+        const c = this.city.chunks.get(k);
+        if (c && (c.state === 'ready' || c.state === 'error')) done++;
+      }
+      prog(need ? done / need : 1);
+      if (done >= need || performance.now() - t0 > 60000) return;
+      await new Promise((res) => setTimeout(res, 30));
+    }
+  }
+
+  start(fromSave) {
+    let pos = null;
+    if (fromSave) pos = this.load();
+    if (!pos) {
+      const [x, z] = this.city.findFree(SPAWN.x, SPAWN.z);
+      this.ctrl.place(x, 0, z, Math.PI);
+      this.cam.yaw = 0;
+      this.sky.hour = TIME.startHour;
+    }
+    this.cam.first = true;
+    this.started = true;
+    this.paused = false;
+    this.hud.show(true);
+    this.touch.show(this.input.lastDevice === 'touch' || matchMedia('(pointer: coarse)').matches);
+    this.hud.toast('Phố Hà Nội — khám phá tự do', 3);
+  }
+
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.fov = w < h ? 72 : 62;
+    this.camera.updateProjectionMatrix();
+  }
+
+  bindEvents() {
+    this.bus.on('respawn', () => {
+      this.stats.revive();
+      const [x, z] = this.city.findFree(this.ctrl.pos.x, this.ctrl.pos.z);
+      this.ctrl.place(x, 0, z);
+      this.hud.toast('Bạn được đưa đi cấp cứu và hồi phục', 3);
+    });
+    this.bus.on('hurt', ({ amount, why }) => { if (why === 'fall' && amount > 5) this.hud.toast('Ngã đau! −' + Math.round(amount) + ' máu', 1.6); });
+    this.bus.on('died', () => this.hud.toast('Bất tỉnh…', 3));
+    this.bus.on('skill', ({ name, level }) => this.hud.toast(`Kỹ năng ${name} tăng lên ${level}`, 2.5));
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.started) { this.save(true); this.openMenu(); } });
+  }
+
+  bindMenu() {
+    const $ = (id) => document.getElementById(id);
+    this.menu = $('menu');
+    $('mResume').onclick = () => this.closeMenu();
+    $('mSave').onclick = () => { this.hud.toast(this.save() ? 'Đã lưu' : 'Không lưu được', 2); this.closeMenu(); };
+    $('mLoad').onclick = () => { const ok = this.load(); this.hud.toast(ok ? 'Đã tải bản lưu' : 'Chưa có bản lưu', 2); this.closeMenu(); };
+    $('oQuality').value = this.settings.quality;
+    $('oSens').value = this.settings.sens;
+    $('oInvert').checked = !!this.settings.invertY;
+    $('oQuality').onchange = (e) => { this.settings.quality = e.target.value; this.applySettings(true); };
+    $('oSens').oninput = (e) => { this.settings.sens = +e.target.value; this.applySettings(); };
+    $('oInvert').onchange = (e) => { this.settings.invertY = e.target.checked; this.applySettings(); };
+    $('oHour').oninput = (e) => { this.sky.hour = +e.target.value; };
+  }
+
+  applySettings(qualityChanged) {
+    const s = this.settings;
+    writeSettings(s);
+    this.input.mouseSens = 0.0025 * s.sens;
+    this.input.padSens = 2.6 * s.sens;
+    this.touch.sens = 0.0055 * s.sens;
+    this.input.invertY = !!s.invertY;
+    if (qualityChanged) {
+      const q = this.q = QUALITY[s.quality];
+      this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pixelRatio));
+      const sh = this.sky.sun.shadow;
+      sh.mapSize.set(q.shadow, q.shadow); sh.map?.dispose(); sh.map = null;
+      const R = q.shadowRange; Object.assign(sh.camera, { left: -R, right: R, top: R, bottom: -R }); sh.camera.updateProjectionMatrix();
+      this.scene.fog.far = q.fogFar;
+      this.resize();
+    }
+  }
+
+  openMenu() {
+    if (!this.started) return;
+    this.paused = true; this.menu.hidden = false; this.input.unlock();
+    document.getElementById('oHour').value = this.sky.hour.toFixed(1);
+  }
+  closeMenu() { this.menu.hidden = true; this.paused = false; this.input.clearPresses(); this.last = performance.now(); }
+
+  save(silent) {
+    return writeSave({ player: this.ctrl.toJSON(), stats: this.stats.toJSON(), hour: this.sky.hour, cam: { yaw: this.cam.yaw, dist: this.cam.goalDist } });
+  }
+
+  load() {
+    const d = readSave();
+    if (!d) return null;
+    this.stats.load(d.stats);
+    this.ctrl.place(d.player.x, d.player.y, d.player.z, d.player.yaw || 0);
+    if (Number.isFinite(d.hour)) this.sky.hour = d.hour;
+    if (d.cam) { this.cam.yaw = d.cam.yaw || 0; this.cam.goalDist = d.cam.dist || 4.2; }
+    this.cam.first = true;
+    return d.player;
+  }
+
+  frame() {
+    const now = performance.now();
+    let dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    const inp = this.input;
+    inp.poll(dt);
+    if (this.started) {
+      if (inp.consume('menu')) { if (this.maps.isOpen) this.maps.close(); else if (this.menu.hidden) this.openMenu(); else this.closeMenu(); }
+      if (inp.consume('map') && !this.paused) { if (this.maps.isOpen) this.maps.close(); else { this.maps.open(this.ctrl.pos.x, this.ctrl.pos.z); inp.unlock(); } }
+    }
+    const running = this.started && !this.paused && !this.maps.isOpen;
+    if (running) {
+      if (inp.consume('view')) this.cam.toggleView();
+      if (inp.consume('zoomIn')) this.cam.zoom(1);
+      if (inp.consume('zoomOut')) this.cam.zoom(-1);
+      const look = inp.takeLook();
+      // ô chưa dựng xong dưới chân: giữ yên để không rơi xuyên / đi xuyên nhà
+      const ready = this.city.ready(this.ctrl.pos.x, this.ctrl.pos.z);
+      const step = 1 / SIM_HZ;
+      this.acc += dt;
+      let n = 0;
+      while (this.acc >= step && n < 6) {
+        if (ready) this.ctrl.update(step, inp, this.cam.yaw);
+        this.acc -= step; n++;
+      }
+      if (n >= 6) this.acc = 0;
+      if (this.cam.fp && this.ctrl.state === 'move' && this.ctrl.speed < 0.2) this.ctrl.yaw = this.cam.facingYaw, this.ctrl.apply();
+      this.hero.update(dt);
+      this.sky.update(dt, this.ctrl.pos);
+      this.city.setNight(this.sky.night);
+      this.cam.update(dt, look, this.ctrl, this.hero);
+      this.hudT = (this.hudT || 0) + dt;
+      if (this.hudT > 0.25) {
+        this.hudT = 0;
+        this.streetName = this.city.streetAt(this.ctrl.pos.x, this.ctrl.pos.z);
+        this.areaName = this.city.placeAt(this.ctrl.pos.x, this.ctrl.pos.z);
+      }
+      this.hud.update(dt, { stats: this.stats, time: this.sky.timeText, street: this.streetName, area: this.areaName });
+      this.maps.drawMini(this.ctrl.pos.x, this.ctrl.pos.z, this.cam.yaw, this.ctrl.yaw);
+      this.autoT = (this.autoT || 0) + dt;
+      if (this.autoT > 60) { this.autoT = 0; this.save(true); }
+    } else {
+      inp.takeLook();
+      if (!this.started) this.sky.update(0, this.ctrl.pos);
+    }
+    this.city.update(this.ctrl.pos.x, this.ctrl.pos.z, running ? dt : 0);
+    this.renderer.render(this.scene, this.camera);
+    this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05 : 60;
+  }
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));

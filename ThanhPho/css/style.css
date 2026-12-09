@@ -1,0 +1,84 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; color: #f2f2f2;
+  font: 15px/1.35 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; touch-action: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+/* ---------- HUD */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+.bars { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); width: 190px; }
+.bar { height: 9px; border-radius: 5px; background: rgba(0,0,0,.45); margin-bottom: 5px; overflow: hidden; border: 1px solid rgba(255,255,255,.15); }
+.bar i { display: block; height: 100%; width: 100%; transition: width .15s; }
+.bar.hp i { background: linear-gradient(90deg, #c0392b, #e8584a); }
+.bar.st i { background: linear-gradient(90deg, #2e86c1, #5dade2); }
+.bar.st.winded i { background: #7f8c8d; }
+.topright { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); text-align: right;
+  text-shadow: 0 1px 3px #000; }
+#clock { font-size: 22px; font-weight: 700; letter-spacing: 1px; }
+#money { color: #9be38d; font-weight: 600; }
+#minimapWrap { position: absolute; left: calc(12px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 150px; height: 150px;
+  border-radius: 50%; overflow: hidden; border: 3px solid rgba(20,20,20,.8); box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+#minimap { width: 100%; height: 100%; }
+.north { position: absolute; top: 2px; left: 50%; transform: translate(-50%,-50%); font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000; }
+#street { position: absolute; left: calc(176px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); text-shadow: 0 1px 3px #000; }
+#street b { display: block; font-size: 17px; }
+#street span { font-size: 13px; opacity: .85; }
+#toast { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 8px 16px; border-radius: 8px;
+  opacity: 0; transition: opacity .3s; white-space: nowrap; }
+#toast.on { opacity: 1; }
+#osm { position: absolute; right: calc(6px + env(safe-area-inset-right)); bottom: calc(2px + env(safe-area-inset-bottom)); font-size: 10px; opacity: .7; text-shadow: 0 1px 2px #000; }
+
+/* ---------- điều khiển cảm ứng */
+#touch { position: fixed; inset: 0; pointer-events: none; }
+#touch button { pointer-events: auto; border: 1px solid rgba(255,255,255,.35); background: rgba(20,24,30,.45); border-radius: 50%;
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); touch-action: none; }
+#touch button.on { background: rgba(80,160,255,.55); }
+#stick { position: absolute; left: calc(30px + env(safe-area-inset-left)); bottom: calc(185px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.3); background: rgba(0,0,0,.18); pointer-events: auto; touch-action: none; }
+#stick .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(255,255,255,.55); }
+.tbtns { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); width: 190px; height: 190px; }
+.tbtns button { position: absolute; width: 64px; height: 64px; font-size: 13px; font-weight: 600; }
+.tbtns .big { right: 0; bottom: 0; width: 80px; height: 80px; font-size: 15px; }
+.tbtns [data-a=punch] { right: 92px; bottom: 6px; }
+.tbtns [data-a=kick] { right: 8px; bottom: 92px; }
+.tbtns .sprint { right: 96px; bottom: 92px; }
+.tside { position: absolute; right: calc(10px + env(safe-area-inset-right)); top: calc(70px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; }
+.tside button { width: 52px; height: 40px; border-radius: 12px !important; font-size: 12px; }
+
+/* ---------- bản đồ lớn */
+#bigmap { position: fixed; inset: 0; background: #111; z-index: 5; }
+#bigmapCanvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.bmtop { position: absolute; top: env(safe-area-inset-top); left: 0; right: 0; display: flex; gap: 12px; align-items: center; padding: 10px 14px;
+  background: linear-gradient(#000a, #0000); }
+.bmtop span { opacity: .7; font-size: 13px; flex: 1; }
+.bmtop button, .panel button { background: #2b3540; border: 1px solid #4b5866; border-radius: 8px; padding: 8px 14px; }
+.bmattr { position: absolute; bottom: calc(4px + env(safe-area-inset-bottom)); right: 8px; font-size: 11px; opacity: .8; }
+
+/* ---------- menu */
+.panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(420px, 92vw); max-height: 92vh; overflow: auto;
+  background: rgba(16,20,26,.94); border: 1px solid #39444f; border-radius: 14px; padding: 16px 18px; }
+.panel h2 { margin: 0 0 10px; font-size: 20px; }
+.panel > button { display: block; width: 100%; margin: 6px 0; padding: 11px; font-size: 16px; }
+.opt { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; gap: 10px; }
+.opt select, .opt input[type=range] { flex: 1; max-width: 200px; }
+.help, .credit { font-size: 12px; opacity: .75; margin: 10px 0 0; }
+
+/* ---------- màn tải */
+#loading { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  background: radial-gradient(ellipse at 50% 40%, #233142, #0d1117 70%); }
+#loading .logo { font-size: 38px; font-weight: 800; letter-spacing: 3px; color: #f6c453; text-shadow: 0 3px 14px #000; }
+#loading .sub { opacity: .75; }
+.prog { width: min(320px, 70vw); height: 6px; background: #2a3340; border-radius: 3px; overflow: hidden; }
+.prog i { display: block; height: 100%; width: 0; background: #f6c453; transition: width .2s; }
+#loadText { font-size: 13px; opacity: .7; }
+.start { display: flex; gap: 12px; margin-top: 10px; }
+.start button { background: #f6c453; color: #1a1a1a; border: 0; border-radius: 10px; padding: 12px 26px; font-size: 17px; font-weight: 700; }
+.start #bCont { background: #3d4a58; color: #fff; }
+
+@media (max-height: 500px) {
+  #minimapWrap { width: 110px; height: 110px; }
+  #street { left: calc(134px + env(safe-area-inset-left)); }
+  #stick { bottom: calc(130px + env(safe-area-inset-bottom)); width: 112px; height: 112px; }
+}

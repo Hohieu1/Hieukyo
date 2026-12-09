@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1117">
+<title>Phố Hà Nội</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" hidden>
+  <div class="bars">
+    <div class="bar hp"><i></i></div>
+    <div class="bar st"><i></i></div>
+  </div>
+  <div class="topright">
+    <div id="clock">09:00</div>
+    <div id="money">500.000 ₫</div>
+  </div>
+  <div id="minimapWrap"><canvas id="minimap" width="300" height="300"></canvas><div class="north">B</div></div>
+  <div id="street"><b></b><span></span></div>
+  <div id="toast"></div>
+  <div id="osm">© Những người đóng góp OpenStreetMap</div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><div class="knob"></div></div>
+  <div class="tbtns">
+    <button data-a="jump" class="big">Nhảy</button>
+    <button data-a="punch">Đấm</button>
+    <button data-a="kick">Đá</button>
+    <button data-hold="sprint" class="sprint">Chạy</button>
+  </div>
+  <div class="tside">
+    <button data-a="menu">☰</button>
+    <button data-a="map">Bản đồ</button>
+    <button data-a="view">Góc</button>
+    <button data-a="interact">Ngồi</button>
+    <button data-a="zoomIn">＋</button>
+    <button data-a="zoomOut">－</button>
+  </div>
+</div>
+
+<div id="bigmap" hidden>
+  <canvas id="bigmapCanvas"></canvas>
+  <div class="bmtop"><b>Bản đồ Hà Nội</b><span>kéo để xem · chụm / cuộn để phóng to</span><button id="bmClose">Đóng</button></div>
+  <div class="bmattr">Bản đồ: © Những người đóng góp OpenStreetMap (ODbL) · OpenMapTiles · OpenFreeMap</div>
+</div>
+
+<div id="menu" class="panel" hidden>
+  <h2>Tạm dừng</h2>
+  <button id="mResume">Chơi tiếp</button>
+  <button id="mSave">Lưu game</button>
+  <button id="mLoad">Tải bản lưu</button>
+  <div class="opt"><label>Đồ hoạ</label><select id="oQuality"><option value="low">Nhẹ (điện thoại)</option><option value="high">Đẹp</option></select></div>
+  <div class="opt"><label>Độ nhạy nhìn</label><input id="oSens" type="range" min="0.4" max="2.5" step="0.1" value="1"></div>
+  <div class="opt"><label>Đảo trục dọc</label><input id="oInvert" type="checkbox"></div>
+  <div class="opt"><label>Giờ trong game</label><input id="oHour" type="range" min="0" max="23.9" step="0.1" value="9"></div>
+  <p class="help">Bàn phím: WASD đi · Shift chạy nhanh · Space nhảy / leo · J đấm · K đá · E ngồi · V góc nhìn · M bản đồ · +/− phóng to · Esc menu.<br>Tay cầm: cần trái đi, cần phải nhìn, A nhảy, X đấm, B đá, RT chạy nhanh.</p>
+  <p class="credit">Bản đồ © Những người đóng góp OpenStreetMap, giấy phép ODbL. Nhân vật dựng từ MakeHuman (CC0).</p>
+</div>
+
+<div id="loading">
+  <div class="logo">PHỐ HÀ NỘI</div>
+  <div class="sub">Thế giới mở trên bản đồ thật</div>
+  <div class="prog"><i></i></div>
+  <div id="loadText">Đang tải…</div>
+  <div class="start" hidden>
+    <button id="bNew">Chơi mới</button>
+    <button id="bCont" hidden>Chơi tiếp</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
