@@ -157,7 +157,7 @@ def ring(coords, ox, oz, ccw=True):
 def polys(g):
     if g.is_empty: return []
     if isinstance(g, Polygon): return [g]
-    return [p for p in getattr(g, 'geoms', []) if isinstance(p, Polygon)]
+    return [q for p in getattr(g, 'geoms', []) for q in polys(p)]
 
 
 def poly_out(p, ox, oz):
@@ -214,9 +214,10 @@ for i in range(I0, I1 + 1):
         # cây ven đường: mép đường lớn, cách nhau ~14 m, không đè nhà / nước / lòng đường
         rc = clipped['r'] if clipped['r'].is_valid else clipped['r'].buffer(0)
         blk = prep(unary_union([p for p, _, _ in bucket.get((i, j), [])] + [clipped['ww'], rc]).buffer(1.2, quad_segs=2))
-        edge = rc.boundary
+        rp = [p for p in polys(rc)]
+        edge = MultiPolygon(rp).boundary if rp else None
         trees = []
-        for ln in (getattr(edge, 'geoms', [edge]) if not edge.is_empty else []):
+        for ln in (getattr(edge, 'geoms', [edge]) if edge is not None and not edge.is_empty else []):
             L = ln.length; s = 7.0
             while s < L:
                 a = ln.interpolate(s); b2 = ln.interpolate(min(L, s + 0.5))
