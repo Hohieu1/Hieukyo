@@ -87,7 +87,7 @@ export class Avatar {
     this.queue = -1;
     this.swap = false;
     try { this.prof = JSON.parse(localStorage.getItem(PROF_KEY)) || {}; } catch (e) { this.prof = {}; }
-    try { this.swap = localStorage.getItem(PROF_KEY + '.swap') === '1'; } catch (e) { /* */ }
+    try { this.swap = localStorage.getItem(PROF_KEY + '.sw2') !== '0'; } catch (e) { /* */ }
     this.hud = null;
     this.camPos = new THREE.Vector3();
   }
@@ -230,7 +230,7 @@ export class Avatar {
     h.id = 'avHud';
     h.classList.toggle('swap', this.swap);
     // ô đòn thường to ở góc, 5 chiêu đặc biệt xếp hình cung quanh nó
-    const pos = (i) => { if (!i) return 'left:10px;bottom:10px'; const a = (100 - (i - 1) * 27.5) * Math.PI / 180, R = 140; return `left:${Math.round(56 + Math.cos(a) * R - 31)}px;bottom:${Math.round(56 + Math.sin(a) * R - 31)}px`; };
+    const pos = (i) => { if (!i) return '--x:10px;--y:10px'; const a = (100 - (i - 1) * 27.5) * Math.PI / 180, R = 140; return `--x:${Math.round(56 + Math.cos(a) * R - 31)}px;--y:${Math.round(56 + Math.sin(a) * R - 31)}px`; };
     const skills = this.kit.map((k, i) => {
       const lock = !this.unlocked(i);
       return `<button class="btn sk${i ? ' sp' : ' big'}${k.ult ? ' ult' : ''}${lock ? ' lock' : ''}" data-i="${i}" style="${pos(i)}" title="${k.name}: ${k.desc}">${i ? `<b>${i}</b>` : ''}<span>${lock ? '🔒 Cấp ' + UNLOCK[i] : k.name}</span><i></i></button>`;
@@ -251,7 +251,7 @@ export class Avatar {
     const $ = (id) => h.querySelector('#' + id);
     if (g.wild) { $('avPickB').onclick = () => this.picker(); $('avMenu').onclick = () => this.menu(); } else $('avExit').onclick = () => this.leave();
     $('avView').onclick = () => this.toggleView();
-    $('avSwap').onclick = () => { this.swap = !this.swap; h.classList.toggle('swap', this.swap); try { localStorage.setItem(PROF_KEY + '.swap', this.swap ? '1' : '0'); } catch (er) { /* */ } };
+    $('avSwap').onclick = () => { this.swap = !this.swap; h.classList.toggle('swap', this.swap); try { localStorage.setItem(PROF_KEY + '.sw2', this.swap ? '1' : '0'); } catch (er) { /* */ } };
     $('avEat').onclick = () => this.eat();
     $('avRun').onclick = () => { this.runOn = !this.runOn; $('avRun').classList.toggle('ok', this.runOn); };
     $('avRun').classList.toggle('ok', this.runOn);
@@ -523,8 +523,15 @@ export class Avatar {
   }
   melee(e, mul, o = {}) {
     const t = this.front(e, (o.range || 1) * 0.6);
-    if (!t) { this.g.floatText({ x: e.x, z: e.z }, 'Trượt', '#ccc'); return false; }
+    if (!t) { this.whiff(e, o.fx); return; }
     this.hit(e, t, mul, o);
+  }
+  // đánh hụt: vẫn ra đòn, chạy hoạt ảnh (không cần có mồi)
+  whiff(e, fx) {
+    const S = SPEC[e.sp];
+    if (fx) { e.fx = { type: fx === 'peck' ? 'peck' : fx, t: 0, dur: fx === 'whip' ? 1 : 0.8, side: Math.random() < 0.5 ? -1 : 1 }; e.atkAnim = 'attack'; }
+    else this.g.dinos.moveFx(e, e);
+    e.anim = 'attack'; e.restart = true; e.attackT = Math.max(0.45, S.cd * 0.7);
   }
   aoe(e, mul, o = {}) {
     const R = this.reach(e) * (o.R || 1.2);
@@ -534,7 +541,6 @@ export class Avatar {
     // bụi tung quanh chân
     const D = this.g.dinos;
     for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28, r = R * 0.6; D.spray.emit(e.x + Math.cos(a) * r, this.g.world.h(e.x, e.z) + 0.2, e.z + Math.sin(a) * r, Math.cos(a) * 3, 0.6, Math.sin(a) * 3, 0.25 + this.L(e) * 0.03, 0x9a8462, 1.6, 0, 3); }
-    if (!ts.length && !o.quiet) this.g.floatText({ x: e.x, z: e.z }, 'Không trúng ai', '#ccc');
   }
   roar(e, stunT) {
     const g = this.g, l = this.L(e);
@@ -570,7 +576,20 @@ export class Avatar {
   }
   leap(e, R, mul, stun) {
     const t = this.targets(e, R, true)[0];
-    if (!t) { this.g.floatText({ x: e.x, z: e.z }, 'Không có mồi', '#ccc'); return false; }
+    if (!t) {   // không có mồi: vẫn vồ tới trước, ai đứng chỗ đáp thì trúng
+      const d = Math.min(R * 0.6, Math.max(4, this.L(e) * 1.2)), sx = e.x, sz = e.z;
+      e.fx = { type: 'pounce', t: 0, dur: 0.75, side: 1 }; e.atkAnim = 'pounce'; e.anim = 'pounce'; e.restart = true;
+      let tt = 0;
+      this.act = (ee, dt) => {
+        tt += dt; const k = Math.min(1, tt / 0.45);
+        const nx = sx + Math.sin(ee.heading) * d * k, nz = sz + Math.cos(ee.heading) * d * k;
+        if (this.g.nav.walkable(nx, nz) || SPEC[ee.sp].aquatic || ee.air) { ee.x = nx; ee.z = nz; }
+        ee.anim = 'pounce';
+        if (k >= 1) { const h = this.targets(ee, this.reach(ee), true)[0]; if (h) this.hit(ee, h, mul, { stun }); ee.attackT = 0.4; return; }
+        return 0.01;
+      };
+      return;
+    }
     const tx = t.o.x, tz = t.o.z;
     e.heading = Math.atan2(tx - e.x, tz - e.z);
     e.fx = { type: 'pounce', t: 0, dur: 0.75, side: 1 }; e.atkAnim = 'pounce'; e.anim = 'pounce'; e.restart = true;
@@ -605,7 +624,7 @@ export class Avatar {
   }
   // nhiều đòn liên tiếp (aoe: mỗi đòn đánh quanh mình)
   combo(e, n, gap, mul, o = {}, aoe = false) {
-    if (!aoe && !this.front(e, 0.4)) { this.g.floatText({ x: e.x, z: e.z }, 'Trượt', '#ccc'); return false; }
+    if (!aoe) this.front(e, 0.4);   // có mồi gần thì bước tới; không có vẫn tung đòn
     let tt = 0, k = 0;
     this.act = (ee, dt) => {
       tt += dt;
@@ -624,13 +643,14 @@ export class Avatar {
   dive(e, mul = 2.2, stun = 0.8) {
     if (!e.air || e.alt < 3) { this.g.floatText({ x: e.x, z: e.z }, 'Phải bay cao mới bổ nhào được', '#ccc'); return false; }
     const t = this.targets(e, 18 + e.alt, true)[0];
-    if (!t) { this.g.floatText({ x: e.x, z: e.z }, 'Không có mục tiêu', '#ccc'); return false; }
     const sx = e.x, sz = e.z, sa = e.alt; let tt = 0;
-    e.heading = Math.atan2(t.o.x - e.x, t.o.z - e.z);
+    // không có mồi: bổ nhào xuống điểm trước mặt
+    const gx = t ? t.o.x : e.x + Math.sin(e.heading) * (6 + e.alt), gz = t ? t.o.z : e.z + Math.cos(e.heading) * (6 + e.alt);
+    e.heading = Math.atan2(gx - e.x, gz - e.z);
     this.act = (ee, dt) => {
       tt += dt; const k = Math.min(1, tt / 0.7);
-      ee.x = sx + (t.o.x - sx) * k; ee.z = sz + (t.o.z - sz) * k; ee.alt = sa * (1 - k) + 1.2 * k; ee.anim = 'glide';
-      if (k >= 1) { this.hit(ee, t, mul, { stun }); ee.alt = 3; ee.attackT = 0.3; return; }
+      ee.x = sx + ((t ? t.o.x : gx) - sx) * k; ee.z = sz + ((t ? t.o.z : gz) - sz) * k; ee.alt = sa * (1 - k) + 1.2 * k; ee.anim = 'glide';
+      if (k >= 1) { const h = t || this.targets(ee, this.reach(ee) + 1, false)[0]; if (h) this.hit(ee, h, mul, { stun }); ee.alt = 3; ee.attackT = 0.3; return; }
       return 0.01;
     };
   }
@@ -644,7 +664,18 @@ export class Avatar {
       return;
     }
     const t = this.targets(e, this.reach(e) + 3 + e.alt, true).find((x) => (x.kind === 'beast' && x.o.kind !== 'tiger') || (x.kind === 'dino' && this.L(x.o) < l * 1.6));
-    if (!t) { g.floatText({ x: e.x, z: e.z }, 'Không có con mồi vừa sức', '#ccc'); return false; }
+    if (!t) {   // không có mồi vừa sức: vẫn sà xuống quắp hụt rồi bay lên
+      let tt = 0; e.air = true; e.alt = Math.max(e.alt, 1.5);
+      this.act = (ee, dt) => {
+        tt += dt;
+        ee.alt = tt < 0.4 ? Math.max(1.2, ee.alt - dt * 8) : Math.min(8, ee.alt + dt * 6);
+        ee.x += Math.sin(ee.heading) * 6 * dt; ee.z += Math.cos(ee.heading) * 6 * dt;
+        ee.anim = tt < 0.4 ? 'attack' : 'fly';
+        if (tt > 0.9) return;
+        return 6;
+      };
+      return;
+    }
     // quắp lên, bay cao rồi thả
     const o = t.o; let tt = 0;
     e.air = true; e.alt = Math.max(e.alt, 1.5);
@@ -670,22 +701,19 @@ export class Avatar {
     this.g.floatText({ x: e.x, z: e.z }, e.sub ? 'Lặn xuống…' : 'Nổi lên', '#9fd');
   }
   ambush(e) {
-    const t = this.targets(e, this.reach(e) + 6, true)[0];
-    if (!t) { this.g.floatText({ x: e.x, z: e.z }, 'Không có mồi', '#ccc'); return false; }
     const mul = e.sub ? 2.5 : 1.6;
     e.sub = false;
     return this.leap(e, this.reach(e) + 6, mul, 1.5);
   }
   deathRoll(e) {
-    const t = this.front(e, 0.5);
-    if (!t) { this.g.floatText({ x: e.x, z: e.z }, 'Trượt', '#ccc'); return false; }
+    const t = this.front(e, 0.5);   // không có mồi vẫn lăn
     let tt = 0, ticks = 0;
-    const o = t.o;
+    const o = t?.o;
     this.act = (ee, dt) => {
       tt += dt;
       ee.fx = { type: 'roll', t: tt, dur: 2.2, side: 1 };
-      if (o.isDino) { o.stunT = 0.4; o.fx = { type: 'roll', t: tt, dur: 2.2, side: 1 }; }
-      if (tt > ticks * 0.5 + 0.2 && ticks < 4) { ticks++; this.hit(ee, t, 0.8, {}); ee.attackT = 0; if (o.dead || !o.alive) return; }
+      if (o?.isDino) { o.stunT = 0.4; o.fx = { type: 'roll', t: tt, dur: 2.2, side: 1 }; }
+      if (o && tt > ticks * 0.5 + 0.2 && ticks < 4) { ticks++; this.hit(ee, t, 0.8, {}); ee.attackT = 0; if (o.dead || !o.alive) return; }
       if (tt > 2.2) { ee.fx = null; return; }
       ee.anim = 'attack';
       return 0.01;

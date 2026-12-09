@@ -136,7 +136,7 @@ export class GameAudio {
     this.fire = this.loop(this.brown, 'lowpass', 260, 0.6);
     this.amb = { birdT: 2, cricketT: 1, crackleT: 0, howlT: 8, thunderT: 30, waterT: 0, water: 0 };
   }
-  set(node, v, tc = 0.6) { node.g.gain.setTargetAtTime(v, this.ctx.currentTime, tc); }
+  set(node, v, tc = 0.6) { if (isFinite(v)) node.g.gain.setTargetAtTime(v, this.ctx.currentTime, tc); }
 
   // gọi mỗi khung hình
   update(dt) {

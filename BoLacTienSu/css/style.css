@@ -224,8 +224,9 @@ body.avatar #res, body.avatar #eraBtn, body.avatar #speedBtn, body.avatar #tabs 
 @media (pointer: fine) { #avHud .avPad { display: none; } }
 /* chiêu: đòn thường to ở góc, 5 chiêu đặc biệt xếp hình cung */
 #avHud .avSkills { position: absolute; left: calc(var(--sa-l, 0px) + 6px); bottom: calc(var(--sa-b, 0px) + 6px); width: 260px; height: 260px; }
-#avHud.swap .avSkills { left: auto; right: calc(var(--sa-r, 0px) + 6px); transform: scaleX(-1); }
-#avHud.swap .avSkills .sk > * { transform: scaleX(-1); }
+#avHud.swap .avSkills { left: auto; right: calc(var(--sa-r, 0px) + 6px); }
+#avHud .avSkills .sk { left: var(--x); bottom: var(--y); }
+#avHud.swap .avSkills .sk { left: auto; right: var(--x); }
 #avHud .sk { position: absolute; width: 62px; height: 62px; border-radius: 50%; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; line-height: 1.1; text-align: center; touch-action: none; overflow: hidden; background: #3a2a1ce6; border: 2px solid #ffe2a855; box-shadow: 0 3px 10px #0008; }
 #avHud .sk.big { width: 92px; height: 92px; font-size: 15px; font-weight: 700; background: radial-gradient(circle at 40% 35%, #c2542e, #7a2412); border-color: #ffd27a; }
 #avHud .sk.ult { border-color: #ffd96a; background: radial-gradient(circle at 40% 35%, #6a3aa8, #2c1450); box-shadow: 0 0 12px #b07aff88; }
@@ -251,7 +252,7 @@ body.avatar #res, body.avatar #eraBtn, body.avatar #speedBtn, body.avatar #tabs 
 #avDead .row { gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
 @media (max-height: 430px) {
   #avHud .avSkills { transform: scale(.82); transform-origin: left bottom; }
-  #avHud.swap .avSkills { transform: scale(-.82, .82); transform-origin: right bottom; }
+  #avHud.swap .avSkills { transform-origin: right bottom; }
   #avHud .avPanel { width: 200px; padding: 6px 8px; gap: 3px; }
   #avHud .bar.hp { height: 16px; } #avHud .bar.hp span { line-height: 16px; }
   #avHud .bar { height: 13px; } #avHud .bar span { line-height: 13px; font-size: 10px; }
