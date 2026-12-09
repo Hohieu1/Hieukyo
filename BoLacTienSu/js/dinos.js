@@ -326,6 +326,8 @@ export class Dinos {
     };
     UID = Math.max(UID, e.uid + 1);
     if (o.juv) e.juv = o.juv;
+    e.sex = o.sex || (Math.random() < 0.5 ? 'm' : 'f');
+    e.breedCD = (this.game.simT || 0) + DAYLEN() * (0.3 + Math.random() * 1.5);   // mùa sinh sản lệch nhau, không đẻ cùng lúc
     if (!e.tame && !o.foe && !o.raider) { setLevel(e, o.lv ?? wildLevel(e.home.x, e.home.z)); if (o.hp != null) e.hp = Math.min(e.maxHp, o.hp); }
     if (e.air) { e.alt = 14 + Math.random() * 16; e.orbA = Math.random() * 6.28; e.orbR = 18 + Math.random() * 30; e.airT = 30 + Math.random() * 60; }
     this.list.push(e);
@@ -464,6 +466,7 @@ export class Dinos {
     const le = this.effL(e), R = 10 + le;
     for (const p of this.list) {
       if (p === e || !p.alive || p.dead || p.tame || p.foe || p.raider || SPEC[p.sp].fly || p.angryAt || p.flee > 0) continue;
+      if (p === e.mate || p.mother === e || e.mother === p || (p.sp === e.sp && (p.juv || e.juv))) continue;   // không đánh bạn đời, con mình
       if (Math.abs(p.x - e.x) > R || Math.abs(p.z - e.z) > R) continue;
       const P2 = SPEC[p.sp], lp = this.effL(p), r = lp / le;
       if (S.kind === 'predator' && P2.kind === 'predator') {
@@ -690,7 +693,7 @@ export class Dinos {
       const x = p.x + (Math.random() - 0.5) * spread, z = p.z + (Math.random() - 0.5) * spread;
       // đàn ăn cỏ có vài con non đi giữa đàn
       const juv = S.kind === 'herb' && n >= 4 && i >= n - 1 - (n >= 7) ? 0.45 + Math.random() * 0.2 : 0;
-      if (this.okSpot(sp, x, z) || S.fly) { const e = this.spawn(sp, x, z, { home, juv, lv: juv ? Math.max(1, Math.round(lv * 0.5)) : lv }); if (S.kind === 'predator' && n > 1) e.packed = true; }
+      if (this.okSpot(sp, x, z) || S.fly) { const e = this.spawn(sp, x, z, { home, juv, sex: i % 2 ? 'f' : 'm', lv: juv ? Math.max(1, Math.round(lv * 0.5)) : lv }); if (S.kind === 'predator' && n > 1) e.packed = true; }
     }
     if (nest && Math.random() < 0.85) {
       // bãi đẻ: 1–3 tổ quanh chỗ bầy ở
@@ -813,6 +816,8 @@ export class Dinos {
       else if (e.ctrl && g.fp.obj === e) speed = g.fp.driveDino(e, edt, S);
       else if (e.tame) speed = this.petAI(e, edt);
       else if (e.foe) speed = this.foeAI(e, edt);
+      else if (e.mother && e.juv && (speed = this.kidAI(e, edt)) !== null) { /* con non theo mẹ */ }
+      else if (e.love && (speed = this.loveAI(e, edt)) !== null) { /* tán tỉnh, đẻ trứng, giữ tổ */ }
       else if (S.fly) speed = this.flyAI(e, edt);
       else if (S.kind === 'predator') speed = this.predAI(e, edt);
       else speed = this.herbAI(e, edt);
@@ -1119,11 +1124,12 @@ export class Dinos {
       let best = null, bd = 40 * 40;
       // săn theo bầy: càng đông càng dám vồ con mồi to; thú săn lớn bắt cả thú săn bé
       const mates = S.pack || e.packed ? this.list.filter((p) => p !== e && p.alive && !p.tame && !p.foe && p.sp === e.sp && Math.abs(p.x - e.x) < 30 && Math.abs(p.z - e.z) < 30) : [];
-      const maxL = S.L * (1.1 + 0.45 * Math.min(3, mates.length));
+      const myL = this.effL(e), maxL = myL * (1.1 + 0.45 * Math.min(3, mates.length));
       for (const p of this.list) {
         if (!p.alive || p.tame || p.foe || p === e || p.sp === e.sp || SPEC[p.sp].fly) continue;
         const P2 = SPEC[p.sp];
-        if (!(P2.kind === 'herb' ? P2.L <= maxL : P2.L <= S.L * 0.45)) continue;
+        const pl = this.effL(p);   // con non của loài to cũng là mồi
+        if (!(P2.kind === 'herb' ? pl <= maxL : pl <= myL * 0.45)) continue;
         const d = (p.x - e.x) ** 2 + (p.z - e.z) ** 2; if (d < bd) { bd = d; best = p; }
       }
       if (best) for (const m of mates) if (!m.prey && !(m.rest > 0) && !m.angryAt) { m.prey = best; m.hunger = 50; }
@@ -1699,8 +1705,136 @@ export class Dinos {
   hatcheries() { return this.game.buildings.list.filter((b) => b.type === 'hatchery' && (b.done || b.level > 0)); }
   slots() { return this.hatcheries().reduce((s, b) => s + [2, 4, 6][b.done ? b.level : b.level - 1], 0); }
   freeHatchery() { return this.hatcheries()[0] || null; }
+  // ---------------- Sinh sản của khủng long hoang dã ----------------
+  // trưởng thành, hoang dã, không phải con người chơi / quân giặc
+  breeder(e) { return e.alive && !e.dead && !e.tame && !e.foe && !e.raider && !e.avatar && !e.juv && !SPEC[e.sp].fly; }
+  calm(e) { return !e.angryAt && !(e.flee > 0) && !e.prey && !e.duel && !(e.stunT > 0) && !(e.allyT > 0); }
+  breed(dt) {
+    const g = this.game, now = g.simT, wild = this.wildCount(), room = wild < this.target * 1.05;
+    for (const e of this.list) {
+      if (e.mate && (!e.mate.alive || e.mate.dead || e.mate.tame || e.mate.mate !== e)) { e.mate = null; if (e.love?.stage === 'court') e.love = null; }
+      if (!this.breeder(e) || e.sex !== 'f') continue;
+      // kết đôi: con cái tìm con đực cùng loài, trưởng thành, chưa có đôi, ở gần
+      if (!e.mate) {
+        let best = null, bd = 60;
+        for (const m of this.list) {
+          if (m.sp !== e.sp || m.sex !== 'm' || m.mate || !this.breeder(m)) continue;
+          const d = Math.hypot(m.x - e.x, m.z - e.z); if (d < bd) { bd = d; best = m; }
+        }
+        if (best) { e.mate = best; best.mate = e; this.note(e, '💕 Kết đôi', '#ff9ac8'); }
+        continue;
+      }
+      // tới mùa: hai con tìm nhau, rồi con cái đi đắp tổ đẻ trứng
+      const m = e.mate;
+      if (room && !e.love && !m.love && now > (e.breedCD || 0) && now > (m.breedCD || 0) && this.calm(e) && this.calm(m) && Math.random() < 0.2) {
+        e.love = { stage: 'court', t: 0 }; m.love = { stage: 'court', t: 0 };
+        e.breedCD = m.breedCD = now + DAYLEN() * (1.5 + Math.random());
+      }
+    }
+  }
+  // chữ nổi chỉ hiện khi người chơi / camera ở gần
+  note(e, txt, col) { if (e.camD < 70 && e.root.visible) this.game.floatText({ x: e.x, z: e.z }, txt, col); }
+  loveAI(e, dt) {
+    const L = e.love, S = SPEC[e.sp], m = e.mate;
+    if (L.stage === 'nest') {
+      const n = L.nest;
+      if (!n || !this.nests.includes(n) || !n.brood) { e.love = null; return null; }
+      if (!this.calm(e)) return null;
+      // giữ tổ: kẻ lạ (người chơi) lại gần tổ thì lao ra đuổi
+      const av = this.game.avatar?.obj;
+      if (av && av.alive && !av.dead && av.sp !== e.sp && Math.hypot(av.x - n.x, av.z - n.z) < 9 + S.L * 0.5 && !(av.stealthT > 0)) { this.note(e, 'Bảo vệ tổ!', '#ff7a5a'); this.aggroAv(e, av, []); return null; }
+      const d = Math.hypot(n.x - e.x, n.z - e.z);
+      if (d > 5 + e.r) { e.target = { x: n.x + (Math.random() - 0.5) * 3, z: n.z + (Math.random() - 0.5) * 3 }; e.anim = 'walk'; return S.walk; }
+      e.target = null; e.anim = (this.game.simT + e.uid) % 14 < 9 ? 'idle' : S.kind === 'herb' ? 'eat' : 'idle';
+      return 0;
+    }
+    if (!m || !m.love || !this.calm(e) || !this.calm(m)) { e.love = null; if (m?.love?.stage === 'court') m.love = null; return null; }
+    L.t += dt;
+    if (L.t > 70) { e.love = null; m.love = null; return null; }
+    const d = Math.hypot(m.x - e.x, m.z - e.z), near = (e.r + m.r) * 1.1 + 1.5;
+    if (d > near) {
+      // con đực đi tới, con cái đi chậm lại gặp
+      e.target = { x: m.x, z: m.z }; e.anim = 'walk';
+      return e.sex === 'm' ? S.walk * 1.3 : S.walk * 0.6;
+    }
+    e.target = null;
+    e.heading += ang(Math.atan2(m.x - e.x, m.z - e.z) - e.heading) * Math.min(1, dt * 3);
+    L.close = (L.close || 0) + dt;
+    e.anim = L.close < 2.5 ? 'roar' : 'idle';
+    if (L.close > 1 && !L.called) { L.called = true; this.call(e, 'call', 0.7); if (e.sex === 'f') this.note(e, '💕', '#ff9ac8'); }
+    if (L.close > 6 && e.sex === 'f') this.layEggs(e);
+    return 0;
+  }
+  layEggs(e) {
+    const S = SPEC[e.sp], m = e.mate;
+    if (m) m.love = null;
+    e.love = null;
+    // đẻ ở chỗ nhà (đàn) hoặc ngay cạnh, cách xa tổ khác một chút
+    const a = Math.random() * 6.28, x = e.x + Math.cos(a) * (2 + e.r), z = e.z + Math.sin(a) * (2 + e.r);
+    const clutch = S.sauro ? 3 + Math.floor(Math.random() * 3) : S.kind === 'herb' ? 2 + Math.floor(Math.random() * 3) : 2 + Math.floor(Math.random() * 2);
+    // tổ cũ đã trống thì bỏ bớt cho khỏi đầy bản đồ
+    if (this.nests.length >= this.nestCap) {
+      const i = this.nests.findIndex((n) => !n.brood && n.eggs <= 0) ?? -1;
+      if (i < 0) return;
+      const old = this.nests.splice(i, 1)[0]; this.game.scene.remove(old.mesh); old.mesh.geometry.dispose();
+    }
+    const n = this.addNest(e.sp, x, z, clutch);
+    if (!n) return;
+    n.max = clutch;
+    n.brood = { t: 0, dur: S.incubate * DAYLEN() * 0.6, mother: e, father: m || null };
+    e.love = { stage: 'nest', nest: n };
+    this.note(e, `🥚 Đẻ ${clutch} trứng`, '#ffe2a8');
+  }
+  incubate(n, dt) {
+    const b = n.brood, S = SPEC[n.sp];
+    if (n.eggs <= 0) { n.brood = null; return; }
+    // đầy đất rồi thì trứng nằm chờ
+    b.t += dt;
+    if (b.t < b.dur) return;
+    if (this.wildCount() >= this.target * 1.2) {
+      // quá đông: trứng nằm chờ, lâu quá thì hỏng
+      if (b.t > b.dur * 2.5) { n.eggs = 0; n.brood = null; this.nestVisual(n); if (b.mother?.love?.nest === n) b.mother.love = null; }
+      return;
+    }
+    const mo = b.mother && b.mother.alive && !b.mother.dead ? b.mother : null;
+    const k = Math.floor(n.eggs), lv = Math.max(1, Math.round((mo?.lv || wildLevel(n.x, n.z)) * 0.35));
+    const home = mo ? mo.home : { x: n.x, z: n.z };
+    for (let i = 0; i < k; i++) {
+      const a = Math.random() * 6.28, x = n.x + Math.cos(a) * 1.2, z = n.z + Math.sin(a) * 1.2;
+      const c = this.spawn(n.sp, x, z, { home, juv: 0.3, lv });
+      c.mother = mo; c.born = this.game.simT;
+      if (mo?.packed) c.packed = true;
+    }
+    n.eggs = 0; n.brood = null; this.nestVisual(n);
+    if (mo?.love?.nest === n) mo.love = null;
+    const near = this.game.avatar?.obj;
+    if (near && Math.hypot(near.x - n.x, near.z - n.z) < 60) this.game.floatText({ x: n.x, z: n.z }, `🐣 ${k} con ${DINOS[n.sp].name} vừa nở`, '#ffe2a8');
+  }
+  // con non: lớn dần, đi theo mẹ
+  grow(dt) {
+    for (const e of this.list) {
+      if (!e.juv || e.tame || !e.alive || e.dead || e.avatar) continue;
+      const S = SPEC[e.sp];
+      e.juv = Math.min(1, e.juv + dt * 0.7 / (S.grow * DAYLEN() * 1.2));
+      if (e.mother && (!e.mother.alive || e.mother.dead)) e.mother = null;
+      if (e.juv >= 0.995) { e.juv = 0; e.mother = null; this.note(e, 'Đã trưởng thành', '#9fd'); }
+      setLevel(e, e.juv ? e.lv : e.lv + Math.floor(Math.random() * 3));
+    }
+  }
+  kidAI(e, dt) {
+    const mo = e.mother, S = SPEC[e.sp];
+    if (!mo || !mo.alive || mo.dead || mo.tame) { e.mother = null; return null; }
+    if (e.flee > 0 || e.angryAt) return null;
+    // mẹ bị tấn công / đang chạy thì con chạy theo sát
+    const d = Math.hypot(mo.x - e.x, mo.z - e.z), keep = 3 + mo.r * 1.5;
+    if (d > keep) { e.target = { x: mo.x + (Math.random() - 0.5) * 2, z: mo.z + (Math.random() - 0.5) * 2 }; e.anim = d > keep * 2 ? 'run' : 'walk'; return d > keep * 2 ? S.run * 0.9 : S.walk * 1.2; }
+    if (e.target && d < keep * 0.6) e.target = null;
+    if (!e.target) { e.anim = (this.game.simT + e.uid) % 10 < 5 && S.kind === 'herb' ? 'eat' : 'idle'; return 0; }
+    return S.walk;
+  }
   tickSlow(dt) {
     const g = this.game;
+    this.breed(dt); this.grow(dt);
     for (const e of this.list) e.hunters = 0;
     for (const v of g.villagers) if (v.party && v.party.alive) v.party.hunters++; else v.party = null;
     let told = false;
@@ -1709,7 +1843,8 @@ export class Dinos {
         n.found = true;
         if (!told && g.simT > 3 && !g.wild) { told = true; g.ui.toast(`Phát hiện tổ trứng ${DINOS[n.sp].name} — ${g.ui.where(n.x, n.z)}. Xem ở tab Khám phá.`, 'good'); }
       }
-      if (n.eggs >= n.max) continue;
+      if (n.brood) { this.incubate(n, dt); continue; }
+      if (n.eggs >= n.max || g.wild) continue;
       n.regrow += dt;
       if (n.regrow > DAYLEN() * 2) { n.regrow = 0; n.eggs = Math.min(n.max, n.eggs + 1); this.nestVisual(n); }
     }

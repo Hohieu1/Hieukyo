@@ -363,7 +363,7 @@ export class Avatar {
       p.style.transform = `translate(${(_v.x * 0.5 + 0.5) * W}px, ${(-_v.y * 0.5 + 0.5) * H}px) translate(-50%, -100%)`;
       const hostile = x.angryAt === e, ally = x.allyT > 0 && x.ally === e;
       p.className = 'plate' + (hostile ? ' foe' : ally ? ' ally' : '');
-      const txt = `${hostile ? '⚔ ' : ''}Cấp ${x.lv || 1} ${DINOS[x.sp].name}`;
+      const txt = `${hostile ? '⚔ ' : ''}${x.juv ? 'Con non ' : `Cấp ${x.lv || 1} `}${DINOS[x.sp].name}${x.sex === 'f' ? ' ♀' : x.sex === 'm' ? ' ♂' : ''}${x.mate ? ' 💕' : ''}${x.love?.stage === 'nest' ? ' 🥚' : ''}`;
       const b = p.firstChild; if (b.textContent !== txt) b.textContent = txt;
       p.querySelector('u').style.width = Math.max(0, x.hp / x.maxHp * 100) + '%';
     }
@@ -768,6 +768,20 @@ export class Avatar {
     if (e.food >= 99) return g.floatText({ x: e.x, z: e.z }, 'No rồi', '#ccc');
     const meat = S.kind !== 'herb';
     let src = null, kind = '';
+    // trứng trong tổ: thú săn, loài ăn tạp, ăn trứng đều ăn được
+    if (meat || ['tạp', 'trứng'].includes(DINOS[e.sp].diet)) {
+      const R = this.reach(e) + 2.5;
+      const n = g.dinos.nests.find((x) => x.eggs >= 1 && x.sp !== e.sp && Math.hypot(x.x - e.x, x.z - e.z) < R + x.r);
+      if (n) {
+        const mo = n.brood?.mother;
+        n.eggs = Math.floor(n.eggs) - 1; g.dinos.nestVisual(n);
+        if (n.eggs <= 0) n.brood = null;
+        e.anim = 'eat'; e.attackT = 0.8;
+        this.feed(e, 10 + SPEC[n.sp].L, 'Ăn trứng'); this.gainXp(null, 3 + Math.round(SPEC[n.sp].L));
+        if (mo && mo.alive && !mo.dead) { mo.love = null; g.dinos.aggroAv(mo, e, []); }
+        return;
+      }
+    }
     if (meat) {
       // xác con vật gần miệng
       let bd = this.reach(e) + 3;
