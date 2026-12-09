@@ -191,7 +191,8 @@ body.fpv #camBtns { display: none; }
 body.avatar #fpHud { display: none; }
 #avHud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 #avHud .btn { pointer-events: auto; }
-body.avatar #top { justify-content: flex-end; }
+body.avatar #top, body.wild #top { justify-content: flex-end; }
+body.wild #res, body.wild #eraBtn, body.wild #speedBtn, body.wild #tabs, body.wild #camBtns { display: none !important; }
 body.avatar #res, body.avatar #eraBtn, body.avatar #speedBtn, body.avatar #tabs { display: none !important; }
 #avHud .avPanel { position: absolute; left: calc(var(--sa-l, 0px) + 10px); top: calc(var(--sa-t, 0px) + 8px); background: #000b; padding: 8px 10px; border-radius: 14px; width: 230px; display: flex; flex-direction: column; gap: 4px; }
 #avHud .avHead { display: flex; align-items: center; gap: 8px; color: #ffe2a8; font-size: 15px; }
@@ -248,3 +249,10 @@ body.avatar #res, body.avatar #eraBtn, body.avatar #speedBtn, body.avatar #tabs 
 #avDead { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0008; z-index: 20; pointer-events: auto; }
 #avDead > div { background: #2a2118; color: #ffe2a8; padding: 20px 24px; border-radius: 16px; text-align: center; max-width: 90vw; }
 #avDead .row { gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+@media (max-height: 430px) {
+  #avHud .avSkills { transform: scale(.82); transform-origin: left bottom; }
+  #avHud.swap .avSkills { transform: scale(-.82, .82); transform-origin: right bottom; }
+  #avHud .avPanel { width: 200px; padding: 6px 8px; gap: 3px; }
+  #avHud .bar.hp { height: 16px; } #avHud .bar.hp span { line-height: 16px; }
+  #avHud .bar { height: 13px; } #avHud .bar span { line-height: 13px; font-size: 10px; }
+}

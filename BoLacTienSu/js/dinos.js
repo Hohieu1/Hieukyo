@@ -1678,7 +1678,7 @@ export class Dinos {
     for (const n of this.nests) {
       if (!n.found && FOW.explored(n.x, n.z)) {
         n.found = true;
-        if (!told && g.simT > 3) { told = true; g.ui.toast(`Phát hiện tổ trứng ${DINOS[n.sp].name} — ${g.ui.where(n.x, n.z)}. Xem ở tab Khám phá.`, 'good'); }
+        if (!told && g.simT > 3 && !g.wild) { told = true; g.ui.toast(`Phát hiện tổ trứng ${DINOS[n.sp].name} — ${g.ui.where(n.x, n.z)}. Xem ở tab Khám phá.`, 'good'); }
       }
       if (n.eggs >= n.max) continue;
       n.regrow += dt;

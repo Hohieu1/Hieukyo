@@ -78,6 +78,7 @@ export const FOW = {
     this.recount();
     tex.needsUpdate = true;
   },
+  revealAll() { data.fill(255); this.recount(); tex.needsUpdate = true; },
   reset() { data.fill(0); seen = 0; tex.needsUpdate = true; },
 };
 

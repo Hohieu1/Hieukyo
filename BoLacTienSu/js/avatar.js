@@ -6,7 +6,7 @@ import { DINOS } from './dinodata.js';
 import { DINO_SPEC as SPEC, setLevel, MAX_LV } from './dinos.js';
 
 const ang = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
-const _v = new THREE.Vector3(), _t = new THREE.Vector3();
+const _v = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Vector3();
 
 // ---------------- Bộ kỹ năng theo nhóm ----------------
 // mỗi kỹ năng: tên, hồi chiêu (giây), thể lực tốn, mô tả, hàm thực hiện
@@ -176,6 +176,7 @@ export class Avatar {
   leave(quiet) {
     const g = this.g, e = this.obj;
     if (!e) return;
+    this.fpBody(e, false);
     e.avatar = false; e.ctrl = false; e.hideBody = false; e.stealthT = 0; e.sub = false;
     e.hero = 1; setLevel(e, e.lv || 1);
     if (e.air && !SPEC[e.sp].fly) e.air = false;
@@ -190,10 +191,13 @@ export class Avatar {
   }
   // chọn loài từ menu: sinh một con ở nơi hợp với loài, gần camera
   start(sp) {
-    const g = this.g, D = g.dinos, S = SPEC[sp], t = g.rig.target;
+    const g = this.g, D = g.dinos, S = SPEC[sp];
+    // thế giới mở: xuất hiện ở vùng có khủng long ngang cấp mình (càng xa trung tâm cấp càng cao)
+    const lv = this.prof[sp]?.lv || 1, ring = g.wild ? Math.min(820, 60 + 38 * (lv - 1)) : 0;
+    const t = g.wild ? { x: 0, z: 0 } : g.rig.target;
     let p = null;
     for (let i = 0; i < 300 && !p; i++) {
-      const a = Math.random() * 6.28, r = 40 + i * 1.2, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
+      const a = Math.random() * 6.28, r = g.wild ? ring + (Math.random() - 0.3) * 40 + i * 0.6 : 40 + i * 1.2, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
       if (S.aquatic ? D.waterSpot(x, z) : D.okSpot(sp, x, z) && g.world.forestDensity(x, z) < (i < 200 ? 0.2 : 0.5)) p = { x, z };
     }
     if (!p) return g.ui.toast('Không tìm được chỗ hợp cho loài này gần đây — thử di chuyển bản đồ.', 'bad');
@@ -202,7 +206,7 @@ export class Avatar {
     this.enter(e);
   }
   picker() {
-    const g = this.g;
+    const g = this.g, must = g.wild && !this.obj;
     const groups = { predator: [], herb: [], flyer: [], croc: [] };
     for (const id of Object.keys(SPEC)) { const S = SPEC[id]; (S.aquatic ? groups.croc : groups[S.kind]).push(id); }
     let h = '<p class="note">Chọn một loài để hoá thân. Bạn điều khiển con vật giữa thế giới hoang dã: đi săn hoặc gặm cỏ, đánh nhau với các loài khác, góc nhìn thứ nhất hoặc thứ ba, mỗi loài 5 kỹ năng. Làng của bạn vẫn sống bình thường.</p>';
@@ -213,7 +217,8 @@ export class Avatar {
       for (const id of ids) h += `<button class="btn" data-av="${id}">${DINOS[id].name}<small style="display:block;opacity:.7">${SPEC[id].L} m · cấp ${this.prof[id]?.lv || 1}</small></button>`;
       h += '</div>';
     }
-    g.ui.modal('Hoá thân thành khủng long', `<div style="max-height:60vh;overflow:auto">${h}</div>`, [{ label: 'Đóng' }], (body) => {
+    if (g.wild) h = h.replace(/^<p class="note">.*?<\/p>/, '<p class="note">Chọn loài bạn muốn sống. Mỗi loài có 5 chiêu riêng và lên cấp riêng; xuất hiện ở vùng có khủng long ngang cấp.</p>');
+    g.ui.modal(g.wild ? 'Chọn khủng long' : 'Hoá thân thành khủng long', `<div style="max-height:60vh;overflow:auto">${h}</div>`, must ? [] : [{ label: 'Đóng' }], (body) => {
       body.querySelectorAll('[data-av]').forEach((b) => { b.onclick = () => { document.getElementById('modal').hidden = true; this.start(b.dataset.av); }; });
     });
   }
@@ -234,7 +239,7 @@ export class Avatar {
       <div class="avPanel"><div class="avHead"><b id="avName"></b><span class="lv" id="avLv"></span></div>
         <div class="bar hp"><i></i><span></span></div><div class="bar stam"><i></i><span></span></div>
         <div class="bar food"><i></i><span></span></div><div class="bar xp"><i></i><span></span></div><div id="avState"></div></div>
-      <div class="avTR"><button class="btn" id="avView"></button><button class="btn" id="avSwap">⇄ Đổi tay</button><button class="btn bad" id="avExit">Về làng ✕</button></div>
+      <div class="avTR"><button class="btn" id="avView"></button><button class="btn" id="avSwap">⇄ Đổi tay</button>${this.g.wild ? '<button class="btn" id="avPickB">Đổi loài</button><button class="btn" id="avMenu">☰</button>' : '<button class="btn bad" id="avExit">Về làng ✕</button>'}</div>
       <div id="avWarn"></div>
       <div class="fpCross"></div>
       <div class="avPad" id="avPad"><div class="fpJoy" id="avJoy"><i id="avKnob"></i></div></div>
@@ -244,7 +249,7 @@ export class Avatar {
     document.getElementById('hud').appendChild(h);
     this.hud = h;
     const $ = (id) => h.querySelector('#' + id);
-    $('avExit').onclick = () => this.leave();
+    if (g.wild) { $('avPickB').onclick = () => this.picker(); $('avMenu').onclick = () => this.menu(); } else $('avExit').onclick = () => this.leave();
     $('avView').onclick = () => this.toggleView();
     $('avSwap').onclick = () => { this.swap = !this.swap; h.classList.toggle('swap', this.swap); try { localStorage.setItem(PROF_KEY + '.swap', this.swap ? '1' : '0'); } catch (er) { /* */ } };
     $('avEat').onclick = () => this.eat();
@@ -331,7 +336,20 @@ export class Avatar {
       p.querySelector('u').style.width = Math.max(0, x.hp / x.maxHp * 100) + '%';
     }
   }
-  toggleView() { this.view = this.view === 1 ? 3 : 1; this.g.rig._fpInit = false; this.refreshHud(); }
+  // menu tạm dừng (thế giới mở)
+  menu() {
+    const g = this.g, a = g.audio;
+    g.paused = true;
+    const q = g.settings.quality;
+    g.ui.modal('Tạm dừng', `<p class="note">Cấp các loài đã chơi: ${Object.entries(this.prof).filter(([, v]) => v.lv > 1 || v.xp > 0).map(([k, v]) => `${DINOS[k]?.name || k} cấp ${v.lv}`).join(', ') || 'chưa có'}.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="mQ">Đồ hoạ: ${q === 'low' ? 'Nhẹ' : 'Đẹp'}</button><button class="btn" id="mS">Âm thanh: ${g.settings.sfx > 0 ? 'Bật' : 'Tắt'}</button><button class="btn" id="mH">Cách chơi</button></div>`,
+      [{ label: 'Chơi tiếp', cls: 'ok', fn: () => { g.paused = false; } }], (body) => {
+        body.querySelector('#mQ').onclick = () => { g.setQuality(g.settings.quality === 'low' ? 'high' : 'low'); document.getElementById('modal').hidden = true; g.paused = false; };
+        body.querySelector('#mS').onclick = () => { const on = g.settings.sfx > 0; a?.setVolume('sfx', on ? 0 : 0.8); a?.setVolume('music', on ? 0 : 0.6); g.saveSettings(); document.getElementById('modal').hidden = true; g.paused = false; };
+        body.querySelector('#mH').onclick = () => { g.paused = false; g.wildHelp(); };
+      });
+  }
+  toggleView() { this.view = this.view === 1 ? 3 : 1; if (this.view === 1) this.pitch = Math.min(this.pitch, -0.45); this.g.rig._fpInit = false; this.refreshHud(); }
   wheel(dy) { this.zoom = THREE.MathUtils.clamp(this.zoom * Math.pow(1.0015, dy), 0.45, 3); }
   drag(dx, dy) {
     this.yaw -= dx * 0.005;
@@ -720,15 +738,36 @@ export class Avatar {
     const box = document.createElement('div');
     box.id = 'avDead';
     box.innerHTML = `<div><h2>${DINOS[e.sp].name} đã gục ngã</h2><p>Sống được ${min} phút · hạ ${st.kills} con · ăn ${Math.round(st.ate)} phần</p><p>Cấp ${P.lv} · mất ${lost} kinh nghiệm</p>
-      <div class="row"><button class="btn ok" id="avAgain">Hoá thân lại</button><button class="btn" id="avPick">Chọn loài khác</button><button class="btn bad" id="avHome">Về làng</button></div></div>`;
+      <div class="row"><button class="btn ok" id="avAgain">${this.g.wild ? 'Hồi sinh' : 'Hoá thân lại'}</button><button class="btn" id="avPick">Chọn loài khác</button>${this.g.wild ? '' : '<button class="btn bad" id="avHome">Về làng</button>'}</div></div>`;
     document.getElementById('hud').appendChild(box);
     const sp = e.sp;
     box.querySelector('#avAgain').onclick = () => { this.leave(true); this.start(sp); };
     box.querySelector('#avPick').onclick = () => { this.leave(true); this.picker(); };
-    box.querySelector('#avHome').onclick = () => this.leave();
+    box.querySelector('#avHome')?.addEventListener('click', () => this.leave());
   }
 
   // ---------------- Camera ----------------
+  // chiều dài đầu ước theo kiểu thân
+  headLen(e) {
+    const S = SPEC[e.sp], d = DINOS[e.sp], l = this.L(e);
+    if (S.sauro) return l * 0.04;
+    if (S.aquatic) return l * 0.1;
+    if (S.fly) return Math.max(0.25, (d.length || l) * 0.4);
+    return l * (d.plan === 'quad' ? 0.14 : 0.12);
+  }
+  // góc nhìn 1: vật liệu chỉ vẽ mặt ngoài (từ trong sọ nhìn ra không thấy mặt trong), ẩn nhãn cầu sát mắt
+  fpBody(e, on) {
+    const r = e.rig;
+    if (!r || r._fp === on) return;
+    r._fp = on;
+    r.object.traverse((o) => {
+      if (!o.isMesh) return;
+      if (on) { o._mat0 ||= o.material; o.material = o._matFp ||= (Array.isArray(o.material) ? o.material.map((m) => { const c = m.clone(); c.side = THREE.FrontSide; return c; }) : Object.assign(o.material.clone(), { side: THREE.FrontSide })); }
+      else if (o._mat0) o.material = o._mat0;
+      if (o.name === 'Eyes') o.visible = !on;
+    });
+    this.g.camera.near = on ? Math.max(0.02, this.headLen(e) * 0.06) : 0.15; this.g.camera.updateProjectionMatrix();
+  }
   updateCamera(rig, dt) {
     const e = this.obj, g = this.g;
     if (!e) return;
@@ -738,15 +777,29 @@ export class Avatar {
     const hip = d.hip * d.scale;
     const p = e.pos;
     const cam = rig.camera;
+    this.fpBody(e, this.view === 1);
     if (this.view === 1) {
-      e.hideBody = true;
-      // mắt ở đầu con vật: phía trước, cao hơn hông một chút
-      const fwd = S.aquatic ? l * 0.42 : S.fly ? 0.3 : d.plan === 'quad' ? l * (S.sauro ? 0.45 : 0.36) : l * 0.3;
-      const up = S.aquatic ? hip * 0.9 + 0.15 : S.sauro ? hip * 2.6 : hip * (d.plan === 'quad' ? 1.2 : 1.45) + 0.2;
-      _v.set(p.x + Math.sin(e.heading) * fwd, p.y + up, p.z + Math.cos(e.heading) * fwd);
-      const gy = Math.max(g.world.h(_v.x, _v.z), -0.2) + 0.25;
+      e.hideBody = false;
+      // mắt nằm trong hộp sọ: nhìn ra thấy mõm, hàm răng (khi cắn) và tay / vuốt phía trước
+      const hd = e.rig?.object.getObjectByName('head');
+      let ok = false;
+      if (hd) {
+        hd.updateWorldMatrix(true, false);
+        _t.setFromMatrixPosition(hd.matrixWorld);
+        _q.setFromMatrixColumn(hd.matrixWorld, 1).normalize();       // trục xương đầu: từ gáy ra mõm
+        const hl = this.headLen(e);
+        _v.copy(_t).addScaledVector(_q, hl * (this.fpF ?? -0.05)); _v.y += hl * (this.fpU ?? 0.8);
+        ok = isFinite(_v.x);
+      }
+      if (!ok) {
+        const fwd = S.aquatic ? l * 0.42 : S.fly ? 0.3 : d.plan === 'quad' ? l * (S.sauro ? 0.45 : 0.36) : l * 0.3;
+        const up = S.aquatic ? hip * 0.9 + 0.15 : S.sauro ? hip * 2.6 : hip * (d.plan === 'quad' ? 1.2 : 1.45) + 0.2;
+        _v.set(p.x + Math.sin(e.heading) * fwd, p.y + up, p.z + Math.cos(e.heading) * fwd);
+      }
+      const gy = Math.max(g.world.h(_v.x, _v.z), -0.2) + 0.12;
       if (_v.y < gy) _v.y = gy;
-      cam.position.lerp(_v, rig._fpInit ? Math.min(1, dt * 16) : 1);
+      // đầu lắc theo bước chạy: camera đi theo nhưng êm hơn một chút
+      cam.position.lerp(_v, rig._fpInit ? Math.min(1, dt * 22) : 1);
       const cp = Math.cos(this.pitch);
       cam.lookAt(cam.position.x + Math.sin(this.yaw) * cp, cam.position.y + Math.sin(this.pitch), cam.position.z + Math.cos(this.yaw) * cp);
     } else {

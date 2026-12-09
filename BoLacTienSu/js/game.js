@@ -29,6 +29,7 @@ const OLD_SAVE_KEY = 'bolac3d.save.v1';
 const SETTINGS_KEY = 'bolac3d.settings.v1';
 const START_RES = { wood: 120, stone: 60, berry: 70, meat: 40, grain: 0, water: 80, tools: 5, copper: 0, iron: 0, gem: 0, fish: 20, hide: 10, flint: 10, gold: 0, bone: 0 };
 
+const FAR = { x: 1e6, z: 1e6, level: 0, pos: { x: 1e6, z: 1e6 } };
 const _frus = new THREE.Frustum(), _m4 = new THREE.Matrix4();
 
 export class Game {
@@ -51,8 +52,8 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 900);
     this.world = new World(this.scene, 1337, low, r);
     await this.world.build((p, t) => this.setLoad(0.12 + p * 0.68, t));
-    this.setLoad(0.8, 'Đang gọi dân làng…');
-    await loadHumans('./models/', (p) => this.setLoad(0.8 + p * 0.02, 'Đang gọi dân làng…'));
+    // thế giới mở chỉ có khủng long: không cần tải mô hình người
+    this.wild = true;
     this.setLoad(0.82, 'Đang tạo bầu trời…'); await tick();
     this.env = new Environment(this.scene, r, this.quality);
     this.rig = new CameraRig(this.camera, this.canvas, this.world);
@@ -85,7 +86,7 @@ export class Game {
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.started) this.save(true); });
     addEventListener('pagehide', () => { if (this.started) this.save(true); });
-    this.setLoad(0.9, 'Gọi các thành viên bộ lạc…'); await tick();
+    this.setLoad(0.9, 'Khủng long đang thức giấc…'); await tick();
     this.clock = new THREE.Clock();
     this.saveT = 45;
     this.birthT = 15; this.uiT = 0; this.simT = 0;
@@ -105,6 +106,15 @@ export class Game {
   freshStats() { return { harvest: Object.fromEntries(RES_KEYS.map((k) => [k, 0])), births: 0, deaths: 0, discovered: 0, visited: 0, tribesMet: 0, trades: 0, wolves: 0, bigKills: 0, raids: 0, raidsRepelled: 0, raidersKilled: 0, campsDestroyed: 0 }; }
 
   showStart() {
+    if (this.wild) {
+      document.body.classList.add('wild');
+      document.getElementById('start').hidden = false;
+      document.getElementById('btnContinue').hidden = true;
+      document.getElementById('btnNew').onclick = () => { document.getElementById('start').hidden = true; this.startWild(); };
+      document.getElementById('btnHelp').onclick = () => this.wildHelp();
+      this.rig.focus(0, 6, 60); this.rig.goalYaw += 0.001;
+      return;
+    }
     const has = this.hasSave();
     try { this.oldSave = !has && !!localStorage.getItem(OLD_SAVE_KEY); } catch (e) { /* */ }
     document.getElementById('start').hidden = false;
@@ -169,8 +179,28 @@ export class Game {
     this.save(true);
   }
 
+  // thế giới mở: không làng, không người — chọn một loài rồi sống giữa thế giới khủng long
+  startWild() {
+    this.reset();
+    FOW.revealAll();
+    this.wildlife.populate();
+    this.dinos.populate();
+    this.started = true; this.paused = false;
+    this.ui.show();
+    this.avatar.picker(true);
+  }
+  wildHelp() {
+    this.ui.modal('Cách chơi', `
+      <p><b>Thế giới mở khủng long:</b> chọn một loài — khủng long săn mồi, ăn cỏ, thằn lằn bay hay cá sấu — rồi sống sót giữa vùng đất hoang 1,8 × 1,8 km có rừng, núi, sông hồ và biển.</p>
+      <p><b>Di chuyển:</b> chạm vùng bên phải màn hình để hiện cần điều khiển (đẩy hết cỡ là chạy). Kéo màn hình để xoay nhìn. Máy tính: WASD, Shift chạy, kéo / lăn chuột.</p>
+      <p><b>Đánh:</b> nút Đánh to và 5 chiêu đặc biệt bên trái (Space, 1–5). Chiêu tối thượng mở ở cấp 10.</p>
+      <p><b>Lên cấp:</b> hạ con khác, ăn uống để có kinh nghiệm. Càng xa trung tâm bản đồ, khủng long càng cấp cao. Mỗi loài lên cấp riêng và được lưu lại.</p>
+      <p><b>Sinh tồn:</b> giữ thanh No và Thể lực. Thú ăn cỏ ăn cỏ (F), thú săn ăn xác con mồi, cá sấu và thằn lằn bay bắt cá. Bầy thú săn sẽ vây đánh bạn — xem chữ ⚠ để né đòn nặng.</p>
+      <p><b>Góc nhìn:</b> V hoặc nút Góc nhìn để đổi góc nhìn thứ nhất (thấy mõm, hàm) và thứ ba.</p>`, [{ label: 'Vào chơi', cls: 'ok' }]);
+  }
+
   // ---------------- Tài nguyên ----------------
-  campfire() { return this.buildings.list.find((b) => b.type === 'campfire') || { x: 0, z: 0, level: 0 }; }
+  campfire() { if (this.wild) return FAR; return this.buildings.list.find((b) => b.type === 'campfire') || { x: 0, z: 0, level: 0 }; }
   territory() { const c = this.campfire(); let t = BUILDINGS.campfire.territory[c.level || 0]; if (this.buildings.count('totem')) t += 8; return t; }
   cap(k) {
     let c = BUILDINGS.campfire.cap[this.campfire().level || 0];
@@ -436,6 +466,7 @@ export class Game {
 
   // ---------------- Chọn & ra lệnh ----------------
   onTap(cx, cy) {
+    if (this.wild) return;
     if (this.ui.placing) { const p = this.rig.groundPoint(cx, cy, 0.5); if (p) this.ui.movePlacement(p.x, p.z); return; }
     const ray = this.rig.raycaster(cx, cy);
     const gp = this.world.raycast(ray.ray) || this.rig.groundPoint(cx, cy);
@@ -542,6 +573,12 @@ export class Game {
     if (dt <= 0) return;
     this.simT += dt;
     this.env.update(dt, this.rig.target, this.rig.dist);
+    if (this.wild) {
+      this.wildlife.update(dt);
+      this.dinos.update(dt);
+      this.fauna.update(dt);
+      return;
+    }
     for (let i = this.villagers.length - 1; i >= 0; i--) { const v = this.villagers[i]; if (v) v.update(dt); }
     this.defendTick();
     this.wildlife.update(dt);
@@ -655,7 +692,7 @@ export class Game {
     };
   }
   save(silent) {
-    if (!this.started) return false;
+    if (!this.started || this.wild) return false;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.serialize()));
       if (!silent) this.ui.toast('Đã lưu tiến trình', 'good');
