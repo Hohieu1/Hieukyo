@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Xem mô hình môi trường</title>
+<style>html,body{margin:0;height:100%;background:#222}canvas{display:block;width:100%;height:100%}</style>
+<script type="importmap">{ "imports": { "three": "../../lib/three.module.min.js" } }</script>
+</head><body><canvas id="c"></canvas>
+<script type="module">
+// Công cụ xem nhanh GLB trong models/env: ?m=tree_a,lamp&sky=day&d=12
+import * as THREE from 'three';
+import { GLTFLoader } from '../../lib/addons/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search);
+const names = (q.get('m') || 'tree_a').split(',');
+const r = new THREE.WebGLRenderer({ canvas: c, antialias: true });
+r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping;
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+const s = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 500);
+const tex = await new THREE.TextureLoader().loadAsync(`../../textures/sky/${q.get('sky') || 'day'}.jpg`);
+tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace;
+s.background = tex; s.environment = tex; s.environmentIntensity = 0.8;
+const sun = new THREE.DirectionalLight(0xfff1dd, 2.6); sun.position.set(20, 30, 14); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15 }); s.add(sun);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x777066, roughness: 0.9 }));
+g.rotation.x = -Math.PI / 2; g.receiveShadow = true; s.add(g);
+const L = new GLTFLoader(); let x = -(names.length - 1) * (+q.get('gap') || 6) / 2;
+for (const n of names) {
+  const gl = await L.loadAsync(`../../models/env/${n}.glb`);
+  const lod = q.get('lod') || '0';
+  gl.scene.traverse(o => {
+    if (!o.isMesh) return;
+    if (/lod[01]/.test(o.name) && !o.name.includes('lod' + lod)) o.visible = false;
+    o.castShadow = o.receiveShadow = true;
+    if (o.material.map && /card/.test(o.material.name)) { o.material.alphaTest = 0.45; o.material.transparent = false; o.material.side = THREE.DoubleSide; }
+  });
+  gl.scene.position.x = x; x += (+q.get('gap') || 6); s.add(gl.scene);
+}
+const d = +q.get('d') || 14, h = +q.get('h') || 3;
+cam.position.set(0, h, d); cam.lookAt(0, +q.get('ty') || 3, 0);
+r.render(s, cam); window.done = true;
+</script></body></html>

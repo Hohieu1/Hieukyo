@@ -13,9 +13,14 @@ const KEYS = [
   { s: 1.0, top: C(0x3e7cc9), hor: C(0xd2e2ee), sun: C(0xffffff), amb: 0.9, sunI: 3.0 },
 ];
 
+// hướng mặt trời trong ảnh HDRI (đo bằng tools/assets/sky_jpg.py): u của ảnh equirect
+const HDRI_SUN_U = { day: 0.5947, dusk: 0.606 };
+
 export class Sky {
-  constructor(scene, renderer, quality) {
+  constructor(scene, renderer, quality, assets = null) {
     this.scene = scene;
+    this.renderer = renderer;
+    this.sky = assets?.sky?.day ? assets.sky : null;
     this.hour = TIME.startHour;
     this.q = quality;
     this.sun = new THREE.DirectionalLight(0xffffff, 2.5);
@@ -34,19 +39,36 @@ export class Sky {
     scene.fog = new THREE.Fog(0xc8dbe8, 60, quality.fogFar);
 
     // vòm trời: dải màu đỉnh → chân trời + đĩa mặt trời
-    this.uni = { top: { value: C(0x3e7cc9) }, hor: { value: C(0xd2e2ee) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: C(0xffffff) }, starA: { value: 0 } };
+    this.uni = {
+      top: { value: C(0x3e7cc9) }, hor: { value: C(0xd2e2ee) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: C(0xffffff) }, starA: { value: 0 },
+      tDay: { value: this.sky?.day || null }, tDusk: { value: this.sky?.dusk || null }, useTex: { value: this.sky ? 1 : 0 },
+      rotDay: { value: 0 }, rotDusk: { value: 0 }, dusk: { value: 0 }, bright: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, drift: { value: 0 },
+    };
     const geo = new THREE.SphereGeometry(1800, 32, 16);
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uni, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: `varying vec3 vd; void main(){ vd = normalize(position); vec4 p = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*p; gl_Position.z = gl_Position.w; }`,
-      fragmentShader: `uniform vec3 top, hor, sunDir, sunCol; uniform float starA; varying vec3 vd;
+      fragmentShader: `uniform vec3 top, hor, sunDir, sunCol, tint; uniform float starA, useTex, rotDay, rotDusk, dusk, bright, drift;
+        uniform sampler2D tDay, tDusk; varying vec3 vd;
         float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164)))*43758.5453); }
+        vec3 equi(sampler2D t, vec3 d, float r){
+          float c = cos(r), s = sin(r);
+          vec3 q = vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c);
+          vec2 uv = vec2(atan(q.z, q.x) * 0.15915494 + 0.5, asin(clamp(q.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+          return texture2D(t, uv).rgb;
+        }
         void main(){
           float y = max(vd.y, 0.0);
           vec3 c = mix(hor, top, pow(y, 0.55));
           if (vd.y < 0.0) c = hor * 0.85;
+          if (useTex > 0.5) {
+            // ảnh trời thật (mây, quầng sáng), đáy vòm lấy màu chân trời cho khỏi thấy mặt phản chiếu trong ảnh
+            vec3 dd = vec3(vd.x, max(vd.y, 0.015), vd.z);
+            vec3 a = equi(tDay, dd, rotDay + drift), b = equi(tDusk, dd, rotDusk + drift);
+            c = mix(a, b, dusk) * bright * tint;
+          }
           float d = max(dot(vd, sunDir), 0.0);
-          c += sunCol * (pow(d, 900.0) * 3.0 + pow(d, 12.0) * 0.25);
+          c += sunCol * (pow(d, 900.0) * 3.0 + pow(d, 12.0) * 0.25 * (1.0 - useTex * 0.7));
           vec3 q = floor(vd * 420.0);
           float s = step(0.9975, h(q)) * starA * smoothstep(0.02, 0.25, vd.y);
           c += vec3(s);
@@ -54,6 +76,14 @@ export class Sky {
           #include <colorspace_fragment>
         }`,
     });
+    // ánh sáng môi trường (IBL) từ chính ảnh trời: phản chiếu trên kính, kim loại, nước
+    if (this.sky) {
+      const pm = new THREE.PMREMGenerator(renderer);
+      this.envDay = pm.fromEquirectangular(this.sky.day).texture;
+      this.envDusk = pm.fromEquirectangular(this.sky.dusk).texture;
+      pm.dispose();
+      scene.environment = this.envDay;
+    }
     this.dome = new THREE.Mesh(geo, mat);
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -1;
@@ -70,6 +100,7 @@ export class Sky {
 
   update(dt, focus) {
     this.hour = (this.hour + dt * 24 / (TIME.dayMinutes * 60)) % 24;
+    this.uni.drift.value += dt * 0.0015;          // mây trôi chậm
     this.apply(focus);
   }
 
@@ -89,9 +120,28 @@ export class Sky {
     this.uni.sunDir.value.copy(dir);
     this.night = THREE.MathUtils.clamp((0.12 - sin) / 0.25, 0, 1);
     this.uni.starA.value = this.night;
-    this.lamp.intensity = this.night * 90;
+    this.lamp.intensity = this.night * 30;
     this.scene.fog.color.copy(hor);
     this.hemi.intensity = amb;
+    if (this.sky) {
+      // trời ảnh: ngày → hoàng hôn → đêm; xoay ảnh để quầng mặt trời trong ảnh trùng hướng mặt trời trong game
+      const az = Math.atan2(dir.z, dir.x);
+      const hd = (u) => (u - 0.5) * Math.PI * 2;
+      this.uni.rotDay.value = hd(HDRI_SUN_U.day) - az;
+      this.uni.rotDusk.value = hd(HDRI_SUN_U.dusk) - az;
+      const dusk = THREE.MathUtils.clamp(1 - (sin - 0.02) / 0.28, 0, 1);
+      const nightK = THREE.MathUtils.clamp((0.05 - sin) / 0.2, 0, 1);
+      this.uni.dusk.value = dusk;
+      this.uni.bright.value = THREE.MathUtils.lerp(1.0, 0.035, nightK);
+      this.uni.tint.value.setRGB(1, 1, 1).lerp(C(0x5a6fa8), nightK);
+      const env = dusk > 0.5 ? this.envDusk : this.envDay;
+      if (this.scene.environment !== env) this.scene.environment = env;
+      this.scene.environmentIntensity = THREE.MathUtils.lerp(dusk > 0.5 ? 0.8 : 1.0, 0.06, nightK);
+      this.scene.environmentRotation.y = -(dusk > 0.5 ? this.uni.rotDusk.value : this.uni.rotDay.value);
+      this.hemi.intensity = amb * (0.25 + 0.5 * nightK);
+      // sương: màu gần chân trời của ảnh
+      this.scene.fog.color.copy(hor).lerp(C(dusk > 0.5 ? 0xc9b7b8 : 0xc4d2df), 0.6 * (1 - nightK));
+    }
     this.hemi.color.copy(top).lerp(C(0xffffff), 0.5);
     // ban đêm: ánh trăng xanh nhạt thay cho mặt trời
     const moon = sin < 0;

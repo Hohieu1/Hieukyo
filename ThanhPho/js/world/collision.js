@@ -90,7 +90,8 @@ export class Collision {
 
   // độ cao mặt đất dưới chân: đỉnh hộp cao nhất không vượt quá maxY
   groundAt(x, z, r, maxY, baseY = 0) {
-    let g = baseY, hit = null;
+    // baseY = 0: mặt đất thật (vỉa hè cao hơn lòng đường) do thành phố cung cấp qua baseFn
+    let g = baseY === 0 && this.baseFn ? this.baseFn(x, z) : baseY, hit = null;
     this.query(x - r, z - r, x + r, z + r, (b) => {
       if (b.kind === 1 || b.maxY > maxY || b.maxY <= g || b.noStand) return;
       if (b.kind === 2) {

@@ -7,6 +7,11 @@ import { Input } from './core/input.js';
 import { writeSave, readSave, readSettings, writeSettings } from './core/save.js';
 import { Collision } from './world/collision.js';
 import { makeTextures } from './world/textures.js';
+import { EnvAssets } from './world/envAssets.js';
+import { EffectComposer } from '../lib/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '../lib/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../lib/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../lib/addons/postprocessing/OutputPass.js';
 import { City } from './world/city.js';
 import { Sky } from './world/sky.js';
 import { loadHero } from './player/character.js';
@@ -32,7 +37,7 @@ export class Game {
 
   async init(progress) {
     const q = this.q;
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.settings.quality === 'high', powerPreference: 'high-performance' });
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(devicePixelRatio || 1, q.pixelRatio));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -44,16 +49,21 @@ export class Game {
     this.resize();
     addEventListener('resize', () => this.resize());
 
-    progress(0.05, 'Tạo vân bề mặt…');
+    progress(0.03, 'Tạo vân bề mặt…');
     await tick();
     this.textures = makeTextures(7, this.settings.quality === 'low');
+    // vân PBR, trời HDRI, mô hình cây / đồ vật thật; lỗi thì quay về vân canvas cũ
+    try {
+      this.assets = await new EnvAssets(r, this.settings.quality === 'low').load((p) => progress(0.03 + p * 0.3, 'Tải vân PBR, bầu trời, cây và đồ vật…'));
+    } catch (e) { console.warn('không tải được tài nguyên đồ hoạ, dùng vân dự phòng', e); this.assets = null; }
     this.col = new Collision();
-    this.city = new City(this.scene, this.col, this.textures, { radius: 1, keep: 2 });
-    progress(0.12, 'Đọc bản đồ Hà Nội…');
+    this.city = new City(this.scene, this.col, this.textures, { radius: 1, keep: 2, assets: this.assets, quality: this.settings.quality });
+    progress(0.34, 'Đọc bản đồ Hà Nội…');
     this.index = await this.city.load();
-    this.sky = new Sky(this.scene, r, q);
-    progress(0.2, 'Tải nhân vật…');
-    this.hero = await loadHero(globalThis.HERO_URL || new URL('../models/hero.glb', import.meta.url).href, (p) => progress(0.2 + p * 0.4, 'Tải nhân vật…'));
+    this.sky = new Sky(this.scene, r, q, this.assets);
+    this.makePost();
+    progress(0.36, 'Tải nhân vật…');
+    this.hero = await loadHero(globalThis.HERO_URL || new URL('../models/hero.glb', import.meta.url).href, (p) => progress(0.36 + p * 0.26, 'Tải nhân vật…'));
     this.scene.add(this.hero.object);
     this.stats = new Stats(this.bus);
     this.ctrl = new Controller(this.hero, this.col, this.stats, this.bus);
@@ -114,9 +124,24 @@ export class Game {
     this.hud.toast('Phố Hà Nội — khám phá tự do', 3);
   }
 
+  // hậu kỳ (chất lượng cao): khử răng cưa MSAA, bloom cho đèn / biển hiệu / mặt trời, tone mapping ACES
+  makePost() {
+    this.composer = null;
+    if (this.settings.quality !== 'high') return;
+    const r = this.renderer, size = r.getDrawingBufferSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true });
+    const c = this.composer = new EffectComposer(r, rt);
+    c.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.3, 0.55, 0.92);
+    c.addPass(this.bloom);
+    c.addPass(new OutputPass());
+    this.resize();
+  }
+
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
+    if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); }
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 72 : 62;
     this.camera.updateProjectionMatrix();
@@ -164,6 +189,8 @@ export class Game {
       sh.mapSize.set(q.shadow, q.shadow); sh.map?.dispose(); sh.map = null;
       const R = q.shadowRange; Object.assign(sh.camera, { left: -R, right: R, top: R, bottom: -R }); sh.camera.updateProjectionMatrix();
       this.scene.fog.far = q.fogFar;
+      if (s.quality === 'high' && !this.composer) this.makePost();
+      if (s.quality !== 'high') this.composer = null;
       this.resize();
     }
   }
@@ -236,7 +263,10 @@ export class Game {
       if (!this.started) this.sky.update(0, this.ctrl.pos);
     }
     this.city.update(this.ctrl.pos.x, this.ctrl.pos.z, running ? dt : 0);
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      this.bloom.strength = 0.22 + this.sky.night * 0.55;
+      this.composer.render(dt);
+    } else this.renderer.render(this.scene, this.camera);
     this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05 : 60;
   }
 }

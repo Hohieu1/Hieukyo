@@ -191,7 +191,7 @@ export class Controller {
   gravity(dt) {
     const g = this.col.groundAt(this.pos.x, this.pos.z, P.radius, this.pos.y + P.stepHeight, 0);
     if (this.grounded) {
-      if (g.y < this.pos.y - 0.05) {
+      if (g.y < this.pos.y - 0.22) {       // bậc thấp (bó vỉa) thì bước xuống luôn
         // hẫng chân: rơi
         this.grounded = false; this.airTime = 0; this.peakY = this.pos.y; this.vel.y = 0;
       } else { this.pos.y = g.y; this.vel.y = 0; this.groundY = g.y; return; }
