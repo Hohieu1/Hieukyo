@@ -281,3 +281,12 @@ sp('rhamphorhynchus', name='Rhamphorhynchus', diet='cá', length=1.2, span_m=1.8
    'head': 0.5, 'head_h': 0.06, 'head_w': 0.05, 'head_pitch': 4, 'teeth': True, 'teeth_n': 9, 'tooth': 1.6, 'eye': 0.24,
    'tail': 1.3, 'tail_rx': 0.025, 'tail_rz': 0.025, 'tail_tip': 0.007, 'features': [('tail_vane', dict(size=0.13))]},
    color=C(belly='#e4dcc8', flank='#9a8a6a', back='#4a4232', accent='#c0502a', beak='#4a3a2a', membrane='#8a6a4a'))
+
+# ================================================================== cá sấu tiền sử (bò sát cổ, sống cùng thời khủng long)
+sp('deinosuchus', name='Deinosuchus', family='crocodylian', diet='thịt', length=11.0, plan='quad',
+   hip=0.5, torso=2.0, width=0.56, depth=0.3, torso_pitch=0, neck=0.3, neck_r0=0.3, neck_r1=0.22, neck_a0=2, neck_a1=-2,
+   head_type='gator', head=0.9, head_h=0.13, head_w=0.29, head_pitch=3, tooth=1.3, teeth_n=20, eye=0.12,
+   tail=3.0, tail_rx=0.28, tail_rz=0.22, tail_drop=0.03, tail_pow=0.9, leg_girth=2.3, toes_h=4, toes_f=5, crouch=1.9,
+   hip_x=0.5, shoulder_x=0.5, shoulder_drop=0.15, front_rel=[0.42, 0.36, 0.16], pad=1.0, attack='bite',
+   features=['osteoderms'],
+   color=dict(belly='#a8a07c', flank='#4e5236', back='#2c3022', armor='#3a3e2a', accent='#5a5a3a'), pattern='bands', pattern_s=0.35)

@@ -20,7 +20,7 @@ const DAYLEN = () => DAY_LENGTH;
 
 const FAMILY = {
   theropod: 'Khủng long chân thú', hadrosaur: 'Khủng long mỏ vịt', ornithopod: 'Khủng long chân chim', pachycephalosaur: 'Khủng long đầu dày',
-  ceratopsian: 'Khủng long sừng', stegosaur: 'Khủng long phiến sừng', ankylosaur: 'Khủng long giáp', sauropod: 'Khủng long cổ dài', pterosaur: 'Thằn lằn bay',
+  ceratopsian: 'Khủng long sừng', stegosaur: 'Khủng long phiến sừng', ankylosaur: 'Khủng long giáp', sauropod: 'Khủng long cổ dài', pterosaur: 'Thằn lằn bay', crocodylian: 'Cá sấu tiền sử',
 };
 const DIET = { 'thịt': 'Ăn thịt', 'cá': 'Ăn cá', 'cỏ': 'Ăn cỏ', 'trứng': 'Ăn trứng, hạt', 'tạp': 'Ăn tạp' };
 export const ROLES = {
@@ -120,13 +120,15 @@ for (const id of DINO_IDS) {
   if (fam === 'stegosaur' || fam === 'ankylosaur') [walk, run] = [1.0, 2.8];
   if (sauro) [walk, run] = [1.7, 2.8];
   if (fly) [walk, run] = [0.9, 11];
+  const aquatic = fam === 'crocodylian';
+  if (aquatic) [walk, run] = [0.9, 3.4];
   // vũ khí cơ thể: hàm răng thú săn, vuốt raptor, sừng, chuỳ đuôi, đuôi roi cổ dài...
   const dromaeo = ['velociraptor', 'deinonychus', 'raptor', 'troodon'].includes(id);
   const W = fly ? 0.3 : kind === 'predator' ? (dromaeo ? 1.2 : d.diet === 'cá' ? 0.8 : 1) : id === 'therizinosaurus' ? 0.85 : d.diet === 'tạp' || d.diet === 'trứng' ? 0.35
     : fam === 'ceratopsian' ? 0.85 : fam === 'ankylosaur' || fam === 'stegosaur' ? 0.9 : fam === 'pachycephalosaur' ? 0.6 : sauro ? 0.45 : id === 'iguanodon' ? 0.45 : 0.3;
   const hp = Math.max(1, Math.round(Math.min(90, 1.25 * L ** 1.3 * (meat ? 1.1 : 0.9) * (armored ? 1.4 : 1) * (sauro ? 0.85 : 1))));
   SPEC[id] = {
-    kind, temper, fly, sauro, L, walk, run, hp,
+    kind, temper, fly, sauro, L, walk, run, hp, aquatic,
     dmg: Math.round(Math.min(75, kind === 'predator' ? 6 + L * 4.6 : 6 + L * 2.4)),
     // chỉ số đánh nhau giữa các con khủng long: sức cắn/húc theo kích thước và vũ khí cơ thể
     W, atk: +(W * 0.32 * L ** 1.5).toFixed(2), cd: +((0.7 + 0.085 * L) * (kind === 'predator' ? 1 : 1.3)).toFixed(2),
@@ -141,7 +143,7 @@ for (const id of DINO_IDS) {
     meat: Math.round(Math.min(160, 4 + L * L * 0.35)), hide: Math.round(1 + L * 0.5), bone: Math.round(1 + L * 0.7),
     herd: kind === 'herb' ? (sauro ? [2, 3] : L < 5 ? [3, 6] : [2, 4]) : kind === 'flyer' ? [1, 3] : L < 4 ? [3, 3] : [1, 2],
     weight: kind === 'herb' ? (sauro ? 1.4 : L < 5.5 ? 2.6 : 2) : kind === 'flyer' ? 1.2 : L < 4 ? 1.1 : L >= 9 ? 0.8 : 0.7,
-    minD: kind === 'herb' ? (sauro ? 110 : L < 5.5 ? 70 : 95) : kind === 'flyer' ? 60 : L < 4 ? 150 : 180,
+    minD: aquatic ? 60 : kind === 'herb' ? (sauro ? 110 : L < 5.5 ? 70 : 95) : kind === 'flyer' ? 60 : L < 4 ? 150 : 180,
     roles: kind === 'predator' ? ['hunt', 'guard'] : fly ? ['scout', 'hunt'] : meat ? ['hunt'] : sauro || L < 5.5 ? ['carry'] : ['carry', 'guard'],
     incubate: 0.6 + L / 12, grow: 1 + L / 6,
     // tốc độ tự nhiên của bước chân trong clip (theo chiều cao hông thật)
@@ -255,7 +257,7 @@ function saddleMesh(sp) {
 function voiceOf(sp) {
   const d = DINOS[sp], L = d.length, fam = d.family, meat = d.diet === 'thịt' || d.diet === 'cá';
   if (d.plan === 'ptero') return { call: 'squawk', angry: 'squawk' };
-  if (fam === 'sauropod') return { call: 'bellow', angry: 'bellow' };
+  if (fam === 'sauropod' || fam === 'crocodylian') return { call: 'bellow', angry: fam === 'crocodylian' ? 'roar' : 'bellow' };
   if (meat) return L >= 6 ? { call: 'roar', angry: 'roar' } : { call: 'screech', angry: 'screech' };
   if (fam === 'ornithopod' && L >= 5) return { call: 'honk', angry: 'honk' };
   if (L >= 5) return { call: 'grunt', angry: 'bellow' };
@@ -337,7 +339,7 @@ export class Dinos {
     const SA = SPEC[a.sp], ST = SPEC[t.sp], la = this.effL(a), lt = this.effL(t);
     const base = SA.W * 0.32 * la ** 1.5 + bonus;
     const ratio = Math.max(0.2, Math.min(1.8, (la / lt) ** 0.7));
-    return Math.max(0.15, base * ratio * ST.armor);
+    return Math.max(0.15, base * ratio * ST.armor * (a.dmgMul || 1) * (t.guardT > 0 ? 0.3 : 1));
   }
   // một đòn cắn / húc / quật đuôi giữa hai con khủng long. Trả về true nếu hạ gục được.
   strike(a, t, by, bonus = 0) {
@@ -405,10 +407,25 @@ export class Dinos {
       this.spray.emit(e.x + Math.cos(an) * rr, gy + 0.1, e.z + Math.sin(an) * rr, Math.cos(an) * 2, 0.4 + Math.random(), Math.sin(an) * 2, 0.2 + Math.min(0.7, L * 0.05), 0x9a8462, 1.8 + Math.random(), 0, 3);
     }
   }
+  // đồng loại được người chơi (đang hoá thân) gọi tới: đánh kẻ thù của người chơi, không thì đi theo
+  allyAI(e, dt) {
+    const S = SPEC[e.sp], a = e.ally;
+    e.allyT -= dt;
+    if (!a || !a.alive || a.dead || !a.avatar) { e.allyT = 0; return null; }
+    if (e.attackT > 0) { e.attackT -= dt; e.anim = e.atkAnim || 'attack'; return 0; }
+    if (!e.angryAt && a.lastFoe && a.lastFoe.alive && !a.lastFoe.dead && Math.hypot(a.lastFoe.x - e.x, a.lastFoe.z - e.z) < 40) e.angryAt = a.lastFoe;
+    if (e.angryAt && e.angryAt.isDino && S.temper !== 'shy') { e.standT = 0; const sp = this.duel(e, dt); if (sp !== null) return sp; }
+    const d = Math.hypot(a.x - e.x, a.z - e.z);
+    if (d < 7) { e.target = null; e.anim = 'idle'; return 0; }
+    const off = (e.uid % 5) - 2;
+    e.target = { x: a.x + Math.sin(a.heading + 2.4 + off * 0.3) * 5, z: a.z + Math.cos(a.heading + 2.4 + off * 0.3) * 5 };
+    e.anim = d > 14 ? 'run' : 'walk';
+    return d > 14 ? S.run : S.walk * 1.5;
+  }
   // gặp nhau giữa rừng: thú săn tranh lãnh thổ, thú ăn cỏ cùng loài đấu đầu giành con đầu đàn
   encounter(e) {
     const S = SPEC[e.sp], g = this.game;
-    if (S.fly || e.rest > 0 || e.flee > 0 || e.angryAt || e.prey) return;
+    if (S.fly || e.avatar || e.allyT > 0 || e.rest > 0 || e.flee > 0 || e.angryAt || e.prey) return;
     const le = this.effL(e), R = 10 + le;
     for (const p of this.list) {
       if (p === e || !p.alive || p.dead || p.tame || p.foe || p.raider || SPEC[p.sp].fly || p.angryAt || p.flee > 0) continue;
@@ -495,8 +512,16 @@ export class Dinos {
   }
   seenOf(sp) { return (this.seen[sp] ||= { seen: 0, kills: 0, tamed: 0 }); }
 
+  // nước nông sát bờ: nơi cá sấu rình mồi
+  waterSpot(x, z) {
+    const w = this.world, h = w.h(x, z);
+    if (h > -0.4 || h < -4) return false;
+    for (let a = 0; a < 6.28; a += 0.8) if (this.game.nav.walkable(x + Math.cos(a) * 9, z + Math.sin(a) * 9)) return true;
+    return false;
+  }
   okSpot(sp, x, z) {
     const w = this.world, S = SPEC[sp];
+    if (S.aquatic) return this.waterSpot(x, z);
     if (!this.game.nav.walkable(x, z)) return false;
     const y = w.h(x, z);
     if (y < 0.6 || y > 18) return false;
@@ -623,7 +648,7 @@ export class Dinos {
         e.deadT += dt;
         if (e.fall) { e.alt = Math.max(0, e.alt - dt * 9); if (e.alt <= 0) e.fall = false; }
         this.show(e, vis, dt, 'dead', 0);
-        if (e.deadT > (e.carcass ? 60 : 120)) this.remove(e);
+        if (e.deadT > (e.carcass ? 60 : 120) && !e.avatar) this.remove(e);
         continue;
       }
       let edt = dt;
@@ -633,7 +658,16 @@ export class Dinos {
       e.cool -= edt;
       e.anim = 'idle';
       let speed;
-      if (e.ctrl && g.fp.obj === e) speed = g.fp.driveDino(e, edt, S);
+      // chảy máu
+      if (e.bleed) {
+        e.bleed.t -= edt; e.hp -= e.bleed.dps * edt;
+        if (e.hp <= 0) { e.hp = 0; this.kill(e); e.carcass = true; continue; }
+        if (e.bleed.t <= 0) e.bleed = null;
+      }
+      if (e.stunT > 0) { e.stunT -= edt; e.anim = 'hurt'; e.target = null; speed = 0; }
+      else if (e.avatar && g.avatar?.obj === e) { speed = g.avatar.drive(e, edt, S); e.target = null; }
+      else if (e.allyT > 0 && !e.tame && (speed = this.allyAI(e, edt)) !== null) { /* theo người chơi */ }
+      else if (e.ctrl && g.fp.obj === e) speed = g.fp.driveDino(e, edt, S);
       else if (e.tame) speed = this.petAI(e, edt);
       else if (e.foe) speed = this.foeAI(e, edt);
       else if (S.fly) speed = this.flyAI(e, edt);
@@ -679,7 +713,12 @@ export class Dinos {
   // đặt vị trí, dựng/huỷ mô hình theo tầm nhìn, chạy hoạt ảnh
   show(e, vis, dt, anim, speed) {
     const w = this.world, S = SPEC[e.sp], d = DINOS[e.sp];
-    const gy = Math.max(w.h(e.x, e.z), S.fly ? 0 : -0.4);
+    let gy = Math.max(w.h(e.x, e.z), S.fly ? 0 : -0.4);
+    if (S.aquatic) {
+      // cá sấu dưới nước: lưng sát mặt nước, đang lặn thì chỉ hở mắt
+      const wh = w.h(e.x, e.z), hipH = d.hip * d.scale * (e.tame ? 0.3 + 0.7 * Math.min(1, e.age) : 1);
+      if (wh < 0.05) gy = Math.max(wh, -hipH * (e.sub ? 1.05 : 0.75));
+    }
     e.pos.set(e.x, gy + e.alt, e.z);
     e.root.position.copy(e.pos);
     e.root.rotation.order = 'YXZ';
@@ -687,7 +726,7 @@ export class Dinos {
     if (S.fly && e.air) e.root.rotation.z = THREE.MathUtils.clamp(-(e.bank || 0), -0.5, 0.5); else e.root.rotation.z = 0;
     e.root.rotation.x = 0;
     if (e.fx || e.flinch > 0) this.fxPose(e, dt);
-    e.root.visible = vis;
+    e.root.visible = vis && !e.hideBody;
     if (!vis) {
       if (e.rig && e.camD > 260) { e.rig.dispose(); e.root.remove(e.rig.object); e.rig = null; }
       return;
@@ -732,6 +771,7 @@ export class Dinos {
         case 'whip': // xoay người quật đuôi
           yaw = f.side * Math.sin(Math.PI * Math.min(1, p * 1.1)) * 1.7; roll = f.side * s * 0.06; break;
         case 'slash': fwd = s * L * 0.1; roll = Math.sin(f.t * 18) * 0.1 * s; pitch = -0.15 * s; break;
+        case 'roll': roll = Math.sin(f.t * 9) * 1.4 * s; break;
         case 'kick': fwd = s * L * 0.07; pitch = -0.1 * s; roll = f.side * 0.06 * s; break;
         case 'peck': fwd = s * 0.5; up = s * 0.3; pitch = 0.3 * s; break;
         case 'shaken': // bị ngoạm nhấc bổng, lắc qua lắc lại
@@ -754,7 +794,7 @@ export class Dinos {
     if (flying) e.bank = dh * 0.6;
     const st = Math.min(d, speed * dt) * Math.max(0.25, Math.cos(Math.min(1.4, Math.abs(dh))));
     const c = this.game.campfire();
-    const free = (x, z) => nav.walkable(x, z) && w.h(x, z) > 0.15 && (Math.hypot(x - c.x, z - c.z) > 22 || e.tame || e.raider || e.foe || e.angry || S.kind === 'predator');
+    const free = (x, z) => S.aquatic ? (nav.walkable(x, z) || (w.h(x, z) < 0.05 && w.h(x, z) > -40)) : nav.walkable(x, z) && w.h(x, z) > 0.15 && (Math.hypot(x - c.x, z - c.z) > 22 || e.tame || e.raider || e.foe || e.angry || S.kind === 'predator');
     // vướng cây, đá, nhà: thử lách sang hai bên
     let moved = flying;
     for (const off of flying ? [0] : [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
@@ -820,6 +860,12 @@ export class Dinos {
         e.anim = 'run';
         return S.run * 0.85;
       }
+    }
+    // người chơi hoá thân thành thú săn tới gần (không rình) → bỏ chạy
+    const av = g.avatar?.obj;
+    if (!e.flee && av && av !== e && !av.dead && !(av.stealthT > 0) && SPEC[av.sp].kind === 'predator' && !(e.allyT > 0)) {
+      const dd = Math.hypot(av.x - e.x, av.z - e.z), la = this.effL(av), le = this.effL(e);
+      if (dd < 12 + la * 1.5 && (S.temper === 'shy' || la > le * 1.2)) { const a = Math.atan2(e.x - av.x, e.z - av.z); e.target = { x: e.x + Math.sin(a) * 24, z: e.z + Math.cos(a) * 24 }; e.flee = 3; }
     }
     // khủng long săn mồi ở gần → cả đàn bỏ chạy
     if (!e.flee) {
@@ -898,10 +944,25 @@ export class Dinos {
       e.anim = 'run';
       return S.run;
     }
+    // cá sấu: nằm lặn rình dưới nước, con nào ra gần bờ thì phóng lên đớp
+    if (S.aquatic) {
+      const inW = this.world.h(e.x, e.z) < 0.05;
+      e.sub = inW && !e.prey;
+      if (!e.prey && inW) {
+        e.scanP = (e.scanP || 0) - dt;
+        if (e.scanP <= 0) {
+          e.scanP = 1;
+          for (const p of this.list) if (p !== e && p.alive && !p.dead && !p.foe && !SPEC[p.sp].fly && !SPEC[p.sp].aquatic && this.effL(p) <= S.L * 1.2 && Math.abs(p.x - e.x) < 16 && Math.abs(p.z - e.z) < 16) { e.prey = p; e.hunger = 50; break; }
+          if (!e.prey) for (const p of g.wildlife.list) if (p.alive && !p.pen && (p.kind === 'deer' || p.kind === 'boar') && Math.abs(p.x - e.x) < 14 && Math.abs(p.z - e.z) < 14) { e.prey = p; break; }
+        }
+      }
+      // không đi xa khỏi nước
+      if (e.prey && Math.hypot(e.prey.x - e.home.x, e.prey.z - e.home.z) > 45) e.prey = null;
+    }
     // đói thì săn con mồi: khủng long ăn cỏ nhỏ hơn, hươu, lợn rừng
     e.hunger = (e.hunger || 0) + dt;
     if (e.prey && (!e.prey.alive || Math.hypot(e.prey.x - e.x, e.prey.z - e.z) > 50)) e.prey = null;
-    if (!e.prey && e.hunger > 70 && !e.raider) {
+    if (!e.prey && e.hunger > 70 && !e.raider && !S.aquatic) {
       e.hunger = 50;
       let best = null, bd = 40 * 40;
       // săn theo bầy: càng đông càng dám vồ con mồi to; thú săn lớn bắt cả thú săn bé
@@ -1596,6 +1657,7 @@ export class Dinos {
     h += this.statsHtml(e);
     h += `<dt>Tính khí</dt><dd>${temper}</dd><dt>Hạ được</dt><dd>${S.meat} thịt, ${S.hide} da, ${S.bone} xương${S.kind === 'predator' && S.L >= 9 ? ', 1 đá quý' : ''}</dd>${e.hunters ? `<dt>Đang bị săn</dt><dd>${e.hunters} người</dd>` : ''}</div><!--split-->
       <div class="row" style="margin-top:10px"><button class="btn bad big" style="flex:1" data-act="dinohunt">Săn!</button><button class="btn" data-act="dinofollow">Theo dõi</button></div>
+      ${e.foe ? '' : '<div class="row" style="margin-top:6px"><button class="btn ok" style="flex:1" data-act="dinoavatar">Hoá thân thành con này</button></div>'}
       <p class="note">Gọi thợ săn và chiến binh gần nhất (tối đa 8) vây đánh. Vũ khí tốt ở Lò rèn giúp hạ nhanh hơn, giáp giúp chịu đòn. Muốn nuôi: tìm tổ trứng của loài này gần đàn của chúng.</p>`;
     return h;
   }
@@ -1642,6 +1704,8 @@ export class Dinos {
       case 'dinofree': if (sel?.tame) g.ui.confirm(`Thả ${this.label(sel)} về rừng?`, 'Nó sẽ trở lại hoang dã.', () => { sel.tame = false; sel.role = null; sel.home = { x: sel.x * 3, z: sel.z * 3 }; g.select(null); }); return true;
       case 'dinosel': { const p = this.list.find((e) => e.uid === +d.id); if (p) { g.rig.focus(p.x, p.z, 26); g.select(p); } return true; }
       case 'dinodex': this.dex(); return true;
+      case 'dinoavatar': if (sel?.isDino) g.avatar.enter(sel); return true;
+      case 'avpick': g.ui.closeSheet(); g.avatar.picker(); return true;
     }
     return false;
   }

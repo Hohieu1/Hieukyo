@@ -346,7 +346,8 @@ export class UI {
   vMenu() {
     const g = this.g;
     return `<div class="list">
-      <button class="btn big ok" data-act="dinodex">Bách khoa khủng long</button>
+      <button class="btn big ok" data-act="avpick">Hoá thân thành khủng long</button>
+      <button class="btn big" data-act="dinodex">Bách khoa khủng long</button>
       <button class="btn big" data-act="save">Lưu game</button>
       <button class="btn big ghost" data-act="load">Tải lại bản lưu gần nhất</button>
       <div class="row"><button class="btn ghost" style="flex:1" data-act="export">Sao chép mã lưu</button><button class="btn ghost" style="flex:1" data-act="import">Nhập mã lưu</button></div>

@@ -1,0 +1,612 @@
+// Hoá thân: người chơi trở thành một con khủng long / cá sấu / thằn lằn bay hoang dã.
+// Góc nhìn thứ nhất hoặc thứ ba, thanh máu – đói – thể lực, ăn cỏ / ăn xác / bắt cá, bay, bơi lặn,
+// và 5 kỹ năng tấn công riêng cho từng nhóm loài.
+import * as THREE from 'three';
+import { DINOS } from './dinodata.js';
+import { DINO_SPEC as SPEC } from './dinos.js';
+
+const ang = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+const _v = new THREE.Vector3(), _t = new THREE.Vector3();
+
+// ---------------- Bộ kỹ năng theo nhóm ----------------
+// mỗi kỹ năng: tên, hồi chiêu (giây), thể lực tốn, mô tả, hàm thực hiện
+const SK = {
+  bite: (n = 'Cắn') => ({ id: 'bite', name: n, cd: 0, cost: 4, desc: 'Đòn cơ bản theo nhịp cắn của loài.', fn: (A, e) => A.basic(e, 1) }),
+};
+const KITS = {
+  shake: [SK.bite('Cắn'),
+    { id: 'tear', name: 'Ngoạm xé', cd: 6, cost: 18, desc: 'Ngoạm chặt rồi lắc đầu xé thịt: sát thương ×2.4, con nhỏ bị nhấc bổng.', fn: (A, e) => A.melee(e, 2.4, { fx: 'shake', range: 1.1 }) },
+    { id: 'sweep', name: 'Quật đuôi', cd: 7, cost: 20, desc: 'Xoay người quật đuôi trúng mọi thứ xung quanh, hất văng.', fn: (A, e) => A.aoe(e, 1.0, { fx: 'whip', R: 1.25, knock: 2 }) },
+    { id: 'roar', name: 'Gầm uy hiếp', cd: 12, cost: 15, desc: 'Gầm vang: con nhỏ hơn bỏ chạy, con ngang cỡ khựng lại 2 giây.', fn: (A, e) => A.roar(e, 2) },
+    { id: 'rush', name: 'Lao vồ', cd: 9, cost: 25, desc: 'Lao thẳng về phía trước rồi cắn mạnh ×1.9 con đầu tiên gặp.', fn: (A, e) => A.dash(e, 2.2, 1.9, { fx: 'shake' }) }],
+  pounce: [SK.bite('Cắn'),
+    { id: 'leap', name: 'Vồ', cd: 5, cost: 16, desc: 'Bật nhảy vồ tới con mồi cách xa đến 10 m, ×1.8 và quật ngã 1 giây.', fn: (A, e) => A.leap(e, 10, 1.8, 1) },
+    { id: 'claw', name: 'Vuốt liềm', cd: 7, cost: 14, desc: 'Móng liềm rạch sâu: chảy máu mất máu dần trong 6 giây.', fn: (A, e) => A.melee(e, 0.8, { bleed: 6 }) },
+    { id: 'pack', name: 'Gọi bầy', cd: 35, cost: 10, desc: 'Rít gọi bầy: đồng loại quanh 70 m chạy tới đánh cùng bạn 30 giây.', fn: (A, e) => A.callPack(e) },
+    { id: 'stalk', name: 'Rình mồi', cd: 14, cost: 10, desc: 'Nép mình 10 giây: con mồi không phát hiện, đòn kế tiếp chí mạng ×3.', fn: (A, e) => A.stealth(e, 10) }],
+  charge: [SK.bite('Húc'),
+    { id: 'charge', name: 'Xung phong', cd: 8, cost: 25, desc: 'Cúi đầu lao 12 m, húc tung mọi thứ trên đường ×1.6.', fn: (A, e) => A.dash(e, 3, 1.6, { fx: 'charge', pierce: true, knock: 2.2 }) },
+    { id: 'toss', name: 'Hất sừng', cd: 6, cost: 16, desc: 'Hất sừng ×1.5, đối thủ văng lên và choáng 1.5 giây.', fn: (A, e) => A.melee(e, 1.5, { fx: 'charge', stun: 1.5, knock: 1.6 }) },
+    { id: 'herd', name: 'Rống gọi đàn', cd: 25, cost: 10, desc: 'Cả đàn cùng loài quanh 70 m xông vào kẻ thù của bạn.', fn: (A, e) => A.callPack(e) },
+    { id: 'stomp', name: 'Giậm đất', cd: 10, cost: 20, desc: 'Giậm mạnh làm rung đất: choáng mọi con quanh mình 1.5 giây.', fn: (A, e) => A.aoe(e, 0.6, { fx: 'charge', R: 1.4, stun: 1.5 }) }],
+  whip: [SK.bite('Quật đuôi'),
+    { id: 'club', name: 'Đòn chí mạng', cd: 8, cost: 22, desc: 'Dồn sức vào chuỳ / gai đuôi: ×2.6 và choáng 1 giây.', fn: (A, e) => A.melee(e, 2.6, { fx: 'whip', stun: 1, range: 1.2 }) },
+    { id: 'spin', name: 'Xoay vòng', cd: 9, cost: 22, desc: 'Xoay một vòng quật đuôi trúng tất cả xung quanh ×1.2.', fn: (A, e) => A.aoe(e, 1.2, { fx: 'whip', R: 1.4, knock: 2 }) },
+    { id: 'guard', name: 'Thủ thế', cd: 15, cost: 12, desc: 'Co mình sau lớp giáp 5 giây: chỉ nhận 30% sát thương.', fn: (A, e) => A.guard(e, 5) },
+    { id: 'stomp', name: 'Giậm đất', cd: 10, cost: 20, desc: 'Giậm mạnh: choáng mọi con quanh mình 1.5 giây.', fn: (A, e) => A.aoe(e, 0.6, { fx: 'charge', R: 1.4, stun: 1.5 }) }],
+  kick: [SK.bite('Đá'),
+    { id: 'shove', name: 'Húc đẩy', cd: 5, cost: 14, desc: 'Húc đẩy ×1.5, hất văng xa.', fn: (A, e) => A.melee(e, 1.5, { fx: 'charge', knock: 2.4 }) },
+    { id: 'alarm', name: 'Hú báo động', cd: 20, cost: 8, desc: 'Đàn cùng loài tới giúp, bạn chạy nhanh hơn 30% trong 8 giây.', fn: (A, e) => { A.callPack(e); A.buff(e, 'haste', 8); } },
+    { id: 'sprint', name: 'Chạy nước rút', cd: 15, cost: 0, desc: '6 giây chạy nhanh gấp rưỡi, không tốn thể lực.', fn: (A, e) => A.buff(e, 'sprint', 6) },
+    { id: 'tail', name: 'Quẫy đuôi', cd: 8, cost: 16, desc: 'Quẫy đuôi trúng mọi thứ xung quanh ×0.9, hất văng.', fn: (A, e) => A.aoe(e, 0.9, { fx: 'whip', R: 1.2, knock: 1.8 }) }],
+  slash: [SK.bite('Cào'),
+    { id: 'claw', name: 'Vuốt liềm', cd: 7, cost: 14, desc: 'Vuốt dài 1 m rạch sâu: chảy máu 6 giây.', fn: (A, e) => A.melee(e, 1, { fx: 'slash', bleed: 6 }) },
+    { id: 'cross', name: 'Cào chéo', cd: 6, cost: 18, desc: 'Hai vuốt cào chéo ×2.2.', fn: (A, e) => A.melee(e, 2.2, { fx: 'slash' }) },
+    { id: 'rear', name: 'Dựng người doạ', cd: 12, cost: 12, desc: 'Đứng thẳng dang vuốt: con nhỏ hơn bỏ chạy, con ngang cỡ khựng lại.', fn: (A, e) => A.roar(e, 1.5) },
+    { id: 'sweep', name: 'Quét vuốt', cd: 9, cost: 20, desc: 'Quét vuốt một vòng ×1.0 trúng mọi thứ xung quanh.', fn: (A, e) => A.aoe(e, 1.0, { fx: 'slash', R: 1.2, knock: 1.4 }) }],
+  peck: [SK.bite('Mổ'),
+    { id: 'dive', name: 'Bổ nhào', cd: 6, cost: 16, desc: 'Đang bay: bổ nhào từ trên cao xuống mục tiêu ×2.2.', fn: (A, e) => A.dive(e) },
+    { id: 'grab', name: 'Quắp mồi', cd: 10, cost: 15, desc: 'Quắp con mồi nhỏ mang lên trời rồi thả rơi; bay trên mặt nước thì bắt cá.', fn: (A, e) => A.grab(e) },
+    { id: 'gust', name: 'Vỗ cánh', cd: 8, cost: 14, desc: 'Vỗ cánh tung bụi: choáng 1 giây, hất lùi mọi thứ trước mặt.', fn: (A, e) => A.aoe(e, 0.4, { fx: 'peck', R: 1.6, stun: 1, knock: 2, front: true }) },
+    { id: 'fly', name: 'Cất cánh', cd: 1, cost: 0, desc: 'Cất cánh / hạ cánh. Khi bay: Q lên cao, Z xuống thấp.', fn: (A, e) => A.toggleFly(e) }],
+  croc: [SK.bite('Đớp'),
+    { id: 'roll', name: 'Lăn tử thần', cd: 10, cost: 24, desc: 'Ngoạm chặt rồi lăn tròn xé xác: ×3.2 trong 2 giây, đối thủ bị ghì chặt.', fn: (A, e) => A.deathRoll(e) },
+    { id: 'ambush', name: 'Phục kích', cd: 8, cost: 18, desc: 'Phóng lên từ mặt nước đớp ×2.5 và choáng 1.5 giây (mạnh nhất khi đang lặn).', fn: (A, e) => A.ambush(e) },
+    { id: 'dive', name: 'Lặn', cd: 2, cost: 0, desc: 'Lặn sát mặt nước: chỉ hở mắt, con mồi không thấy, bơi nhanh hơn.', fn: (A, e) => A.submerge(e) },
+    { id: 'tail', name: 'Quật đuôi', cd: 8, cost: 16, desc: 'Quật đuôi trúng mọi thứ xung quanh ×1.1.', fn: (A, e) => A.aoe(e, 1.1, { fx: 'whip', R: 1.1, knock: 2 }) }],
+};
+export function kitOf(sp) {
+  const S = SPEC[sp];
+  if (S.aquatic) return KITS.croc;
+  return KITS[S.move] || KITS.kick;
+}
+const GROUP_NAME = { predator: 'Thú săn', herb: 'Ăn cỏ', flyer: 'Thằn lằn bay', croc: 'Cá sấu' };
+
+export class Avatar {
+  constructor(game) {
+    this.g = game;
+    this.obj = null;
+    this.view = 3;              // 1: góc nhìn thứ nhất, 3: góc nhìn thứ ba
+    this.yaw = 0; this.pitch = -0.18; this.zoom = 1;
+    this.joy = { x: 0, y: 0, id: null };
+    this.runOn = false;
+    this.cds = [0, 0, 0, 0, 0];
+    this.queue = -1;
+    this.hud = null;
+    this.camPos = new THREE.Vector3();
+  }
+  get on() { return !!this.obj; }
+
+  // ---------------- Vào / ra ----------------
+  enter(e) {
+    const g = this.g;
+    if (!e || !e.isDino || e.dead) return;
+    if (e.tame || e.foe) return g.ui.toast('Chỉ hoá thân được thành con vật hoang dã.', 'bad');
+    if (g.fp?.on) g.fp.exit(true);
+    if (this.obj) this.leave(true);
+    this.obj = e; e.avatar = true; e.ctrl = true;
+    e.target = null; e.angryAt = null; e.prey = null; e.rest = 0; e.flee = 0; e.angry = null;
+    e.food ??= 70; e.stam = 100;
+    this.kit = kitOf(e.sp);
+    this.cds = [0, 0, 0, 0, 0];
+    this.stats = { t0: g.simT, kills: 0, ate: 0 };
+    this.yaw = e.heading; this.pitch = -0.18; this.view = 3; this.zoom = 1;
+    this.saved = { near: g.camera.near, fov: g.camera.fov, dist: g.rig.dist };
+    g.camera.near = 0.15; g.camera.fov = 64; g.camera.updateProjectionMatrix();
+    g.rig.fp = this; g.rig._fpInit = false;
+    g.select(null); g.ui.closeSheet();
+    document.body.classList.add('fpv', 'avatar');
+    this.makeHud();
+    const S = SPEC[e.sp];
+    g.ui.toast(`Bạn đã hoá thân thành ${DINOS[e.sp].name}! ${S.kind === 'herb' ? 'Gặm cỏ, tránh thú săn, bảo vệ đàn.' : S.fly ? 'Bay lượn, bắt cá, bổ nhào xuống con mồi.' : S.aquatic ? 'Rình dưới nước, phục kích con mồi ra uống nước.' : 'Săn mồi, ăn xác, tranh lãnh thổ.'}`, 'good');
+  }
+  leave(quiet) {
+    const g = this.g, e = this.obj;
+    if (!e) return;
+    e.avatar = false; e.ctrl = false; e.hideBody = false; e.stealthT = 0; e.sub = false;
+    if (e.air && !SPEC[e.sp].fly) e.air = false;
+    this.obj = null;
+    g.rig.fp = null;
+    g.camera.near = this.saved.near; g.camera.fov = this.saved.fov; g.camera.updateProjectionMatrix();
+    g.rig.focus(e.x, e.z, 30); g.rig.target.x = e.x; g.rig.target.z = e.z; g.rig.dist = 30;
+    this.hud?.remove(); this.hud = null;
+    document.getElementById('avDead')?.remove();
+    document.body.classList.remove('fpv', 'avatar');
+    if (!quiet) g.ui.toast('Đã trở về làng.');
+  }
+  // chọn loài từ menu: sinh một con ở nơi hợp với loài, gần camera
+  start(sp) {
+    const g = this.g, D = g.dinos, S = SPEC[sp], t = g.rig.target;
+    let p = null;
+    for (let i = 0; i < 300 && !p; i++) {
+      const a = Math.random() * 6.28, r = 40 + i * 1.2, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
+      if (S.aquatic ? D.waterSpot(x, z) : D.okSpot(sp, x, z) && g.world.forestDensity(x, z) < (i < 200 ? 0.2 : 0.5)) p = { x, z };
+    }
+    if (!p) return g.ui.toast('Không tìm được chỗ hợp cho loài này gần đây — thử di chuyển bản đồ.', 'bad');
+    const e = D.spawn(sp, p.x, p.z, { home: { x: p.x, z: p.z } });
+    e.air = false; e.alt = 0;
+    this.enter(e);
+  }
+  picker() {
+    const g = this.g;
+    const groups = { predator: [], herb: [], flyer: [], croc: [] };
+    for (const id of Object.keys(SPEC)) { const S = SPEC[id]; (S.aquatic ? groups.croc : groups[S.kind]).push(id); }
+    let h = '<p class="note">Chọn một loài để hoá thân. Bạn điều khiển con vật giữa thế giới hoang dã: đi săn hoặc gặm cỏ, đánh nhau với các loài khác, góc nhìn thứ nhất hoặc thứ ba, mỗi loài 5 kỹ năng. Làng của bạn vẫn sống bình thường.</p>';
+    for (const [k, ids] of Object.entries(groups)) {
+      if (!ids.length) continue;
+      ids.sort((a, b) => SPEC[a].L - SPEC[b].L);
+      h += `<div class="sec">${GROUP_NAME[k]}</div><div class="row" style="flex-wrap:wrap;gap:6px">`;
+      for (const id of ids) h += `<button class="btn" data-av="${id}">${DINOS[id].name}<small style="display:block;opacity:.7">${SPEC[id].L} m</small></button>`;
+      h += '</div>';
+    }
+    g.ui.modal('Hoá thân thành khủng long', `<div style="max-height:60vh;overflow:auto">${h}</div>`, [{ label: 'Đóng' }], (body) => {
+      body.querySelectorAll('[data-av]').forEach((b) => { b.onclick = () => { document.getElementById('modal').hidden = true; this.start(b.dataset.av); }; });
+    });
+  }
+
+  // ---------------- Giao diện ----------------
+  makeHud() {
+    const e = this.obj, S = SPEC[e.sp];
+    const h = document.createElement('div');
+    h.id = 'avHud';
+    const skills = this.kit.map((k, i) => `<button class="btn sk" data-i="${i}" title="${k.desc}"><b>${i + 1}</b><span>${k.name}</span><i></i></button>`).join('');
+    h.innerHTML = `<div class="avTop"><b id="avName"></b>
+        <div class="avBars"><div class="bar hp"><i></i><span>Máu</span></div><div class="bar food"><i></i><span>No</span></div><div class="bar stam"><i></i><span>Thể lực</span></div></div>
+        <span class="grow"></span><button class="btn" id="avView"></button><button class="btn bad" id="avExit">Về làng ✕</button></div>
+      <div class="fpCross"></div>
+      <div class="fpJoy" id="avJoy"><i id="avKnob"></i></div>
+      <div class="avSkills">${skills}</div>
+      <div class="avSide"><button class="btn" id="avEat">Ăn (F)</button><button class="btn" id="avRun">Chạy</button>${S.fly ? '<button class="btn" id="avUp">Lên (Q)</button><button class="btn" id="avDown">Xuống (Z)</button>' : ''}</div>
+      <div class="fpHelp" id="avHelp">${this.g.mobile ? 'Cần gạt: đi · Kéo màn hình: xoay nhìn' : `WASD: đi · Shift: chạy · Space/1–5: kỹ năng · F: ăn · V: đổi góc nhìn · Kéo chuột / lăn chuột: xoay, thu phóng${S.fly ? ' · Q/Z: lên/xuống' : ''}`}</div>`;
+    document.getElementById('hud').appendChild(h);
+    this.hud = h;
+    const $ = (id) => h.querySelector('#' + id);
+    $('avExit').onclick = () => this.leave();
+    $('avView').onclick = () => this.toggleView();
+    $('avEat').onclick = () => this.eat();
+    $('avRun').onclick = () => { this.runOn = !this.runOn; $('avRun').classList.toggle('ok', this.runOn); };
+    if (S.fly) {
+      const hold = (el, v) => { el.onpointerdown = (ev) => { ev.stopPropagation(); this.climb = v; }; el.onpointerup = el.onpointerleave = el.onpointercancel = () => { this.climb = 0; }; };
+      hold($('avUp'), 1); hold($('avDown'), -1);
+    }
+    h.querySelectorAll('.sk').forEach((b) => { b.onpointerdown = (ev) => { ev.stopPropagation(); this.queue = +b.dataset.i; }; });
+    const joy = $('avJoy'), knob = $('avKnob');
+    const setJoy = (ev) => {
+      const r = joy.getBoundingClientRect(), R = r.width / 2;
+      let x = (ev.clientX - r.left - R) / R, y = (ev.clientY - r.top - R) / R;
+      const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+      this.joy.x = x; this.joy.y = y; knob.style.transform = `translate(${x * R * 0.6}px, ${y * R * 0.6}px)`;
+    };
+    joy.onpointerdown = (ev) => { ev.stopPropagation(); joy.setPointerCapture(ev.pointerId); this.joy.id = ev.pointerId; setJoy(ev); };
+    joy.onpointermove = (ev) => { if (this.joy.id === ev.pointerId) setJoy(ev); };
+    joy.onpointerup = joy.onpointercancel = (ev) => { if (this.joy.id !== ev.pointerId) return; this.joy = { x: 0, y: 0, id: null }; knob.style.transform = ''; };
+    this.refreshHud();
+  }
+  refreshHud() {
+    const h = this.hud, e = this.obj;
+    if (!h || !e) return;
+    const $ = (s) => h.querySelector(s);
+    $('#avName').textContent = `${DINOS[e.sp].name}${e.stealthT > 0 ? ' · đang rình' : ''}${e.sub ? ' · đang lặn' : ''}${e.guardT > 0 ? ' · thủ thế' : ''}`;
+    $('#avView').textContent = this.view === 1 ? 'Góc nhìn 3 (V)' : 'Góc nhìn 1 (V)';
+    $('.bar.hp i').style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
+    $('.bar.food i').style.width = Math.max(0, e.food) + '%';
+    $('.bar.stam i').style.width = Math.max(0, e.stam) + '%';
+    h.querySelectorAll('.sk').forEach((b, i) => {
+      const k = this.kit[i], left = this.cds[i];
+      const cd = k.cd || SPEC[e.sp].cd;
+      b.querySelector('i').style.background = left > 0 ? `conic-gradient(#000a ${left / cd * 360}deg, transparent 0)` : 'transparent';
+      b.classList.toggle('dim', left > 0 || e.stam < k.cost);
+    });
+  }
+  toggleView() { this.view = this.view === 1 ? 3 : 1; this.g.rig._fpInit = false; this.refreshHud(); }
+  wheel(dy) { this.zoom = THREE.MathUtils.clamp(this.zoom * Math.pow(1.0015, dy), 0.45, 3); }
+  drag(dx, dy) {
+    this.yaw -= dx * 0.005;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.004, -1.1, 0.7);
+  }
+  input() {
+    const k = this.g.rig.keys;
+    let x = this.joy.x, f = -this.joy.y;
+    if (k.has('w') || k.has('arrowup')) f += 1;
+    if (k.has('s') || k.has('arrowdown')) f -= 1;
+    if (k.has('a') || k.has('arrowleft')) x -= 1;
+    if (k.has('d') || k.has('arrowright')) x += 1;
+    if (k.has(' ')) this.queue = 0;
+    for (let i = 1; i <= 5; i++) if (k.has(String(i))) { k.delete(String(i)); this.queue = i - 1; }
+    if (k.has('f')) { k.delete('f'); this.eat(); }
+    if (k.has('v')) { k.delete('v'); this.toggleView(); }
+    let climb = this.climb || 0;
+    if (k.has('q')) climb = 1; if (k.has('z')) climb = -1;
+    const m = Math.hypot(x, f);
+    if (m > 1) { x /= m; f /= m; }
+    return { x, f, m: Math.min(1, m), climb, run: this.runOn || k.has('shift') || Math.hypot(this.joy.x, this.joy.y) > 0.92 };
+  }
+
+  // ---------------- Điều khiển (gọi từ Dinos.update) ----------------
+  drive(e, dt, S) {
+    const g = this.g, w = g.world;
+    const st = this.stats;
+    // đói, thể lực, hồi máu
+    e.food = Math.max(0, e.food - dt * (0.12 + S.L * 0.004));
+    if (e.food <= 0) { e.hp -= dt * 0.4; if (e.hp <= 0) { g.dinos.kill(e); return 0; } }
+    else if (e.food > 45 && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + dt * e.maxHp * 0.006);
+    for (let i = 0; i < 5; i++) this.cds[i] = Math.max(0, this.cds[i] - dt);
+    for (const k of ['stealthT', 'guardT', 'hasteT', 'sprintT']) if (e[k] > 0) e[k] = Math.max(0, e[k] - dt);
+    this.hudT = (this.hudT || 0) - dt; if (this.hudT <= 0) { this.hudT = 0.15; this.refreshHud(); }
+    const inp = this.input();
+    // hành động đang chạy (ăn, lăn tử thần, vồ, lao...)
+    if (this.act) { const sp = this.act(e, dt, inp); if (sp !== undefined) return sp; this.act = null; }
+    if (e.attackT > 0) { e.attackT -= dt; e.anim = e.atkAnim || 'attack'; this.queue = -1; return 0; }
+    if (this.queue >= 0) { const i = this.queue; this.queue = -1; this.use(i); if (e.attackT > 0 || this.act) return 0; }
+    const water = w.h(e.x, e.z) < 0.05;
+    const inWater = S.aquatic && water;
+    if (!inWater && e.sub) { e.sub = false; e.stealthT = 0; }
+    // bay
+    if (S.fly) {
+      if (e.air) {
+        e.alt = THREE.MathUtils.clamp(e.alt + inp.climb * dt * 6 - (inp.m < 0.05 && inp.climb === 0 ? 0 : 0), 0, 45);
+        if (e.alt <= 0.05 && inp.climb < 0) { e.air = false; e.alt = 0; }
+        e.stam = Math.min(100, e.stam + dt * 6);
+      }
+    }
+    if (inp.m < 0.08) {
+      e.stam = Math.min(100, e.stam + dt * 14);
+      e.anim = e.air ? 'glide' : 'idle';
+      if (e.air) { e.heading += 0; return this.fly(e, dt, S, 0.25); }
+      return 0;
+    }
+    // hướng đi theo hướng nhìn
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    const dx = s * inp.f - c * inp.x, dz = c * inp.f + s * inp.x, dm = Math.hypot(dx, dz) || 1;
+    const want = Math.atan2(dx, dz);
+    const turn = Math.min(1, dt * 7 / Math.sqrt(Math.max(1, S.L * 0.35)));
+    e.heading += ang(want - e.heading) * turn;
+    let running = inp.run && (e.stam > 3 || e.sprintT > 0);
+    let sp;
+    if (e.air) sp = S.run * (running ? 1.25 : 0.8);
+    else if (inWater) sp = (running ? 4.6 : 2.4) * (e.sub ? 1.2 : 1);
+    else sp = (running ? S.run : S.walk * 1.3);
+    if (e.hasteT > 0) sp *= 1.3;
+    if (e.sprintT > 0) sp *= 1.5;
+    if (e.hp < e.maxHp * 0.3) sp *= 0.8;
+    if (e.stealthT > 0 && !inWater) { sp = Math.min(sp, S.walk * 1.2); running = false; }
+    sp *= Math.max(0.35, inp.m);
+    if (running && !(e.sprintT > 0)) e.stam = Math.max(0, e.stam - dt * (e.air ? 4 : 9));
+    else e.stam = Math.min(100, e.stam + dt * 8);
+    if (e.air) return this.fly(e, dt, S, sp / S.run, dx / dm, dz / dm, sp);
+    const fwd = Math.max(0.25, Math.cos(Math.min(1.4, Math.abs(ang(want - e.heading)))));
+    const stp = sp * dt * fwd;
+    const nx = e.x + Math.sin(e.heading) * stp, nz = e.z + Math.cos(e.heading) * stp;
+    const ok = (x, z) => S.aquatic ? (g.nav.walkable(x, z) || w.h(x, z) < 0.05) && w.h(x, z) > -40 : g.nav.walkable(x, z) && w.h(x, z) > 0.1;
+    if (ok(nx, nz)) { e.x = nx; e.z = nz; }
+    else if (ok(nx, e.z)) e.x = nx;
+    else if (ok(e.x, nz)) e.z = nz;
+    e.anim = inWater ? 'walk' : running ? 'run' : 'walk';
+    return sp;
+  }
+  fly(e, dt, S, k, dx, dz, sp) {
+    e.air = true;
+    if (dx !== undefined) { e.x += dx * sp * dt; e.z += dz * sp * dt; e.bank = ang(Math.atan2(dx, dz) - e.heading) * 0.8; }
+    else { const v = S.run * k; e.x += Math.sin(e.heading) * v * dt; e.z += Math.cos(e.heading) * v * dt; e.bank = 0; }
+    // không bay thấp hơn mặt đất
+    e.anim = e.alt > 1 && (sp || 0) > S.run * 0.9 ? 'fly' : 'glide';
+    return sp || S.run * k;
+  }
+
+  // ---------------- Kỹ năng ----------------
+  use(i) {
+    const e = this.obj, g = this.g, k = this.kit[i], S = SPEC[e.sp];
+    if (!k) return;
+    const cd = k.cd || S.cd;
+    if (this.cds[i] > 0) return;
+    if (e.stam < k.cost) { g.floatText({ x: e.x, z: e.z }, 'Hết sức!', '#aaa'); return; }
+    if (k.fn(this, e) === false) return;
+    e.stam -= k.cost; this.cds[i] = cd;
+  }
+  L(e) { return this.g.dinos.effL(e); }
+  reach(e) { return SPEC[e.sp].reach + 1.2; }
+  // mọi mục tiêu có thể đánh: khủng long khác, giặc, thú hoang
+  targets(e, R, front) {
+    const g = this.g, out = [], fx = Math.sin(e.heading), fz = Math.cos(e.heading);
+    const add = (o, x, z, r, kind) => {
+      const dx = x - e.x, dz = z - e.z, d0 = Math.hypot(dx, dz), d = d0 - r;
+      if (d > R) return;
+      const dot = d0 > 0.01 ? (dx * fx + dz * fz) / d0 : 1;
+      if (front && dot < 0.25 && d > 0.8) return;
+      out.push({ o, kind, d, s: d - dot * 2 });
+    };
+    for (const x of g.dinos.list) if (x !== e && x.alive && !x.dead && !x.tame) add(x, x.x, x.z, x.r * 0.8, 'dino');
+    for (const x of g.enemies.list) if (x.alive && x.state !== 'dead') add(x, x.x, x.z, 0.3, 'enemy');
+    for (const x of g.wildlife.list) if (x.alive && !x.dead && !x.pen) add(x, x.x, x.z, 0.4, 'beast');
+    out.sort((a, b) => a.s - b.s);
+    return out;
+  }
+  // mục tiêu trước mặt; hơi xa một chút thì tự bước tới cho trúng
+  front(e, extra = 0) {
+    const R = this.reach(e) + extra, t = this.targets(e, R + 2.5, true)[0];
+    if (!t) return null;
+    if (t.d > R) {
+      const g = this.g, st = Math.min(2.5, t.d - R * 0.8), a = Math.atan2(t.o.x - e.x, t.o.z - e.z);
+      const nx = e.x + Math.sin(a) * st, nz = e.z + Math.cos(a) * st;
+      if (g.nav.walkable(nx, nz) || (SPEC[e.sp].aquatic && g.world.h(nx, nz) < 0.05) || e.air) { e.x = nx; e.z = nz; } else return null;
+      e.heading = a;
+    }
+    return t;
+  }
+  // gây sát thương lên một mục tiêu
+  hit(e, t, mul, o = {}) {
+    const g = this.g, D = g.dinos, S = SPEC[e.sp];
+    const crit = e.stealthT > 0 ? 3 : 1;
+    if (crit > 1) { e.stealthT = 0; g.floatText({ x: t.o.x, z: t.o.z }, 'Chí mạng!', '#ff6a3a'); }
+    if (t.kind === 'dino') {
+      const x = t.o;
+      e.lastFoe = x;
+      e.dmgMul = mul * crit;
+      const killed = D.strike(e, x);
+      e.dmgMul = 1;
+      if (o.fx) { e.fx = { type: o.fx, t: 0, dur: o.fx === 'whip' ? 1 : 0.8, side: Math.random() < 0.5 ? -1 : 1 }; e.atkAnim = 'attack'; }
+      if (killed) { this.stats.kills++; g.floatText({ x: x.x, z: x.z }, `Hạ ${DINOS[x.sp].name}!`, '#ffd27a'); return; }
+      if (o.stun) x.stunT = Math.max(x.stunT || 0, o.stun * Math.min(1.5, this.L(e) / this.L(x)));
+      if (o.bleed) x.bleed = { dps: D.biteDmg(e, x) * 0.25, t: o.bleed };
+      if (o.knock && x.kb) { x.kb.x *= o.knock; x.kb.z *= o.knock; }
+      if (o.fear) { const a = Math.atan2(x.x - e.x, x.z - e.z); x.target = { x: x.x + Math.sin(a) * 30, z: x.z + Math.cos(a) * 30 }; x.flee = 5; x.angryAt = null; }
+    } else if (t.kind === 'enemy') {
+      g.enemies.hitEnemy(t.o, S.dmg * 0.55 * mul * crit, null);
+      if (!t.o.alive || t.o.state === 'dead') this.stats.kills++;
+      e.anim = 'attack'; e.attackT = Math.max(0.45, S.cd * 0.7);
+    } else {
+      const b = t.o;
+      b.hp -= Math.max(1, Math.round(D.effL(e) * mul * crit / 2));
+      if (b.hp <= 0) { g.wildlife.kill(b); this.stats.kills++; this.feed(e, b.kind === 'deer' ? 22 : b.kind === 'rabbit' ? 6 : 16, `Ăn ${b.kind === 'deer' ? 'hươu' : b.kind === 'boar' ? 'lợn rừng' : b.kind === 'rabbit' ? 'thỏ' : 'thú'}`); }
+      else b.hurtT = 6;
+      e.anim = 'attack'; e.attackT = Math.max(0.45, S.cd * 0.7);
+    }
+  }
+  basic(e, mul) {
+    const t = this.front(e);
+    const S = SPEC[e.sp];
+    if (!t) { this.g.dinos.moveFx(e, e); e.attackT = Math.max(0.4, S.cd * 0.6); return; }
+    this.hit(e, t, mul);
+  }
+  melee(e, mul, o = {}) {
+    const t = this.front(e, (o.range || 1) * 0.6);
+    if (!t) { this.g.floatText({ x: e.x, z: e.z }, 'Trượt', '#ccc'); return false; }
+    this.hit(e, t, mul, o);
+  }
+  aoe(e, mul, o = {}) {
+    const R = this.reach(e) * (o.R || 1.2);
+    const ts = this.targets(e, R, !!o.front);
+    if (o.fx) { e.fx = { type: o.fx === 'peck' ? 'peck' : o.fx, t: 0, dur: 1, side: 1 }; e.atkAnim = 'attack'; e.anim = 'attack'; e.attackT = 0.8; e.restart = true; }
+    for (const t of ts.slice(0, 8)) this.hit(e, t, mul, { ...o, fx: null });
+    // bụi tung quanh chân
+    const D = this.g.dinos;
+    for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28, r = R * 0.6; D.spray.emit(e.x + Math.cos(a) * r, this.g.world.h(e.x, e.z) + 0.2, e.z + Math.sin(a) * r, Math.cos(a) * 3, 0.6, Math.sin(a) * 3, 0.25 + this.L(e) * 0.03, 0x9a8462, 1.6, 0, 3); }
+    if (!ts.length) this.g.floatText({ x: e.x, z: e.z }, 'Không trúng ai', '#ccc');
+  }
+  roar(e, stunT) {
+    const g = this.g, l = this.L(e);
+    g.dinos.call(e, 'angry', 1);
+    e.anim = 'roar'; e.attackT = 1.4; e.atkAnim = 'roar';
+    let n = 0;
+    for (const t of this.targets(e, 22 + l * 2)) {
+      if (t.kind !== 'dino') continue;
+      const x = t.o, lx = this.L(x);
+      if (lx < l * 0.75) { const a = Math.atan2(x.x - e.x, x.z - e.z); x.target = { x: x.x + Math.sin(a) * 30, z: x.z + Math.cos(a) * 30 }; x.flee = 5; x.angryAt = null; x.prey = null; n++; }
+      else if (lx < l * 1.3) { x.stunT = stunT; n++; }
+    }
+    g.floatText({ x: e.x, z: e.z }, n ? `${n} con khiếp sợ!` : 'GẦM!', '#ffd27a');
+  }
+  dash(e, dist, mul, o = {}) {
+    const l = this.L(e), total = dist * Math.max(3, l * 0.9), S = SPEC[e.sp];
+    let gone = 0; const hitSet = new Set();
+    e.fx = { type: o.fx || 'charge', t: 0, dur: 0.9, side: 1 }; e.anim = 'run';
+    this.act = (ee, dt) => {
+      const v = S.run * 2.2, st = Math.min(v * dt, total - gone);
+      const nx = ee.x + Math.sin(ee.heading) * st, nz = ee.z + Math.cos(ee.heading) * st;
+      if (!this.g.nav.walkable(nx, nz) && !(S.aquatic && this.g.world.h(nx, nz) < 0.05)) return;
+      ee.x = nx; ee.z = nz; gone += st;
+      const t = this.front(ee);
+      if (t && !hitSet.has(t.o)) {
+        hitSet.add(t.o); this.hit(ee, t, mul, { knock: o.knock || 1.5 });
+        if (!o.pierce) { ee.attackT = 0.5; return; }
+      }
+      if (gone >= total) return;
+      ee.anim = 'run';
+      return v;
+    };
+  }
+  leap(e, R, mul, stun) {
+    const t = this.targets(e, R, true)[0];
+    if (!t) { this.g.floatText({ x: e.x, z: e.z }, 'Không có mồi', '#ccc'); return false; }
+    const tx = t.o.x, tz = t.o.z;
+    e.heading = Math.atan2(tx - e.x, tz - e.z);
+    e.fx = { type: 'pounce', t: 0, dur: 0.75, side: 1 }; e.atkAnim = 'pounce'; e.anim = 'pounce'; e.restart = true;
+    let tt = 0; const sx = e.x, sz = e.z, d = Math.max(0, Math.hypot(tx - sx, tz - sz) - (t.o.r || 0.5) * 0.6 - 0.5);
+    this.act = (ee, dt) => {
+      tt += dt; const k = Math.min(1, tt / 0.45);
+      ee.x = sx + Math.sin(ee.heading) * d * k; ee.z = sz + Math.cos(ee.heading) * d * k;
+      ee.anim = 'pounce';
+      if (k >= 1) { this.hit(ee, t, mul, { stun }); ee.attackT = 0.4; return; }
+      return 0.01;
+    };
+  }
+  stealth(e, t) { e.stealthT = t; this.g.floatText({ x: e.x, z: e.z }, 'Rình mồi…', '#9fd'); this.refreshHud(); }
+  guard(e, t) { e.guardT = t; e.anim = 'idle'; this.g.floatText({ x: e.x, z: e.z }, 'Thủ thế!', '#9fd'); }
+  buff(e, k, t) { e[k + 'T'] = t; this.g.floatText({ x: e.x, z: e.z }, k === 'sprint' ? 'Nước rút!' : 'Nhanh hơn!', '#9fd'); }
+  callPack(e) {
+    const g = this.g, foe = this.front(e, 25)?.o || this.targets(e, 30)[0]?.o;
+    g.dinos.call(e, 'angry', 1);
+    let n = 0;
+    for (const x of g.dinos.list) {
+      if (x === e || !x.alive || x.dead || x.tame || x.foe || x.sp !== e.sp || Math.hypot(x.x - e.x, x.z - e.z) > 70) continue;
+      x.ally = e; x.allyT = 30; x.flee = 0; n++;
+      if (foe && foe.isDino) x.angryAt = foe;
+    }
+    g.floatText({ x: e.x, z: e.z }, n ? `${n} đồng loại tới giúp!` : 'Không có đồng loại gần đây', n ? '#ffd27a' : '#ccc');
+  }
+  toggleFly(e) {
+    if (e.air) { e.air = false; e.alt = 0; this.g.floatText({ x: e.x, z: e.z }, 'Hạ cánh', '#9fd'); return; }
+    if (e.stam < 15) return false;
+    e.air = true; e.alt = 2.5; e.stam -= 10;
+    this.g.floatText({ x: e.x, z: e.z }, 'Cất cánh!', '#9fd');
+  }
+  dive(e) {
+    if (!e.air || e.alt < 3) { this.g.floatText({ x: e.x, z: e.z }, 'Phải bay cao mới bổ nhào được', '#ccc'); return false; }
+    const t = this.targets(e, 18 + e.alt, true)[0];
+    if (!t) { this.g.floatText({ x: e.x, z: e.z }, 'Không có mục tiêu', '#ccc'); return false; }
+    const sx = e.x, sz = e.z, sa = e.alt; let tt = 0;
+    e.heading = Math.atan2(t.o.x - e.x, t.o.z - e.z);
+    this.act = (ee, dt) => {
+      tt += dt; const k = Math.min(1, tt / 0.7);
+      ee.x = sx + (t.o.x - sx) * k; ee.z = sz + (t.o.z - sz) * k; ee.alt = sa * (1 - k) + 1.2 * k; ee.anim = 'glide';
+      if (k >= 1) { this.hit(ee, t, 2.2, { stun: 0.8 }); ee.alt = 3; ee.attackT = 0.3; return; }
+      return 0.01;
+    };
+  }
+  grab(e) {
+    const g = this.g, w = g.world, l = this.L(e);
+    // trên mặt nước: bắt cá
+    if (e.air && w.h(e.x, e.z) < 0.05) {
+      const s = g.fauna.findSchool(e.x, e.z, 12);
+      e.alt = Math.max(1, e.alt - 3);
+      if (s || Math.random() < 0.5) { if (s) g.fauna.catchFish(s, 2); this.feed(e, 14, 'Bắt được cá'); } else g.floatText({ x: e.x, z: e.z }, 'Hụt cá', '#ccc');
+      return;
+    }
+    const t = this.targets(e, this.reach(e) + 3 + e.alt, true).find((x) => (x.kind === 'beast' && x.o.kind !== 'tiger') || (x.kind === 'dino' && this.L(x.o) < l * 1.6));
+    if (!t) { g.floatText({ x: e.x, z: e.z }, 'Không có con mồi vừa sức', '#ccc'); return false; }
+    // quắp lên, bay cao rồi thả
+    const o = t.o; let tt = 0;
+    e.air = true; e.alt = Math.max(e.alt, 1.5);
+    this.act = (ee, dt) => {
+      tt += dt;
+      ee.alt = Math.min(14, ee.alt + dt * 7);
+      if (o.isDino) { o.x = ee.x; o.z = ee.z; o.alt = Math.max(0, ee.alt - 1.2); o.stunT = 0.5; }
+      else { o.x = ee.x; o.z = ee.z; }
+      ee.anim = 'fly';
+      ee.x += Math.sin(ee.heading) * 4 * dt; ee.z += Math.cos(ee.heading) * 4 * dt;
+      if (tt > 1.8) {
+        if (o.isDino) { o.fall = true; o.alt = Math.max(0, ee.alt - 1.2); o.air = false; this.hit(ee, { o, kind: 'dino' }, 2.5); if (o.alive) { o.alt = 0; o.stunT = 1.5; } }
+        else this.hit(ee, { o, kind: 'beast' }, 4);
+        return;
+      }
+      return 4;
+    };
+  }
+  submerge(e) {
+    const w = this.g.world;
+    if (w.h(e.x, e.z) >= 0.05) { this.g.floatText({ x: e.x, z: e.z }, 'Phải ở dưới nước', '#ccc'); return false; }
+    e.sub = !e.sub; e.stealthT = e.sub ? 9999 : 0;
+    this.g.floatText({ x: e.x, z: e.z }, e.sub ? 'Lặn xuống…' : 'Nổi lên', '#9fd');
+  }
+  ambush(e) {
+    const t = this.targets(e, this.reach(e) + 6, true)[0];
+    if (!t) { this.g.floatText({ x: e.x, z: e.z }, 'Không có mồi', '#ccc'); return false; }
+    const mul = e.sub ? 2.5 : 1.6;
+    e.sub = false;
+    return this.leap(e, this.reach(e) + 6, mul, 1.5);
+  }
+  deathRoll(e) {
+    const t = this.front(e, 0.5);
+    if (!t) { this.g.floatText({ x: e.x, z: e.z }, 'Trượt', '#ccc'); return false; }
+    let tt = 0, ticks = 0;
+    const o = t.o;
+    this.act = (ee, dt) => {
+      tt += dt;
+      ee.fx = { type: 'roll', t: tt, dur: 2.2, side: 1 };
+      if (o.isDino) { o.stunT = 0.4; o.fx = { type: 'roll', t: tt, dur: 2.2, side: 1 }; }
+      if (tt > ticks * 0.5 + 0.2 && ticks < 4) { ticks++; this.hit(ee, t, 0.8, {}); ee.attackT = 0; if (o.dead || !o.alive) return; }
+      if (tt > 2.2) { ee.fx = null; return; }
+      ee.anim = 'attack';
+      return 0.01;
+    };
+  }
+
+  // ---------------- Ăn ----------------
+  feed(e, n, msg) {
+    e.food = Math.min(100, e.food + n); this.stats.ate += n;
+    if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * n / 300);
+    this.g.floatText({ x: e.x, z: e.z }, `${msg} +${Math.round(n)}`, '#9f9');
+  }
+  eat() {
+    const e = this.obj, g = this.g, S = SPEC[e.sp], w = g.world;
+    if (!e || this.act) return;
+    if (e.food >= 99) return g.floatText({ x: e.x, z: e.z }, 'No rồi', '#ccc');
+    const meat = S.kind !== 'herb';
+    let src = null, kind = '';
+    if (meat) {
+      // xác con vật gần miệng
+      let bd = this.reach(e) + 3;
+      for (const x of g.dinos.list) if (x.dead && x.carcass !== false && x !== e) { const d = Math.hypot(x.x - e.x, x.z - e.z) - x.r; if (d < bd) { bd = d; src = x; } }
+      if (src) kind = 'carcass';
+      else if ((S.fly || S.aquatic || DINOS[e.sp].diet === 'cá') && w.h(e.x + Math.sin(e.heading) * this.reach(e), e.z + Math.cos(e.heading) * this.reach(e)) < 0.05) kind = 'fish';
+      if (!kind) return g.floatText({ x: e.x, z: e.z }, S.fly ? 'Bay ra mặt nước bắt cá hoặc săn mồi nhỏ' : 'Không có xác để ăn — đi săn đi!', '#ccc');
+    } else kind = 'grass';
+    let tt = 0;
+    e.anim = 'eat';
+    this.act = (ee, dt, inp) => {
+      if (inp.m > 0.3 || this.queue >= 0) return;   // đi / đánh thì thôi ăn
+      tt += dt; ee.anim = 'eat';
+      const rate = kind === 'carcass' ? 9 : kind === 'fish' ? 5 : 6;
+      if (kind === 'carcass' && src) { src.deadT += dt * 0.6; if (!this.g.dinos.list.includes(src)) return; }
+      ee.food = Math.min(100, ee.food + rate * dt); this.stats.ate += rate * dt;
+      if (ee.hp < ee.maxHp) ee.hp = Math.min(ee.maxHp, ee.hp + ee.maxHp * 0.01 * dt);
+      if (kind === 'fish' && Math.random() < dt * 0.4) this.g.floatText({ x: ee.x, z: ee.z }, 'Đớp được cá!', '#9f9');
+      if (ee.food >= 100 || tt > 12) return;
+      return 0;
+    };
+    g.floatText({ x: e.x, z: e.z }, kind === 'carcass' ? 'Xé xác ăn' : kind === 'fish' ? 'Bắt cá' : 'Gặm cỏ', '#9f9');
+  }
+
+  // ---------------- Chết ----------------
+  died() {
+    const e = this.obj, g = this.g, st = this.stats;
+    if (document.getElementById('avDead')) return;
+    const min = Math.round((g.simT - st.t0) / 60 * 10) / 10;
+    const box = document.createElement('div');
+    box.id = 'avDead';
+    box.innerHTML = `<div><h2>${DINOS[e.sp].name} đã gục ngã</h2><p>Sống được ${min} phút · hạ ${st.kills} con · ăn ${Math.round(st.ate)} phần</p>
+      <div class="row"><button class="btn ok" id="avAgain">Hoá thân lại</button><button class="btn" id="avPick">Chọn loài khác</button><button class="btn bad" id="avHome">Về làng</button></div></div>`;
+    document.getElementById('hud').appendChild(box);
+    const sp = e.sp;
+    box.querySelector('#avAgain').onclick = () => { this.leave(true); this.start(sp); };
+    box.querySelector('#avPick').onclick = () => { this.leave(true); this.picker(); };
+    box.querySelector('#avHome').onclick = () => this.leave();
+  }
+
+  // ---------------- Camera ----------------
+  updateCamera(rig, dt) {
+    const e = this.obj, g = this.g;
+    if (!e) return;
+    if (!g.dinos.list.includes(e)) { this.leave(true); return; }
+    if (e.dead) this.died();
+    const S = SPEC[e.sp], d = DINOS[e.sp], l = this.L(e);
+    const hip = d.hip * d.scale;
+    const p = e.pos;
+    const cam = rig.camera;
+    if (this.view === 1) {
+      e.hideBody = true;
+      // mắt ở đầu con vật: phía trước, cao hơn hông một chút
+      const fwd = S.aquatic ? l * 0.42 : S.fly ? 0.3 : d.plan === 'quad' ? l * (S.sauro ? 0.45 : 0.36) : l * 0.3;
+      const up = S.aquatic ? hip * 0.9 + 0.15 : S.sauro ? hip * 2.6 : hip * (d.plan === 'quad' ? 1.2 : 1.45) + 0.2;
+      _v.set(p.x + Math.sin(e.heading) * fwd, p.y + up, p.z + Math.cos(e.heading) * fwd);
+      const gy = Math.max(g.world.h(_v.x, _v.z), -0.2) + 0.25;
+      if (_v.y < gy) _v.y = gy;
+      cam.position.lerp(_v, rig._fpInit ? Math.min(1, dt * 16) : 1);
+      const cp = Math.cos(this.pitch);
+      cam.lookAt(cam.position.x + Math.sin(this.yaw) * cp, cam.position.y + Math.sin(this.pitch), cam.position.z + Math.cos(this.yaw) * cp);
+    } else {
+      e.hideBody = false;
+      const D = (4 + l * 1.15 + (S.fly ? 4 : 0)) * this.zoom, H = hip * 1.3 + 1.2 + l * 0.18;
+      const cp = Math.cos(this.pitch);
+      _t.set(p.x, p.y + hip * 1.1 + 0.4, p.z);
+      _v.set(_t.x - Math.sin(this.yaw) * D * cp, _t.y + H * 0.4 - Math.sin(this.pitch) * D, _t.z - Math.cos(this.yaw) * D * cp);
+      const gy = Math.max(g.world.h(_v.x, _v.z), -0.2) + 0.8;
+      if (_v.y < gy) _v.y = gy;
+      cam.position.lerp(_v, rig._fpInit ? Math.min(1, dt * 8) : 1);
+      cam.lookAt(_t.x + Math.sin(this.yaw) * 2, _t.y + 0.3, _t.z + Math.cos(this.yaw) * 2);
+    }
+    rig._fpInit = true;
+    rig.target.set(p.x, p.y, p.z); rig.goal.set(p.x, p.y, p.z);
+    rig.dist = 30;
+  }
+}

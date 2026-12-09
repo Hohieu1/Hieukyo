@@ -31,7 +31,7 @@ export class CameraRig {
     window.addEventListener('pointermove', (e) => this.move(e));
     window.addEventListener('pointerup', (e) => this.up(e));
     window.addEventListener('pointercancel', (e) => this.up(e, true));
-    d.addEventListener('wheel', (e) => { e.preventDefault(); if (this.fp) return; this.goalDist = clamp(this.goalDist * Math.pow(1.0015, e.deltaY), this.minDist, this.maxDist); }, { passive: false });
+    d.addEventListener('wheel', (e) => { e.preventDefault(); if (this.fp) { this.fp.wheel?.(e.deltaY); return; } this.goalDist = clamp(this.goalDist * Math.pow(1.0015, e.deltaY), this.minDist, this.maxDist); }, { passive: false });
     d.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('keydown', (e) => { if (e.target.tagName !== 'INPUT') this.keys.add(e.key.toLowerCase()); });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));

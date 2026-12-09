@@ -51,4 +51,5 @@ export const DINOS = {
   quetzalcoatlus: {"name": "Quetzalcoatlus", "family": "pterosaur", "diet": "thịt", "plan": "ptero", "length": 3.5, "scale": 2.9412, "hip": 0.55, "clips": ["dead", "eat", "fly", "glide", "hurt", "idle", "roar", "sleep", "walk"], "span": 10.0},
   dimorphodon: {"name": "Dimorphodon", "family": "pterosaur", "diet": "thịt", "plan": "ptero", "length": 1.0, "scale": 0.4265, "hip": 0.42, "clips": ["dead", "eat", "fly", "glide", "hurt", "idle", "roar", "sleep", "walk"], "span": 1.45},
   rhamphorhynchus: {"name": "Rhamphorhynchus", "family": "pterosaur", "diet": "cá", "plan": "ptero", "length": 1.2, "scale": 0.5294, "hip": 0.4, "clips": ["dead", "eat", "fly", "glide", "hurt", "idle", "roar", "sleep", "walk"], "span": 1.8},
+  deinosuchus: {"name": "Deinosuchus", "family": "crocodylian", "diet": "thịt", "plan": "quad", "length": 11.0, "scale": 1.724, "hip": 0.5, "clips": ["attack", "dead", "eat", "hurt", "idle", "roar", "run", "sleep", "walk"], "attack": "bite"},
 };

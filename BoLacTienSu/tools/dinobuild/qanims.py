@@ -92,6 +92,15 @@ def attack(R, t):
         neck(P, pitches=(4, 2, 2), yaws=(-6 * sw, -4 * sw, -2 * sw), head_p=4, jaw=3 + 10 * abs(sw))
         tail_wave(P, R, t, amp_yaw=6, base_yaw=55 * sw, base_pitch=-8 * abs(sw))
         root = Vector((0, 0, -0.02 * R.S * abs(sw)))
+    elif st == 'bite':
+        # cá sấu: há rộng mõm, lao tới đớp, lắc đầu xé mồi
+        op = seg(t, [(0, 0), (0.3, 1), (0.42, 1), (0.48, 0), (1, 0)])
+        lunge = seg(t, [(0, 0), (0.3, -0.3), (0.42, -0.3), (0.5, 1), (0.7, 0.7), (1, 0)])
+        shake = math.sin(t * math.pi * 6) * seg(t, [(0, 0), (0.5, 0), (0.6, 1), (0.9, 1), (1, 0)])
+        body(P, hip_yaw=4 * shake, sp=(0, -2 * op, -3 * op))
+        neck(P, pitches=(-4 * op, -5 * op, -4 * op), yaws=(8 * shake, 8 * shake, 6 * shake), head_p=-10 * op, jaw=2 + 38 * op)
+        tail_wave(P, R, t, amp_yaw=10, base_yaw=-20 * shake)
+        root = Vector((0, -0.15 * R.S * lunge, 0))
     elif st == 'stomp':
         up = seg(t, [(0, 0), (0.3, 1), (0.45, 1), (0.55, 0), (1, 0)])
         body(P, hip_pitch=-6 * up, sp=(-2 * up, -2 * up, -2 * up))

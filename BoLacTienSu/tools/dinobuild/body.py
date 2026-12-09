@@ -37,6 +37,11 @@ HEADS = {
                  rz=[1.0, 1.0, 0.75, 0.5, 0.42, 0.4, 0.42, 0.36], rx=[0.9, 1.0, 0.7, 0.42, 0.33, 0.31, 0.38, 0.27],
                  ju=[0.06, 0.25, 0.45, 0.65, 0.82, 0.95], jrz=[0.5, 0.4, 0.28, 0.24, 0.24, 0.2],
                  jrx=[0.8, 0.6, 0.36, 0.3, 0.33, 0.24], eye=0.2, beak=None),
+    # cá sấu mõm rộng (Deinosuchus): mõm dẹt bè, mắt nhô trên đỉnh đầu
+    'gator': dict(u=[-0.04, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.97], v=[0.12, 0.2, 0.1, 0.02, -0.01, -0.03, -0.03, -0.05],
+                  rz=[1.0, 0.85, 0.55, 0.42, 0.36, 0.33, 0.32, 0.26], rx=[0.95, 1.0, 0.9, 0.8, 0.74, 0.68, 0.64, 0.5],
+                  ju=[0.06, 0.25, 0.45, 0.65, 0.82, 0.95], jrz=[0.45, 0.32, 0.24, 0.2, 0.19, 0.16],
+                  jrx=[0.85, 0.82, 0.74, 0.68, 0.62, 0.48], eye=0.16, beak=None),
     'beak': dict(u=[-0.04, 0.12, 0.3, 0.5, 0.7, 0.88, 1.0], v=[0.25, 0.35, 0.25, 0.1, 0.0, -0.08, -0.15],
                  rz=[0.95, 1.0, 0.75, 0.5, 0.38, 0.27, 0.15], rx=[0.95, 1.0, 0.7, 0.45, 0.35, 0.26, 0.12],
                  ju=[0.06, 0.25, 0.45, 0.65, 0.84, 0.97], jrz=[0.45, 0.38, 0.3, 0.24, 0.18, 0.1],
@@ -206,7 +211,7 @@ class Dino:
             self.add(Ell(f'cheek{x}', self.hp(0.1 * L, ve - 0.1 * h, 0.67 * w * x), (0.46 * w, 0.12 * L, 0.44 * h), 'head', k=0.28 * h))
             vj, rzj, rxj = self.jw(ju[0] + 0.02 * L)
             self.add(Ell(f'jawmuscle{x}', self.hp(ju[0] + 0.02 * L, vj + 0.4 * rzj, 0.68 * w * x), (0.39 * w, 0.1 * L, 0.33 * h), 'jaw', k=0.2 * h))
-            if g('brow', g('head_type', 'theropod') in ('theropod', 'croc')):
+            if g('brow', g('head_type', 'theropod') in ('theropod', 'croc', 'gator')):
                 self.add(Ell(f'brow{x}', self.hp(ue, ve + rze * 0.8, rxe * 0.72 * x), (max(0.16 * w, 1.5 * self.vox), 0.12 * L, max(0.07 * h, 1.5 * self.vox)), 'head', k=0.2 * h,
                              R=self._headR(6) @ rot(yaw=-6 * x)))
             # hốc mắt, lỗ mũi
@@ -797,7 +802,7 @@ class Dino:
         head = (hu > -0.08 * L) & (hu < L * 1.1) & (np.linalg.norm(Q, axis=1) < L * 1.6)
         sv = np.interp(hu, self.S['u'], self.S['v']); srz = np.interp(hu, self.S['u'], self.S['rz']); srx = np.interp(hu, self.S['u'], self.S['rx'])
         jv = np.interp(hu, self.J['u'], self.J['v']); jrz = np.interp(hu, self.J['u'], self.J['rz']); jrx = np.interp(hu, self.J['u'], self.J['rx'])
-        if g('brow_accent', g('head_type', 'theropod') in ('theropod', 'croc')):
+        if g('brow_accent', g('head_type', 'theropod') in ('theropod', 'croc', 'gator')):
             br = head * sstep(hv - sv, 0.0, 0.4 * self.hh) * (1 - sstep(np.abs(hu - self.eye_u), 0.1 * L, 0.25 * L)) * sstep(ax, 0.2 * self.hw, 0.5 * self.hw)
             col = col * (1 - br[:, None] * 0.7) + accent * br[:, None] * 0.7
         nH = N @ self.up
