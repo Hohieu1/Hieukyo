@@ -102,8 +102,8 @@ export class Game {
     if (fromSave) pos = this.load();
     if (!pos) {
       const [x, z] = this.city.findFree(SPAWN.x, SPAWN.z);
-      this.ctrl.place(x, 0, z, Math.PI);
-      this.cam.yaw = 0;
+      this.ctrl.place(x, 0, z, -Math.PI / 2);
+      this.cam.yaw = Math.PI / 2;            // nhìn về phía Hồ Gươm (tây)
       this.sky.hour = TIME.startHour;
     }
     this.cam.first = true;

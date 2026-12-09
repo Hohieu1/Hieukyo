@@ -3,6 +3,7 @@
 // cộng với va chạm (tường nhà, sàn mái, bờ nước, thân cây) và tên đường cho HUD.
 import * as THREE from 'three';
 import { inPoly } from './collision.js';
+import { build } from './chunkBuild.js';
 
 export const FACADE_KEYS = ['glass', 'office', 'apartment', 'tube', 'shop', 'villa'];
 const DATA = new URL('../../data/hanoi/', import.meta.url);
@@ -19,17 +20,45 @@ export class City {
     this.reqId = 0;
     this.pending = new Map();
     this.queue = [];               // kết quả worker chờ dựng lưới (mỗi khung hình dựng tối đa 1 ô)
-    this.worker = new Worker(new URL('./chunkWorker.js', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (e) => {
-      const p = this.pending.get(e.data.id);
-      if (!p) return;
-      this.pending.delete(e.data.id);
-      if (e.data.ok) this.queue.push({ key: p.key, out: e.data.out });
-      else { console.warn('ô lỗi', p.key, e.data.error); const c = this.chunks.get(p.key); if (c) c.state = 'error'; }
-    };
+    try {
+      this.worker = new Worker(new URL('./chunkWorker.js', import.meta.url), { type: 'module' });
+      this.worker.onmessage = (e) => this.onResult(e.data);
+      this.worker.onerror = () => this.dropWorker();
+    } catch { this.dropWorker(); }
     this.night = 0;
     this.makeMaterials();
     this.makeTree();
+  }
+
+  // trình duyệt chặn Worker: dựng trên luồng chính (chậm hơn chút khi sang ô mới)
+  dropWorker() {
+    if (this.noWorker) return;
+    this.noWorker = true;
+    this.worker?.terminate();
+    this.worker = null;
+    for (const [id, p] of this.pending) this.request(id, p);
+  }
+
+  request(id, p) {
+    if (this.worker) { this.worker.postMessage({ id, i: p.i, j: p.j, url: p.url }); return; }
+    fetch(p.url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((d) => new Promise((res) => setTimeout(() => res(build(d, p.i, p.j)), 0)))
+      .then((out) => this.onResult({ id, ok: true, out }))
+      .catch((e) => this.onResult({ id, ok: false, error: String(e) }));
+  }
+
+  onResult(data) {
+    const p = this.pending.get(data.id);
+    if (!p) return;
+    if (!data.ok && this.worker) {
+      // Worker không tải / dựng được (ví dụ bị chính sách trang chặn): chuyển sang luồng chính rồi thử lại
+      console.warn('worker lỗi, dựng trên luồng chính:', data.error);
+      this.dropWorker();
+      return;
+    }
+    this.pending.delete(data.id);
+    if (data.ok) this.queue.push({ key: p.key, out: data.out });
+    else { console.warn('ô lỗi', p.key, data.error); const c = this.chunks.get(p.key); if (c) c.state = 'error'; }
   }
 
   async load() {
@@ -80,11 +109,11 @@ export class City {
       const c = new Float32Array(geo.attributes.position.count * 3);
       for (let i = 0; i < c.length; i += 3) { c[i] = col[0]; c[i + 1] = col[1]; c[i + 2] = col[2]; }
       geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-      parts.push(geo.toNonIndexed());
+      parts.push(geo.index ? geo.toNonIndexed() : geo);
     };
-    add(new THREE.CylinderGeometry(0.16, 0.24, 3.2, 6, 1, true), [0.36, 0.27, 0.2], 1.6);
-    add(new THREE.IcosahedronGeometry(2.3, 1).scale(1, 0.8, 1), [0.27, 0.45, 0.2], 4.4);
-    add(new THREE.IcosahedronGeometry(1.6, 1).scale(1, 0.85, 1), [0.33, 0.52, 0.24], 5.6);
+    add(new THREE.CylinderGeometry(0.14, 0.22, 3.2, 5, 1, true), [0.36, 0.27, 0.2], 1.6);
+    add(new THREE.IcosahedronGeometry(2.1, 0).scale(1, 0.8, 1), [0.27, 0.45, 0.2], 4.3);
+    add(new THREE.IcosahedronGeometry(1.5, 0).scale(1, 0.85, 1).rotateY(0.6), [0.33, 0.52, 0.24], 5.4);
     const n = parts.reduce((s, g) => s + g.attributes.position.count, 0);
     const geo = new THREE.BufferGeometry();
     for (const name of ['position', 'normal', 'color']) {
@@ -94,6 +123,15 @@ export class City {
     }
     this.treeGeo = geo;
     this.treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+    // một lưới instanced chung: chỉ vẽ cây trong bán kính TREE_R quanh người chơi
+    this.treeMax = 2600;
+    this.treeMesh = new THREE.InstancedMesh(geo, this.treeMat, this.treeMax);
+    this.treeMesh.count = 0;
+    this.treeMesh.castShadow = true;
+    this.treeMesh.frustumCulled = false;
+    this.scene.add(this.treeMesh);
+    this.treeAt = null;
+    this.treeDirty = true;
   }
 
   chunkOf(x, z) { return [Math.floor(x / 1000), Math.floor(z / 1000)]; }
@@ -114,9 +152,10 @@ export class City {
     for (const [, i, j, k] of want) {
       if (this.pending.size >= 2) break;
       const id = ++this.reqId;
-      this.pending.set(id, { key: k });
+      const p = { key: k, i, j, url: new URL(`c_${i}_${j}.json`, DATA).href };
+      this.pending.set(id, p);
       this.chunks.set(k, { state: 'loading', i, j });
-      this.worker.postMessage({ id, i, j, url: new URL(`c_${i}_${j}.json`, DATA).href });
+      this.request(id, p);
     }
     // dựng lưới cho 1 ô / khung hình (ô gần người chơi trước)
     if (this.queue.length) {
@@ -129,7 +168,28 @@ export class City {
     for (const [k, c] of this.chunks) {
       if (Math.abs(c.i - ci) > this.keep || Math.abs(c.j - cj) > this.keep) this.unmount(k, c);
     }
+    if (this.treeDirty || !this.treeAt || Math.hypot(px - this.treeAt[0], pz - this.treeAt[1]) > 25) this.placeTrees(px, pz);
     if (this.waterNormal) this.waterNormal.offset.x += dt * 0.004, this.waterNormal.offset.y += dt * 0.002;
+  }
+
+  placeTrees(px, pz, R = 240) {
+    this.treeAt = [px, pz]; this.treeDirty = false;
+    const im = this.treeMesh, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    let n = 0;
+    const R2 = R * R;
+    for (const c of this.chunks.values()) {
+      const tr = c.trees;
+      if (!tr || Math.abs((c.i + 0.5) * 1000 - px) > 500 + R || Math.abs((c.j + 0.5) * 1000 - pz) > 500 + R) continue;
+      for (let k = 0; k < tr.length && n < this.treeMax; k += 3) {
+        const x = tr[k], z = tr[k + 1];
+        if ((x - px) ** 2 + (z - pz) ** 2 > R2) continue;
+        const r = tr[k + 2], sc = 0.8 + r * 0.5;
+        q.setFromAxisAngle(up, r * 40); s.set(sc, sc * (0.9 + r * 0.3), sc); p.set(x, 0, z);
+        im.setMatrixAt(n++, m4.compose(p, q, s));
+      }
+    }
+    im.count = n;
+    im.instanceMatrix.needsUpdate = true;
   }
 
   dist(k, px, pz) { const [i, j] = k.split('_').map(Number); return Math.hypot((i + 0.5) * 1000 - px, (j + 0.5) * 1000 - pz); }
@@ -168,20 +228,7 @@ export class City {
     });
     const roof = this.mesh(out.roof, this.roofMat, true);
     if (roof) { roof.receiveShadow = true; grp.add(roof); }
-    // cây
     const tr = out.trees, n = tr.length / 3;
-    if (n) {
-      const im = new THREE.InstancedMesh(this.treeGeo, this.treeMat, n);
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-      for (let k = 0; k < n; k++) {
-        const r = tr[k * 3 + 2], sc = 0.8 + r * 0.6;
-        q.setFromAxisAngle(up, r * 40); s.set(sc, sc * (0.9 + r * 0.3), sc); p.set(tr[k * 3], 0, tr[k * 3 + 1]);
-        im.setMatrixAt(k, m4.compose(p, q, s));
-      }
-      im.castShadow = true;
-      im.computeBoundingSphere();
-      grp.add(im);
-    }
     this.scene.add(grp);
     // va chạm
     const C = this.col, w = out.col.walls;
@@ -191,16 +238,18 @@ export class City {
     for (let k = 0; k < wa.length; k += 4) C.wall(wa[k], wa[k + 1], wa[k + 2], wa[k + 3], -6, 60, key, 'water');
     out.col.roofs.forEach((pts, k) => C.floor(pts, out.col.roofY[k], key, 'roof'));
     for (let k = 0; k < n; k++) { const x = tr[k * 3], z = tr[k * 3 + 1]; C.box(x - 0.22, 0, z - 0.22, x + 0.22, 3.2, z + 0.22, key, 'tree').noStand = true; }
-    Object.assign(c, { state: 'ready', group: grp, names: out.names, nameList: out.nameList, roofs: out.col.roofs, roofY: out.col.roofY, water: out.layers.water, count: out.count });
+    this.treeDirty = true;
+    Object.assign(c, { state: 'ready', group: grp, trees: tr, names: out.names, nameList: out.nameList, roofs: out.col.roofs, roofY: out.col.roofY, water: out.layers.water, count: out.count });
   }
 
   unmount(k, c) {
     if (c.group) {
       this.scene.remove(c.group);
-      c.group.traverse((o) => { if (o.geometry && o.geometry !== this.baseGeo && o.geometry !== this.treeGeo) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+      c.group.traverse((o) => { if (o.geometry && o.geometry !== this.baseGeo) o.geometry.dispose(); });
     }
     this.col.removeGroup(k);
     this.chunks.delete(k);
+    this.treeDirty = true;
   }
 
   // đèn cửa sổ ban đêm: 0 ngày → 1 đêm

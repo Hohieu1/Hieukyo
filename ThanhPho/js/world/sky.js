@@ -6,8 +6,8 @@ import { TIME } from '../config.js';
 const C = (h) => new THREE.Color(h);
 // bảng màu theo độ cao mặt trời (sin): đêm → bình minh → ngày
 const KEYS = [
-  { s: -0.35, top: C(0x050a18), hor: C(0x0d1626), sun: C(0x000000), amb: 0.16, sunI: 0 },
-  { s: -0.05, top: C(0x1d2748), hor: C(0x6d5a6a), sun: C(0xff7a40), amb: 0.32, sunI: 0 },
+  { s: -0.35, top: C(0x070d20), hor: C(0x1a2436), sun: C(0x000000), amb: 0.5, sunI: 0 },
+  { s: -0.05, top: C(0x1d2748), hor: C(0x6d5a6a), sun: C(0xff7a40), amb: 0.5, sunI: 0 },
   { s: 0.08, top: C(0x4a6ea0), hor: C(0xf0a070), sun: C(0xffb27a), amb: 0.55, sunI: 1.3 },
   { s: 0.35, top: C(0x4f86c6), hor: C(0xc8dbe8), sun: C(0xfff1dc), amb: 0.8, sunI: 2.6 },
   { s: 1.0, top: C(0x3e7cc9), hor: C(0xd2e2ee), sun: C(0xffffff), amb: 0.9, sunI: 3.0 },
@@ -28,6 +28,9 @@ export class Sky {
     scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xcfe0f0, 0x5a5048, 0.8);
     scene.add(this.hemi);
+    // ánh đèn đường quanh người chơi ban đêm (một đèn điểm ấm đi theo, rẻ hơn nhiều đèn thật)
+    this.lamp = new THREE.PointLight(0xffc27a, 0, 45, 1.2);
+    scene.add(this.lamp);
     scene.fog = new THREE.Fog(0xc8dbe8, 60, quality.fogFar);
 
     // vòm trời: dải màu đỉnh → chân trời + đĩa mặt trời
@@ -86,18 +89,20 @@ export class Sky {
     this.uni.sunDir.value.copy(dir);
     this.night = THREE.MathUtils.clamp((0.12 - sin) / 0.25, 0, 1);
     this.uni.starA.value = this.night;
+    this.lamp.intensity = this.night * 90;
     this.scene.fog.color.copy(hor);
     this.hemi.intensity = amb;
     this.hemi.color.copy(top).lerp(C(0xffffff), 0.5);
     // ban đêm: ánh trăng xanh nhạt thay cho mặt trời
     const moon = sin < 0;
     const L = moon ? new THREE.Vector3(-dir.x, -dir.y, dir.z) : dir;
-    this.sun.intensity = moon ? 0.35 * this.night : sunI;
+    this.sun.intensity = moon ? 0.6 * this.night : sunI;
     this.sun.color.copy(moon ? C(0x9fb4e0) : sun);
     if (focus) {
       this.sun.target.position.copy(focus);
       this.sun.position.copy(focus).addScaledVector(L, 200);
       this.dome.position.copy(focus);
+      this.lamp.position.set(focus.x + 2, focus.y + 7, focus.z + 2);
     }
   }
 }
