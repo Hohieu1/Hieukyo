@@ -192,7 +192,8 @@ export function build(d, ci, cj) {
   const colW = [], roofs = [], roofY = [];
   const W = [1, 1, 1];
   const dec = Object.fromEntries(DECOR.map((k) => [k, []]));
-  const put = (k, x, y, z, yaw, p = 0) => dec[k].push(x, y, z, yaw, p);
+  // vật nằm ngoài ô thì bỏ (mặt nạ đường của ô không phủ tới đó; ô bên cạnh tự đặt)
+  const put = (k, x, y, z, yaw, p = 0) => { if (x - ox >= 0 && x - ox < CHUNK && z - oz >= 0 && z - oz < CHUNK) dec[k].push(x, y, z, yaw, p); };
 
   // ---- mặt nạ lòng đường + nước
   const road = raster(d.r.concat(d.k));
@@ -443,10 +444,27 @@ export function build(d, ci, cj) {
   }
 
   // cây ven đường (từ dữ liệu bản đồ): đứng trên vỉa hè
-  const trees = new Float32Array(d.tr.length / 2 * 3);
-  for (let i = 0, k = 0; i < d.tr.length; i += 2, k += 3) {
-    trees[k] = ox + d.tr[i] / 10; trees[k + 1] = oz + d.tr[i + 1] / 10; trees[k + 2] = hash(d.tr[i], d.tr[i + 1]);
+  // cây nào rơi vào lòng đường / nước / nhà thì dời lên vỉa hè gần nhất (cách mép đường ≥ 0,9 m), không có chỗ thì bỏ
+  const blocked = (x, z) => grid.inside(x, z, 0.6) || isWater(x, z) ||
+    isRoad(x, z) || isRoad(x + 0.9, z) || isRoad(x - 0.9, z) || isRoad(x, z + 0.9) || isRoad(x, z - 0.9);
+  const tl = [];
+  for (let i = 0; i < d.tr.length; i += 2) {
+    let x = ox + d.tr[i] / 10, z = oz + d.tr[i + 1] / 10;
+    if (x - ox < 0 || x - ox >= CHUNK || z - oz < 0 || z - oz >= CHUNK) continue;   // thuộc ô bên cạnh
+    if (blocked(x, z)) {
+      let found = false;
+      for (let r = 0.5; r <= 6 && !found; r += 0.5) {
+        for (let a = 0; a < 16; a++) {
+          const px = x + Math.cos(a / 16 * Math.PI * 2) * r, pz = z + Math.sin(a / 16 * Math.PI * 2) * r;
+          if (px - ox < 0 || px - ox >= CHUNK || pz - oz < 0 || pz - oz >= CHUNK) continue;
+          if (!blocked(px, pz)) { x = px; z = pz; found = true; break; }
+        }
+      }
+      if (!found) continue;
+    }
+    tl.push(x, z, hash(d.tr[i], d.tr[i + 1]));
   }
+  const trees = new Float32Array(tl);
 
   // tên đường: đường gấp khúc toạ độ thế giới
   const names = d.n.map((s) => {
