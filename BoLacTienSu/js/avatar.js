@@ -3,7 +3,7 @@
 // và 5 kỹ năng tấn công riêng cho từng nhóm loài.
 import * as THREE from 'three';
 import { DINOS } from './dinodata.js';
-import { DINO_SPEC as SPEC, setLevel, MAX_LV } from './dinos.js';
+import { DINO_SPEC as SPEC, setLevel, MAX_LV, ADULT_LV } from './dinos.js';
 
 const ang = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const _v = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Vector3();
@@ -69,8 +69,11 @@ export function kitOf(sp) {
   return KITS[S.move] || KITS.kick;
 }
 // cấp cần để mở từng ô: đòn thường, 5 chiêu đặc biệt (chiêu cuối là chiêu tối thượng)
-const UNLOCK = [1, 1, 1, 3, 6, 10];
-const xpNeed = (lv) => Math.round(30 * lv ** 1.6);
+const UNLOCK = [1, 1, 3, 8, 15, 25];
+const xpNeed = (lv) => Math.round(25 * lv ** 1.45);
+// tự lớn theo thời gian thực (khi còn no): cỡ 7 phút một cấp nếu chỉ ăn và sống sót; đi săn thì lên nhanh hơn nhiều
+const IDLE_LV_SEC = 420;
+const stageOf = (e) => (e.lv < 8 ? 'Con non' : e.lv < 20 ? 'Thiếu niên' : e.lv < ADULT_LV ? 'Sắp trưởng thành' : e.lv < 80 ? 'Trưởng thành' : 'Lão luyện');
 const HPX = 10;   // máu hiển thị = máu thật × 10 cho dễ đọc
 const PROF_KEY = 'bolac3d.avlv';
 const GROUP_NAME = { predator: 'Thú săn', herb: 'Ăn cỏ', flyer: 'Thằn lằn bay', croc: 'Cá sấu' };
@@ -96,7 +99,7 @@ export class Avatar {
   saveProf() { try { localStorage.setItem(PROF_KEY, JSON.stringify(this.prof)); } catch (e) { /* */ } }
   unlocked(i) { return (this.obj?.lv || 1) >= UNLOCK[i]; }
   // kinh nghiệm: hạ con càng mạnh so với mình càng nhiều
-  gainXp(v, fixed) {
+  gainXp(v, fixed, quiet) {
     const e = this.obj, g = this.g;
     if (!e || e.dead) return;
     let n = fixed;
@@ -109,18 +112,40 @@ export class Avatar {
     const P = this.profOf(e.sp);
     if (P.lv >= MAX_LV) return;
     P.xp += n;
-    g.floatText({ x: e.x, z: e.z }, `+${n} KN`, '#b6f');
+    if (!quiet) g.floatText({ x: e.x, z: e.z }, `+${n} KN`, '#b6f');
     while (P.lv < MAX_LV && P.xp >= xpNeed(P.lv)) {
       P.xp -= xpNeed(P.lv); P.lv++;
-      setLevel(e, P.lv); e.hp = e.maxHp; e.food = Math.min(100, e.food + 20); e.stam = 100;
-      this.banner(`LÊN CẤP ${P.lv}!`, 'lvup');
+      setLevel(e, P.lv + P.xp / xpNeed(P.lv)); e.hp = e.maxHp; e.food = Math.min(100, e.food + 20); e.stam = 100;
+      this.banner(`LÊN CẤP ${P.lv}!${[8, 20, ADULT_LV, 80].includes(P.lv) ? ' · ' + stageOf(e) : ''}`, 'lvup');
       const nu = UNLOCK.indexOf(P.lv);
       if (nu > 0) g.ui.toast(`Mở khoá chiêu mới: ${this.kit[nu].name}!`, 'good');
       g.dinos.call(e, 'angry', 1);
       g.audio?.event('good');
       this.hud?.remove(); this.makeHud();
     }
-    this.saveProf();
+    if (!quiet) this.saveProf();
+  }
+  // lớn dần: cỡ người theo cấp + phần kinh nghiệm đã tích (không nhảy bậc)
+  grow(e, dt) {
+    const P = this.profOf(e.sp);
+    if (e.food > 25 && P.lv < MAX_LV) {
+      this.pxp = (this.pxp || 0) + dt * xpNeed(P.lv) / IDLE_LV_SEC;
+      if (this.pxp >= 1) { const n = Math.floor(this.pxp); this.pxp -= n; this.gainXp(null, n, true); this.saveT = (this.saveT || 0) + n; }
+    }
+    this.growT = (this.growT || 0) - dt;
+    if (this.growT <= 0) {
+      this.growT = 0.5;
+      const L = P.lv + (P.lv >= MAX_LV ? 0 : P.xp / xpNeed(P.lv));
+      if (Math.abs(L - (e.lvF || 0)) > 0.005) { e.lvF = L; setLevel(e, L); }
+      if (this.saveT > 20) { this.saveT = 0; this.saveProf(); }
+    }
+  }
+  setStalk(on) {
+    const e = this.obj;
+    this.stalk = !!on;
+    if (e && !on && !e.sub) e.stealthT = 0;
+    this.hud?.querySelector('#avStalk')?.classList.toggle('ok', this.stalk);
+    if (e && on) { this.runOn = false; this.hud?.querySelector('#avRun')?.classList.remove('ok'); this.g.floatText({ x: e.x, z: e.z }, 'Rình mồi… (đòn đầu chí mạng)', '#9fd'); }
   }
   // trúng đòn / bị trúng đòn: số sát thương bay lên, màn hình loé đỏ khi bị cắn
   onStrike(a, t, dmg) {
@@ -160,7 +185,10 @@ export class Avatar {
     const P = this.profOf(e.sp);
     const full = e.hp >= e.maxHp - 0.01;
     e.hero = 2.5;   // con người chơi điều khiển dai sức hơn con hoang dã
-    setLevel(e, P.lv); if (full) e.hp = e.maxHp;
+    e.grows = true; e.juv = 0;
+    e.lvF = P.lv + P.xp / xpNeed(P.lv);
+    setLevel(e, e.lvF); if (full) e.hp = e.maxHp;
+    this.stalk = false;
     e.graceT = 8;
     this.stats = { t0: g.simT, kills: 0, ate: 0 };
     this.yaw = e.heading; this.pitch = -0.18; this.view = 3; this.zoom = 1;
@@ -178,7 +206,8 @@ export class Avatar {
     if (!e) return;
     this.fpBody(e, false);
     e.avatar = false; e.ctrl = false; e.hideBody = false; e.stealthT = 0; e.sub = false;
-    e.hero = 1; setLevel(e, e.lv || 1);
+    e.hero = 1; e.grows = false; setLevel(e, e.lv || 1);
+    this.stalk = false;
     if (e.air && !SPEC[e.sp].fly) e.air = false;
     this.obj = null;
     g.rig.fp = null;
@@ -193,11 +222,11 @@ export class Avatar {
   start(sp) {
     const g = this.g, D = g.dinos, S = SPEC[sp];
     // thế giới mở: xuất hiện ở vùng có khủng long ngang cấp mình (càng xa trung tâm cấp càng cao)
-    const lv = this.prof[sp]?.lv || 1, ring = g.wild ? Math.min(820, 60 + 38 * (lv - 1)) : 0;
+    const lv = this.prof[sp]?.lv || 1, ring = g.wild ? Math.min(640, 70 + 6.2 * (lv - 1)) : 0;
     const t = g.wild ? { x: 0, z: 0 } : g.rig.target;
     let p = null;
     for (let i = 0; i < 300 && !p; i++) {
-      const a = Math.random() * 6.28, r = g.wild ? ring + (Math.random() - 0.3) * 40 + i * 0.6 : 40 + i * 1.2, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
+      const a = Math.random() * 6.28, r = g.wild ? Math.max(20, ring + (Math.random() - 0.5) * 40 - i * 0.8) : 40 + i * 1.2, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
       if (S.aquatic ? D.waterSpot(x, z) : D.okSpot(sp, x, z) && g.world.forestDensity(x, z) < (i < 200 ? 0.2 : 0.5)) p = { x, z };
     }
     if (!p) return g.ui.toast('Không tìm được chỗ hợp cho loài này gần đây — thử di chuyển bản đồ.', 'bad');
@@ -217,7 +246,7 @@ export class Avatar {
       for (const id of ids) h += `<button class="btn" data-av="${id}">${DINOS[id].name}<small style="display:block;opacity:.7">${SPEC[id].L} m · cấp ${this.prof[id]?.lv || 1}</small></button>`;
       h += '</div>';
     }
-    if (g.wild) h = h.replace(/^<p class="note">.*?<\/p>/, '<p class="note">Chọn loài bạn muốn sống. Mỗi loài có 5 chiêu riêng và lên cấp riêng; xuất hiện ở vùng có khủng long ngang cấp.</p>');
+    if (g.wild) h = h.replace(/^<p class="note">.*?<\/p>/, '<p class="note">Chọn loài bạn muốn sống. Mỗi loài có 5 chiêu riêng và 100 cấp riêng: nở ra là con non rồi lớn dần; xuất hiện ở vùng có khủng long ngang cấp.</p>');
     g.ui.modal(g.wild ? 'Chọn khủng long' : 'Hoá thân thành khủng long', `<div style="max-height:60vh;overflow:auto">${h}</div>`, must ? [] : [{ label: 'Đóng' }], (body) => {
       body.querySelectorAll('[data-av]').forEach((b) => { b.onclick = () => { document.getElementById('modal').hidden = true; this.start(b.dataset.av); }; });
     });
@@ -236,7 +265,7 @@ export class Avatar {
       return `<button class="btn sk${i ? ' sp' : ' big'}${k.ult ? ' ult' : ''}${lock ? ' lock' : ''}" data-i="${i}" style="${pos(i)}" title="${k.name}: ${k.desc}">${i ? `<b>${i}</b>` : ''}<span>${lock ? '🔒 Cấp ' + UNLOCK[i] : k.name}</span><i></i></button>`;
     }).join('');
     h.innerHTML = `<div class="avHurt"></div><div id="avPlates"></div>
-      <div class="avPanel"><div class="avHead"><b id="avName"></b><span class="lv" id="avLv"></span></div>
+      <div class="avPanel"><div class="avHead"><b id="avName"></b><span class="lv" id="avLv"></span></div><div class="stage" id="avStage"></div>
         <div class="bar hp"><i></i><span></span></div><div class="bar stam"><i></i><span></span></div>
         <div class="bar food"><i></i><span></span></div><div class="bar xp"><i></i><span></span></div><div id="avState"></div></div>
       <div class="avTR"><button class="btn" id="avView"></button><button class="btn" id="avSwap">⇄ Đổi tay</button>${this.g.wild ? '<button class="btn" id="avPickB">Đổi loài</button><button class="btn" id="avMenu">☰</button>' : '<button class="btn bad" id="avExit">Về làng ✕</button>'}</div>
@@ -244,8 +273,8 @@ export class Avatar {
       <div class="fpCross"></div>
       <div class="avPad" id="avPad"><div class="fpJoy" id="avJoy"><i id="avKnob"></i></div></div>
       <div class="avSkills">${skills}</div>
-      <div class="avSide"><button class="btn" id="avEat">Ăn (F)</button><button class="btn" id="avRun">Chạy</button>${S.fly ? '<button class="btn" id="avUp">Lên (Q)</button><button class="btn" id="avDown">Xuống (Z)</button>' : ''}</div>
-      <div class="fpHelp" id="avHelp">${g.mobile ? 'Chạm vùng bên kia để di chuyển · Kéo màn hình: xoay nhìn' : `WASD: đi · Shift: chạy · Space: đánh · 1–5: chiêu đặc biệt · F: ăn · V: góc nhìn · Kéo / lăn chuột: xoay, thu phóng${S.fly ? ' · Q/Z: lên/xuống' : ''}`}</div>`;
+      <div class="avSide"><button class="btn" id="avEat">Ăn (F)</button><button class="btn" id="avRun">Chạy</button><button class="btn" id="avStalk">Rình (C)</button>${S.fly ? '<button class="btn" id="avUp">Lên (Q)</button><button class="btn" id="avDown">Xuống (Z)</button>' : ''}</div>
+      <div class="fpHelp" id="avHelp">${g.mobile ? 'Chạm vùng bên kia để di chuyển · Kéo màn hình: xoay nhìn' : `WASD: đi · Shift: chạy · Space: đánh · 1–5: chiêu đặc biệt · F: ăn · C: rình mồi · V: góc nhìn · Kéo / lăn chuột: xoay, thu phóng${S.fly ? ' · Q/Z: lên/xuống' : ''}`}</div>`;
     document.getElementById('hud').appendChild(h);
     this.hud = h;
     const $ = (id) => h.querySelector('#' + id);
@@ -253,7 +282,9 @@ export class Avatar {
     $('avView').onclick = () => this.toggleView();
     $('avSwap').onclick = () => { this.swap = !this.swap; h.classList.toggle('swap', this.swap); try { localStorage.setItem(PROF_KEY + '.sw2', this.swap ? '1' : '0'); } catch (er) { /* */ } };
     $('avEat').onclick = () => this.eat();
-    $('avRun').onclick = () => { this.runOn = !this.runOn; $('avRun').classList.toggle('ok', this.runOn); };
+    $('avRun').onclick = () => { this.runOn = !this.runOn; $('avRun').classList.toggle('ok', this.runOn); if (this.runOn && this.stalk) this.setStalk(false); };
+    $('avStalk').onclick = () => this.setStalk(!this.stalk);
+    $('avStalk').classList.toggle('ok', !!this.stalk);
     $('avRun').classList.toggle('ok', this.runOn);
     if (S.fly) {
       const hold = (el, v) => { el.onpointerdown = (ev) => { ev.stopPropagation(); this.climb = v; }; el.onpointerup = el.onpointerleave = el.onpointercancel = () => { this.climb = 0; }; };
@@ -293,6 +324,7 @@ export class Avatar {
     const P = this.profOf(e.sp), need = xpNeed(P.lv);
     $('#avName').textContent = DINOS[e.sp].name;
     $('#avLv').textContent = `Cấp ${P.lv}`;
+    $('#avStage').textContent = `${stageOf(e)} · dài ${(this.L(e)).toFixed(1)} m`;
     $('#avState').textContent = [e.stunT > 0 ? 'Choáng!' : '', e.stealthT > 0 && !e.sub ? 'Đang rình' : '', e.sub ? 'Đang lặn' : '', e.guardT > 0 ? 'Thủ thế' : '', e.bleed ? 'Chảy máu' : '', e.food < 15 ? 'Đói lả!' : ''].filter(Boolean).join(' · ');
     $('#avView').textContent = this.view === 1 ? 'Góc nhìn 3 (V)' : 'Góc nhìn 1 (V)';
     const bar = (c, v, max, txt) => { $(`.bar.${c} i`).style.width = Math.max(0, Math.min(100, v / max * 100)) + '%'; $(`.bar.${c} span`).textContent = txt; };
@@ -366,11 +398,13 @@ export class Avatar {
     for (let i = 1; i <= 5; i++) if (k.has(String(i))) { k.delete(String(i)); if (this.unlocked(i)) this.queue = i; else this.g.floatText({ x: this.obj.x, z: this.obj.z }, `Cần cấp ${UNLOCK[i]}`, '#ccc'); }
     if (k.has('f')) { k.delete('f'); this.eat(); }
     if (k.has('v')) { k.delete('v'); this.toggleView(); }
+    if (k.has('c')) { k.delete('c'); this.setStalk(!this.stalk); }
+    if (k.has('shift') && this.stalk) this.setStalk(false);
     let climb = this.climb || 0;
     if (k.has('q')) climb = 1; if (k.has('z')) climb = -1;
     const m = Math.hypot(x, f);
     if (m > 1) { x /= m; f /= m; }
-    return { x, f, m: Math.min(1, m), climb, run: this.runOn || k.has('shift') || Math.hypot(this.joy.x, this.joy.y) > 0.92 };
+    return { x, f, m: Math.min(1, m), climb, run: !this.stalk && (this.runOn || k.has('shift') || Math.hypot(this.joy.x, this.joy.y) > 0.92) };
   }
 
   // ---------------- Điều khiển (gọi từ Dinos.update) ----------------
@@ -383,6 +417,8 @@ export class Avatar {
     else if (e.food > 45 && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + dt * e.maxHp * 0.006);
     for (let i = 0; i < 6; i++) this.cds[i] = Math.max(0, this.cds[i] - dt);
     for (const k of ['stealthT', 'guardT', 'hasteT', 'sprintT', 'graceT']) if (e[k] > 0) e[k] = Math.max(0, e[k] - dt);
+    if (this.stalk) e.stealthT = Math.max(e.stealthT || 0, 0.3);
+    this.grow(e, dt);
     this.hudT = (this.hudT || 0) - dt; if (this.hudT <= 0) { this.hudT = 0.15; this.refreshHud(); }
     const inp = this.input();
     // hành động đang chạy (ăn, lăn tử thần, vồ, lao...)
@@ -421,7 +457,7 @@ export class Avatar {
     if (e.sprintT > 0) sp *= 1.5;
     sp *= 1 + 0.006 * ((e.lv || 1) - 1);
     if (e.hp < e.maxHp * 0.3) sp *= 0.8;
-    if (e.stealthT > 0 && !inWater) { sp = Math.min(sp, S.walk * 1.2); running = false; }
+    if (e.stealthT > 0 && !inWater) { sp = Math.min(sp, S.walk * (this.stalk ? 0.8 : 1.2)); running = false; }
     sp *= Math.max(0.35, inp.m);
     if (running && !(e.sprintT > 0)) e.stam = Math.max(0, e.stam - dt * (e.air ? 4 : 9));
     else e.stam = Math.min(100, e.stam + dt * 8);
@@ -489,7 +525,7 @@ export class Avatar {
   hit(e, t, mul, o = {}) {
     const g = this.g, D = g.dinos, S = SPEC[e.sp];
     const crit = e.stealthT > 0 ? 3 : 1;
-    if (crit > 1) { e.stealthT = 0; g.floatText({ x: t.o.x, z: t.o.z }, 'Chí mạng!', '#ff6a3a'); }
+    if (crit > 1) { e.stealthT = 0; if (this.stalk) this.setStalk(false); g.floatText({ x: t.o.x, z: t.o.z }, 'Chí mạng!', '#ff6a3a'); }
     if (t.kind === 'dino') {
       const x = t.o;
       e.lastFoe = x;

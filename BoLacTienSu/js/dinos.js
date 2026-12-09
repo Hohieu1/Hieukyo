@@ -141,7 +141,8 @@ for (const id of DINO_IDS) {
     sense: Math.min(34, 16 + L * 1.3),
     reach: 0.9 + L * (d.plan === 'quad' ? 0.36 : 0.3),
     meat: Math.round(Math.min(160, 4 + L * L * 0.35)), hide: Math.round(1 + L * 0.5), bone: Math.round(1 + L * 0.7),
-    herd: kind === 'herb' ? (sauro ? [2, 3] : L < 5 ? [3, 6] : [2, 4]) : kind === 'flyer' ? [1, 3] : L < 4 ? [3, 3] : [1, 2],
+    // ăn cỏ đi thành đàn; thú săn / cá sấu đi lẻ hoặc bầy 3–4 con (xem herd())
+    herd: kind === 'herb' ? (sauro ? [3, 5] : L < 5 ? [5, 9] : [3, 6]) : kind === 'flyer' ? [1, 3] : [1, 1],
     weight: kind === 'herb' ? (sauro ? 1.4 : L < 5.5 ? 2.6 : 2) : kind === 'flyer' ? 1.2 : L < 4 ? 1.1 : L >= 9 ? 0.8 : 0.7,
     minD: aquatic ? 60 : kind === 'herb' ? (sauro ? 110 : L < 5.5 ? 70 : 95) : kind === 'flyer' ? 60 : L < 4 ? 150 : 180,
     roles: kind === 'predator' ? ['hunt', 'guard'] : fly ? ['scout', 'hunt'] : meat ? ['hunt'] : sauro || L < 5.5 ? ['carry'] : ['carry', 'guard'],
@@ -152,19 +153,29 @@ for (const id of DINO_IDS) {
 }
 export const DINO_SPEC = SPEC;
 // cấp độ: khủng long càng xa làng càng già dặn (cấp cao, to hơn, khoẻ hơn); người chơi hoá thân lên cấp bằng cách săn
-export const MAX_LV = 30;
+export const MAX_LV = 100;
+// con người chơi nở ra bé xíu rồi lớn dần: trưởng thành ở cấp ADULT_LV, sau đó vẫn to thêm chút ít tới cấp 100
+export const ADULT_LV = 40;
+export const growthOf = (lv) => 0.3 + 0.7 * Math.min(1, Math.max(0, (lv - 1) / (ADULT_LV - 1)));
 export const kOf = (e) => (e.tame ? 0.3 + 0.7 * Math.min(1, e.age) : 1) * (e.sz || 1);
+// lv có thể lẻ (cấp + phần kinh nghiệm đã tích) để con vật lớn lên từ từ chứ không nhảy bậc
 export function setLevel(e, lv) {
   const S = SPEC[e.sp], f = e.maxHp ? e.hp / e.maxHp : 1;
-  e.lv = Math.max(1, Math.min(MAX_LV, lv | 0));
-  e.sz = 1 + 0.012 * (e.lv - 1);
-  e.maxHp = Math.round(S.hp * (1 + 0.08 * (e.lv - 1)) * (e.hero || 1) * 10) / 10;
+  const L = Math.max(1, Math.min(MAX_LV, lv || 1));
+  e.lv = Math.floor(L);
+  const g = e.grows ? growthOf(L) : 1;
+  e.growth = g;
+  e.sz = g * (e.juv || 1) * (1 + 0.003 * (L - 1));
+  // con non bé nhưng lì đòn và cắn đau hơn so với cỡ người (để còn săn được mồi vừa sức)
+  e.dmgK = 1 / Math.sqrt(g * (e.juv || 1));
+  e.maxHp = Math.round(S.hp * (1 + 0.06 * (L - 1)) * (e.hero || 1) * (0.45 + 0.55 * g) * (e.juv ? 0.6 : 1) * 10) / 10;
   e.hp = Math.max(0, Math.min(e.maxHp, e.maxHp * f));
-  e.r = Math.max(0.8, S.L * 0.22 * GAME_SCALE) * e.sz;
+  e.r = Math.max(0.8 * Math.min(1, e.sz), S.L * 0.22 * GAME_SCALE * e.sz);
 }
+// cấp khủng long hoang dã theo khoảng cách tới trung tâm: giữa đảo cấp 1, ra tới bờ biển cấp ~100
 export function wildLevel(x, z) {
   const d = Math.hypot(x, z), h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
-  return Math.max(1, Math.min(MAX_LV, Math.floor(Math.max(0, d - 90) / 38) + Math.floor((h - Math.floor(h)) * 4)));
+  return Math.max(1, Math.min(MAX_LV, Math.floor(Math.max(0, d - 80) / 6.2) + Math.floor((h - Math.floor(h)) * 4)));
 }
 // chiêu đặc biệt của khủng long hoang dã khi săn người chơi: lao vồ (áp sát) và đòn nặng (có báo trước để né)
 const BOT_SK = {
@@ -314,6 +325,7 @@ export class Dinos {
       root, rig: null, pos: new THREE.Vector3(x, 0, z), char: { root }, r: Math.max(0.8, S.L * 0.22 * GAME_SCALE), name: DINOS[sp].name, raider: !!o.raider, size: S.L, foe: o.foe || null, mode: o.mode || null, fed: o.fed ?? 1, workT: Math.random() * 20,
     };
     UID = Math.max(UID, e.uid + 1);
+    if (o.juv) e.juv = o.juv;
     if (!e.tame && !o.foe && !o.raider) { setLevel(e, o.lv ?? wildLevel(e.home.x, e.home.z)); if (o.hp != null) e.hp = Math.min(e.maxHp, o.hp); }
     if (e.air) { e.alt = 14 + Math.random() * 16; e.orbA = Math.random() * 6.28; e.orbR = 18 + Math.random() * 30; e.airT = 30 + Math.random() * 60; }
     this.list.push(e);
@@ -361,7 +373,7 @@ export class Dinos {
     const SA = SPEC[a.sp], ST = SPEC[t.sp], la = this.effL(a), lt = this.effL(t);
     const base = SA.W * 0.32 * la ** 1.5 + bonus;
     const ratio = Math.max(0.2, Math.min(1.8, (la / lt) ** 0.7));
-    return Math.max(0.15, base * ratio * ST.armor * (a.dmgMul || 1) * (1 + 0.035 * ((a.lv || 1) - 1)) * (t.guardT > 0 ? 0.3 : 1));
+    return Math.max(0.15, base * ratio * ST.armor * (a.dmgMul || 1) * (a.dmgK || 1) * (1 + 0.035 * ((a.lv || 1) - 1)) * (t.guardT > 0 ? 0.3 : 1));
   }
   // một đòn cắn / húc / quật đuôi giữa hai con khủng long. Trả về true nếu hạ gục được.
   strike(a, t, by, bonus = 0) {
@@ -455,7 +467,7 @@ export class Dinos {
       if (Math.abs(p.x - e.x) > R || Math.abs(p.z - e.z) > R) continue;
       const P2 = SPEC[p.sp], lp = this.effL(p), r = lp / le;
       if (S.kind === 'predator' && P2.kind === 'predator') {
-        if (p.sp === e.sp && S.pack) continue;
+        if (p.sp === e.sp && (S.pack || e.packed)) continue;
         if (r > 2.2) { const a0 = Math.atan2(e.x - p.x, e.z - p.z); e.target = { x: e.x + Math.sin(a0) * 30, z: e.z + Math.cos(a0) * 30 }; e.flee = 5; return; }
         if (r < 0.45 || Math.random() > (p.sp === e.sp ? 0.15 : 0.3)) continue;
         this.startDuel(e, p, false);
@@ -567,7 +579,7 @@ export class Dinos {
     const pw = (x) => this.effL(x) ** 1.5 * (1 + 0.06 * ((x.lv || 1) - 1)) * (0.4 + 0.6 * x.hp / x.maxHp);
     const mates = [];
     for (const p of this.list) if (p !== e && p.alive && !p.dead && p.sp === e.sp && !p.tame && !p.foe && !p.avatar && !(p.allyT > 0) && Math.abs(p.x - e.x) < 30 && Math.abs(p.z - e.z) < 30) mates.push(p);
-    const r = pw(e) * (1 + (S.pack ? 0.8 : 0.35) * Math.min(4, mates.length)) / pw(av);
+    const r = pw(e) * (1 + (S.pack || e.packed ? 0.8 : 0.35) * Math.min(4, mates.length)) / pw(av);
     if (S.kind === 'predator') {
       const hungry = (e.hunger || 0) > 40;
       if (r > (hungry ? 0.55 : 0.9) && !(e.rest > 0 && !hungry && d > 12)) return this.aggroAv(e, av, mates);
@@ -666,11 +678,19 @@ export class Dinos {
     return DINO_IDS[0];
   }
   herd(sp, p, nest = true) {
-    const S = SPEC[sp], n = S.herd[0] + Math.floor(Math.random() * (S.herd[1] - S.herd[0] + 1));
-    const spread = 4 + S.L * 0.8;
+    const S = SPEC[sp];
+    let n = S.herd[0] + Math.floor(Math.random() * (S.herd[1] - S.herd[0] + 1));
+    // thú săn, cá sấu: đi lẻ một mình, hoặc bầy 3–4 con đi săn chung (loài khổng lồ hay đi lẻ hơn)
+    if (S.kind === 'predator') n = Math.random() < (S.L >= 9 ? 0.65 : 0.45) ? 1 : 3 + (Math.random() < 0.5);
+    const spread = 4 + S.L * 0.8 + n * 0.6;
+    // cả đàn / bầy dùng chung một "nhà": nhà trôi dần nên cả nhóm cùng di cư với nhau
+    const home = { x: p.x, z: p.z, grp: n > 1, next: 0 };
+    const lv = wildLevel(p.x, p.z);
     for (let i = 0; i < n; i++) {
       const x = p.x + (Math.random() - 0.5) * spread, z = p.z + (Math.random() - 0.5) * spread;
-      if (this.okSpot(sp, x, z) || S.fly) this.spawn(sp, x, z, { home: { x: p.x, z: p.z } });
+      // đàn ăn cỏ có vài con non đi giữa đàn
+      const juv = S.kind === 'herb' && n >= 4 && i >= n - 1 - (n >= 7) ? 0.45 + Math.random() * 0.2 : 0;
+      if (this.okSpot(sp, x, z) || S.fly) { const e = this.spawn(sp, x, z, { home, juv, lv: juv ? Math.max(1, Math.round(lv * 0.5)) : lv }); if (S.kind === 'predator' && n > 1) e.packed = true; }
     }
     if (nest && Math.random() < 0.85) {
       // bãi đẻ: 1–3 tổ quanh chỗ bầy ở
@@ -941,10 +961,19 @@ export class Dinos {
     e.wait -= dt;
     e.anim = e.wait % 5 < 2.5 ? 'eat' : 'idle';
     if (SPEC[e.sp].kind === 'predator') e.anim = 'idle';
+    const H = e.home;
+    if (H.grp && !e.tame && this.game.simT > H.next) {
+      // cả đàn chuyển bãi ăn: nhà chung trôi 25–50 m sang chỗ đi được
+      H.next = this.game.simT + 50 + Math.random() * 70;
+      for (let k = 0; k < 8; k++) {
+        const a = Math.random() * 6.28, r = 25 + Math.random() * 25, x = H.x + Math.cos(a) * r, z = H.z + Math.sin(a) * r;
+        if (Math.abs(x) < WORLD / 2 - 40 && Math.abs(z) < WORLD / 2 - 40 && this.okSpot(e.sp, x, z)) { H.x = x; H.z = z; break; }
+      }
+    }
     if (e.wait <= 0) {
       e.wait = 4 + Math.random() * 8;
       const hx = e.home.x - e.x, hz = e.home.z - e.z;
-      if (Math.hypot(hx, hz) > homeR) e.target = { x: e.x + hx * 0.3, z: e.z + hz * 0.3 };
+      if (Math.hypot(hx, hz) > (H.grp ? Math.min(homeR, 12 + SPEC[e.sp].L * 1.2) : homeR)) e.target = { x: e.x + hx * 0.3, z: e.z + hz * 0.3 };
       else { const a = Math.random() * 6.28, r = R * (0.4 + Math.random()); e.target = { x: e.x + Math.cos(a) * r, z: e.z + Math.sin(a) * r }; }
     }
     return 0;
@@ -1089,7 +1118,7 @@ export class Dinos {
       e.hunger = 50;
       let best = null, bd = 40 * 40;
       // săn theo bầy: càng đông càng dám vồ con mồi to; thú săn lớn bắt cả thú săn bé
-      const mates = S.pack ? this.list.filter((p) => p !== e && p.alive && !p.tame && !p.foe && p.sp === e.sp && Math.abs(p.x - e.x) < 30 && Math.abs(p.z - e.z) < 30) : [];
+      const mates = S.pack || e.packed ? this.list.filter((p) => p !== e && p.alive && !p.tame && !p.foe && p.sp === e.sp && Math.abs(p.x - e.x) < 30 && Math.abs(p.z - e.z) < 30) : [];
       const maxL = S.L * (1.1 + 0.45 * Math.min(3, mates.length));
       for (const p of this.list) {
         if (!p.alive || p.tame || p.foe || p === e || p.sp === e.sp || SPEC[p.sp].fly) continue;
