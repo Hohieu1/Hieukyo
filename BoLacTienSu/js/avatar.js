@@ -460,11 +460,11 @@ export class Avatar {
   wheel(dy) { this.setZoom(this.zoom * Math.pow(1.0015, dy)); }
   setZoom(z) {
     if (this.view === 1) { if (z > 1.1) this.toggleView(); return; }   // đang góc nhìn 1 mà kéo ra thì về góc 3
-    this.zoom = THREE.MathUtils.clamp(z, 0.35, 4);
+    this.zoom = THREE.MathUtils.clamp(z, 0.4, 2.6);
   }
   drag(dx, dy) {
     this.yaw -= dx * 0.005;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.004, -1.1, 0.7);
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.004, this.view === 1 ? -1.1 : -0.6, this.view === 1 ? 0.7 : 0.3);
   }
   input() {
     const k = this.g.rig.keys;
@@ -1031,17 +1031,25 @@ export class Avatar {
       cam.lookAt(cam.position.x + Math.sin(this.yaw) * cp, cam.position.y + Math.sin(this.pitch), cam.position.z + Math.cos(this.yaw) * cp);
     } else {
       e.hideBody = false;
-      // trong rừng rậm: kéo camera lại gần cho khỏi bị tán cây che
-      const fd = e.air ? 0 : g.world.forestDensity(p.x - Math.sin(this.yaw) * 6, p.z - Math.cos(this.yaw) * 6);
+      // camera kiểu GTA: bám sau lưng, thấp ngang tầm vai, luôn nhìn vào nhân vật; thu xa thì lùi ra sau chứ không bay lên cao
+      const pc = THREE.MathUtils.clamp(this.pitch, -0.6, 0.3);
+      // rừng rậm phía sau: kéo camera lại gần (như GTA khi đứng sát tường)
+      const fd = e.air ? 0 : g.world.forestDensity(p.x - Math.sin(this.yaw) * 8, p.z - Math.cos(this.yaw) * 8);
       this.fdS = (this.fdS ?? fd) + (fd - (this.fdS ?? fd)) * Math.min(1, dt * 2);
-      const D = (4 + l * 1.15 + (S.fly ? 4 : 0)) * this.zoom * (1 - 0.25 * Math.min(1, Math.max(0, this.fdS - 0.15) * 2)), H = hip * 1.3 + 1.2 + l * 0.18;
-      const cp = Math.cos(this.pitch);
-      _t.set(p.x, p.y + hip * 1.1 + 0.4, p.z);
-      _v.set(_t.x - Math.sin(this.yaw) * D * cp, _t.y + H * 0.4 - Math.sin(this.pitch) * D, _t.z - Math.cos(this.yaw) * D * cp);
-      const gy = Math.max(g.world.h(_v.x, _v.z), -0.2) + 0.8;
+      let D = (4 + l * 1.15 + (S.fly ? 4 : 0)) * this.zoom * (1 - 0.45 * Math.min(1, Math.max(0, this.fdS - 0.2) * 2.5) * Math.min(1, this.zoom));
+      const H = hip * 1.3 + 1.2 + l * 0.18, cp = Math.cos(pc);
+      _t.set(p.x, p.y + hip * 1.1 + 0.4 + l * 0.05, p.z);   // điểm xoay: ngang lưng nhân vật
+      const ox = -Math.sin(this.yaw) * cp, oy = -Math.sin(pc), oz = -Math.cos(this.yaw) * cp, lift = H * 0.35;
+      // đồi / dốc chắn giữa camera và nhân vật: kéo camera lại gần
+      for (let k = 2; k <= 10; k++) {
+        const f = k / 10, x = _t.x + ox * D * f, z = _t.z + oz * D * f, y = _t.y + lift * f + oy * D * f;
+        if (Math.max(g.world.h(x, z), -0.2) + 0.5 > y) { D *= Math.max(0.25, f - 0.12); break; }
+      }
+      _v.set(_t.x + ox * D, _t.y + lift + oy * D, _t.z + oz * D);
+      const gy = Math.max(g.world.h(_v.x, _v.z), -0.2) + 0.6;
       if (_v.y < gy) _v.y = gy;
       cam.position.lerp(_v, rig._fpInit ? Math.min(1, dt * 8) : 1);
-      cam.lookAt(_t.x + Math.sin(this.yaw) * 2, _t.y + 0.3, _t.z + Math.cos(this.yaw) * 2);
+      cam.lookAt(_t.x, p.y + hip * 0.95 + l * 0.06, _t.z);
     }
     rig._fpInit = true;
     this.drawPlates();

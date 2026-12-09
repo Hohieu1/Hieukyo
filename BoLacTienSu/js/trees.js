@@ -460,9 +460,10 @@ export class Forest {
       // đoạn thẳng từ camera tới nhân vật (3 chiều); cây nào có tán chạm đoạn này thì ẩn
       const ax = camPos.x, ay = camPos.y, az = camPos.z, bx = target.x - ax, by = target.y + 1 - ay, bz = target.z - az, bl = bx * bx + by * by + bz * bz || 1;
       for (const t of this.near) {
-        const sc = t.s * t.grow, rad = CROWN[t.kind] * sc * 0.85 + 0.8, top = TOPY[t.kind] * sc;
-        let occ = false;
-        for (let f = 0.3; f <= 1.001 && !occ; f += 0.175) {
+        const sc = t.s * t.grow, rad = CROWN[t.kind] * sc + 1.2, top = TOPY[t.kind] * sc;
+        // camera nằm trong / sát tán lá cây này
+        let occ = ay < t.y + top + 1 && (t.x - ax) ** 2 + (t.z - az) ** 2 < (rad + 2) ** 2;
+        for (let f = 0.2; f <= 1.001 && !occ; f += 0.2) {
           const py = t.y + top * f, u = Math.max(0, Math.min(1, ((t.x - ax) * bx + (py - ay) * by + (t.z - az) * bz) / bl));
           const dx = ax + bx * u - t.x, dy = (ay + by * u - py) * 1.6, dz = az + bz * u - t.z;
           occ = dx * dx + dy * dy + dz * dz < rad * rad;
