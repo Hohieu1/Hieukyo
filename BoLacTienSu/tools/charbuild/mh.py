@@ -138,7 +138,9 @@ class Mhclo:
                     self.refs.append([int(x) for x in p[0:3]]); self.w.append([float(x) for x in p[3:6]]); self.off.append([float(x) for x in p[6:9]])
                 continue
             if mode == 'delete' and re.match(r'^\d', p[0]):
-                for t in p:
+                # dạng "a-b", "a - b" hoặc số lẻ
+                toks = re.findall(r'\d+\s*-\s*\d+|\d+', s)
+                for t in toks:
                     if '-' in t: a, b = t.split('-'); self.delete.extend(range(int(a), int(b) + 1))
                     else: self.delete.append(int(t))
                 continue

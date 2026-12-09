@@ -81,4 +81,11 @@ VARIANTS = {
         face=FACE_BRUTE, skin='young_darkskinned_male_diffuse.png', tone=(0.42, 0.29, 0.21),
         hair='long01', hair_col=(0.04, 0.032, 0.028), brows='eyebrow010', lashes='eyelashes01', beard=True,
         outfit=dict(kilt=0.45, kilt_dark=True, wraps=True, cuffs=False, necklace='bones', headband='horns'), paint='skull'),
+    # ---- game thành phố
+    'hero': dict(
+        label='Nhân vật chính (thành phố)',
+        profile=dict(gender=1.0, age=0.42, muscle=0.66, weight=0.5, height=0.6, proportions=0.85, race={'asian': 0.9, 'caucasian': 0.1}),
+        face=FACE_MALE, skin='young_lightskinned_male_diffuse3.png', tone=(0.66, 0.48, 0.36),
+        hair='short02', hair_col=(0.05, 0.04, 0.035), brows='eyebrow010', lashes='eyelashes01', beard=False,
+        modern=['male_casualsuit05', 'shoes06'], paint=None),
 }

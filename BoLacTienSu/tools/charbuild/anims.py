@@ -561,6 +561,108 @@ def hammer_pose(R, t):
 
 
 # ------------------------------------------------------------------ mặt
+# ------------------------------------------------------------------ nhảy (không lặp): khuỵu gối lấy đà → bật lên → co chân trên không
+def jump_pose(R, t):
+    P = base_pose(R, {})
+    c = seg(t, [(0, 0), (0.22, 1), (0.34, -0.6), (0.5, 0.35), (1, 0.25)])   # 1: khuỵu, âm: duỗi bật
+    k = max(c, 0); ext = max(-c, 0)
+    for s in 'LR':
+        sg = 1 if s == 'L' else -1
+        lead = 1 if s == 'L' else 0.6                      # chân trái co cao hơn khi bay
+        th = 38 * k + (12 * lead if t > 0.4 else 0)
+        P[f'upperleg01.{s}'] = R.bend(f'upperleg01.{s}', th, FWD)
+        P[f'lowerleg01.{s}'] = R.bend(f'lowerleg01.{s}', 70 * k + (30 * lead if t > 0.4 else 0), BACK)
+        P[f'foot.{s}'] = R.bend(f'foot.{s}', -18 * k + 30 * ext + (14 if t > 0.4 else 0), DOWN)
+        # tay: vung ra sau khi khuỵu, hất lên khi bật
+        sw = -35 * k + 60 * ext + (25 if t > 0.4 else 0)
+        tgt = Vector((sg * 0.25, -0.05, -1)).normalized()
+        P[f'upperarm01.{s}'] = R.about(LEFT, -sw) @ R.aim(f'upperarm01.{s}', tgt)
+        P[f'lowerarm01.{s}'] = R.bend(f'lowerarm01.{s}', 25 + 20 * ext, FWD)
+    P['spine05'] = R.bend('spine05', 14 * k - 4 * ext, FWD)
+    P['spine03'] = R.bend('spine03', 10 * k - 3 * ext, FWD)
+    P['neck01'] = R.bend('neck01', -10 * k, FWD)
+    root = (0, -0.03 * k, -0.16 * k + 0.02 * ext)
+    return P, root
+
+
+# ------------------------------------------------------------------ rơi / lơ lửng (lặp): tay dang giữ thăng bằng, chân đạp nhẹ
+def fall_pose(R, t):
+    p = 2 * math.pi * t
+    P = base_pose(R, {})
+    for s in 'LR':
+        sg = 1 if s == 'L' else -1
+        ph = p if s == 'L' else p + math.pi
+        P[f'upperleg01.{s}'] = R.bend(f'upperleg01.{s}', 18 + 10 * math.sin(ph), FWD)
+        P[f'lowerleg01.{s}'] = R.bend(f'lowerleg01.{s}', 30 + 12 * math.sin(ph + 0.8), BACK)
+        P[f'foot.{s}'] = R.bend(f'foot.{s}', 12, DOWN)
+        tgt = Vector((sg * math.sin(55 * D2R), -0.15, -math.cos(55 * D2R))).normalized()
+        P[f'upperarm01.{s}'] = R.about(LEFT, 8 * math.sin(ph)) @ R.aim(f'upperarm01.{s}', tgt)
+        P[f'lowerarm01.{s}'] = R.bend(f'lowerarm01.{s}', 22, FWD)
+        fingers(R, P, s, 10, 5, 10)
+    P['spine05'] = R.bend('spine05', -4, FWD)
+    P['neck01'] = R.bend('neck01', 6, FWD)
+    return P, (0, 0, 0)
+
+
+# ------------------------------------------------------------------ thủ thế tay không (lặp): hai nắm đấm che cằm, nhún nhẹ
+GUARD_L, GUARD_R = Vector((0.12, -0.3, 1.43)), Vector((-0.1, -0.24, 1.4))
+def _boxer_legs(R, P, d=0.0):
+    P['upperleg01.L'] = R.bend('upperleg01.L', 18, FWD) @ R.about(BACK, 6)
+    P['lowerleg01.L'] = R.bend('lowerleg01.L', 22 + 10 * d, BACK)
+    P['upperleg01.R'] = R.bend('upperleg01.R', -10, FWD) @ R.about(BACK, -6)
+    P['lowerleg01.R'] = R.bend('lowerleg01.R', 20 + 10 * d, BACK)
+    P['foot.R'] = R.bend('foot.R', 10, DOWN)
+
+
+def guard_pose(R, t):
+    p = 2 * math.pi * t
+    P = base_pose(R, {})
+    d = 0.5 + 0.5 * math.sin(2 * p)
+    _boxer_legs(R, P, d)
+    P['root'] = R.about(UP, 18)
+    P['spine03'] = R.about(UP, -10) @ R.bend('spine03', 8, FWD)
+    P['neck01'] = R.about(UP, -14) @ R.bend('neck01', -6, FWD)
+    root = (0, 0, -0.05 - 0.02 * d)
+    R.ik_arm(P, root, 'L', GUARD_L + Vector((0, 0, 0.01 * d)), pole=(0.9, 0.3, -0.6))
+    R.ik_arm(P, root, 'R', GUARD_R + Vector((0, 0, 0.01 * d)), pole=(-0.9, 0.3, -0.6))
+    grip(R, P, 'L'); grip(R, P, 'R')
+    return P, root
+
+
+# ------------------------------------------------------------------ đấm (không lặp): tay trái thọc nhanh rồi tay phải đấm thẳng
+def punch_pose(R, t):
+    P = base_pose(R, {})
+    jab = seg(t, [(0, 0), (0.14, 1), (0.3, 0), (1, 0)])
+    cross = seg(t, [(0, 0), (0.3, 0), (0.48, 1), (0.66, 1), (1, 0)])
+    _boxer_legs(R, P, 0.5)
+    P['root'] = R.about(UP, 18 - 30 * cross + 6 * jab)
+    P['spine03'] = R.about(UP, -10 - 18 * cross + 8 * jab) @ R.bend('spine03', 8 + 6 * cross, FWD)
+    P['neck01'] = R.about(UP, -14 + 36 * cross - 8 * jab) @ R.bend('neck01', -6, FWD)
+    root = (0, -0.06 * cross - 0.03 * jab, -0.06)
+    R.ik_arm(P, root, 'L', GUARD_L.lerp(Vector((0.04, -0.72, 1.44)), jab), pole=(0.9, 0.2, -0.6))
+    R.ik_arm(P, root, 'R', GUARD_R.lerp(Vector((0.0, -0.74, 1.42)), cross), pole=(-0.9, 0.3, -0.5))
+    grip(R, P, 'L'); grip(R, P, 'R')
+    return P, root
+
+
+# ------------------------------------------------------------------ đá (không lặp): đá vòng chân phải
+def kick_pose(R, t):
+    P = base_pose(R, {})
+    k = seg(t, [(0, 0), (0.3, 0.55), (0.5, 1), (0.64, 1), (1, 0)])
+    P['upperleg01.L'] = R.bend('upperleg01.L', 8, FWD) @ R.about(BACK, 4)
+    P['lowerleg01.L'] = R.bend('lowerleg01.L', 18, BACK)
+    P['upperleg01.R'] = R.about(UP, -30 * k) @ R.bend('upperleg01.R', 85 * k, FWD) @ R.about(BACK, -25 * k)
+    P['lowerleg01.R'] = R.bend('lowerleg01.R', 70 * (1 - k) * min(1, k * 3) + 10, BACK)
+    P['foot.R'] = R.bend('foot.R', 25 * k, DOWN)
+    P['root'] = R.about(UP, 30 * k) @ R.about(BACK, 12 * k)
+    P['spine03'] = R.about(BACK, -10 * k) @ R.bend('spine03', -6 * k, FWD)
+    root = (0.04 * k, 0, -0.04)
+    R.ik_arm(P, root, 'L', GUARD_L.lerp(Vector((0.3, -0.1, 1.2)), k), pole=(0.9, 0.3, -0.6))
+    R.ik_arm(P, root, 'R', GUARD_R.lerp(Vector((-0.35, 0.05, 1.15)), k), pole=(-0.9, 0.3, -0.6))
+    grip(R, P, 'L'); grip(R, P, 'R')
+    return P, root
+
+
 def load_face_units():
     mhd = os.environ['MH_DATA']
     import json
@@ -666,6 +768,21 @@ def build_actions(arm, skel):
     write_action(R, 'idle', 120, lambda t: idle_pose(R, t))
     write_action(R, 'walk', 32, lambda t: walk_pose(R, t))
     write_action(R, 'run', 20, lambda t: walk_pose(R, t, run=True))
+    if os.environ.get('CB_SET') == 'city':
+        # bộ hoạt ảnh cho game thành phố
+        write_action(R, 'jump', 24, lambda t: jump_pose(R, t), loop=False)
+        write_action(R, 'fall', 40, lambda t: fall_pose(R, t))
+        write_action(R, 'guard', 40, lambda t: guard_pose(R, t))
+        write_action(R, 'punch', 24, lambda t: punch_pose(R, t), loop=False)
+        write_action(R, 'kick', 26, lambda t: kick_pose(R, t), loop=False)
+        write_action(R, 'pickup', 48, lambda t: pickup_pose(R, t))
+        write_action(R, 'sit', 150, lambda t: sit_pose(R, t))
+        write_action(R, 'dead', 36, lambda t: dead_pose(R, t), loop=False)
+        write_action(R, 'dance', 40, lambda t: dance_pose(R, t))
+        write_action(R, 'talk', 90, lambda t: talk_pose(R, t))
+        _face(R)
+        arm.animation_data.action = bpy.data.actions['idle']
+        return R
     write_action(R, 'chop', 40, lambda t: chop_pose(R, t))
     write_action(R, 'pickup', 48, lambda t: pickup_pose(R, t))
     write_action(R, 'work', 40, lambda t: work_pose(R, t))
@@ -679,6 +796,13 @@ def build_actions(arm, skel):
     write_action(R, 'talk', 90, lambda t: talk_pose(R, t))
     write_action(R, 'strike', 28, lambda t: strike_pose(R, t))
     write_action(R, 'hammer', 24, lambda t: hammer_pose(R, t))
+    _face(R)
+    # tư thế nghỉ hiển thị trong Blender
+    arm.animation_data.action = bpy.data.actions['idle']
+    return R
+
+
+def _face(R):
     U = load_face_units()
     face_action(R, U, 'face_idle', 6, [(0, {'neutral': 1}), (2.0, {'lookL': 0.5}), (2.6, {'neutral': 1}), (4.2, {'lookR': 0.4, 'lookD': 0.3}), (4.8, {'neutral': 1})], blinks=(1.1, 3.4, 5.5))
     face_action(R, U, 'face_talk', 2.4, [(0, {'talkM': 1}), (0.25, {'talkA': 1}), (0.5, {'talkE': 1}), (0.72, {'talkO': 1}), (0.95, {'talkA': 0.7}),
@@ -688,6 +812,3 @@ def build_actions(arm, skel):
     face_action(R, U, 'face_effort', 40 / FPS, [(0, {'effort': 0.6}), (0.5, {'effort': 1.0, 'shout': 0.3}), (0.75, {'effort': 0.8})])
     face_action(R, U, 'face_shout', 1.0, [(0, {'angry': 0.8}), (0.45, {'shout': 1.0}), (0.65, {'shout': 1.0}), (0.9, {'angry': 0.8})])
     face_action(R, U, 'face_sleep', 2.0, [(0, {'blink': 1.0}), (1.0, {'blink': 1.0, 'talkM': 0.2})])
-    # tư thế nghỉ hiển thị trong Blender
-    arm.animation_data.action = bpy.data.actions['idle']
-    return R

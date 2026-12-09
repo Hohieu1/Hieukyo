@@ -120,6 +120,21 @@ def build():
     if V['beard']: objs['Beard'] = SK.beard_shells(body, sk['beard_v'], sk['beard_uv'])
     for clo, mat, name in parts:
         objs[name] = add_proxy(clo, mat, name, coords, W, bone_names, arm, body if name == 'Hair' else None)
+    if V.get('modern'):
+        # ---------------- quần áo hiện đại (MakeHuman CC0): khớp theo lưới người, ẩn phần da bị che
+        hide = set()
+        for i, cname in enumerate(V['modern']):
+            clo = os.path.join(mh.ASSETS, f'clothes/{cname}/{cname}.mhclo')
+            hide.update(mh.Mhclo(clo).delete)
+            nm = 'Shoes' if cname.startswith('shoes') else 'Outfit' if i == 0 else f'Cloth{i}'
+            objs[nm] = add_proxy(clo, None, nm, coords, W, bone_names, arm, body)
+        hide = {i for i in hide if i < 13380}
+        bm = bmesh.new(); bm.from_mesh(body.data); bm.verts.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[bm.verts[i] for i in sorted(hide)], context='VERTS')
+        bm.to_mesh(body.data); bm.free(); body.data.update()
+        print('body verts hidden under clothes', len(hide))
+        AN.build_actions(arm, skel)
+        return arm, objs
     # ---------------- quần áo tiền sử
     CL.build_clothes(coords, faces, groups, base_vt, W, bone_names, arm, objs, skel, to_b, make_mesh, attach, V['outfit'])
     # ---------------- hoạt ảnh thân + mặt
@@ -210,7 +225,7 @@ def make_game_lod(arm):
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 1], context='FACES')
         bm.to_mesh(eyes.data); bm.free()
         eyes.data.materials.pop(index=1)
-    ratios = {'Body': 0.4, 'Kilt': 0.35, 'Wraps': 0.35, 'Pelt': 0.45, 'Chest': 0.45, 'Belt': 0.5, 'Hair': 0.7, 'Eyes': 0.5}
+    ratios = {'Outfit': 0.4, 'Shoes': 0.35, 'Cloth1': 0.4, 'Body': 0.4, 'Kilt': 0.35, 'Wraps': 0.35, 'Pelt': 0.45, 'Chest': 0.45, 'Belt': 0.5, 'Hair': 0.7, 'Eyes': 0.5}
     for o in bpy.context.scene.objects:
         r = ratios.get(o.name)
         if o.type != 'MESH' or not r: continue

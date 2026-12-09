@@ -13,6 +13,8 @@ DEFAULT = (1024, 'JPEG', 80)
 GAME_RULES = {
     'skin_color': (1024, 'JPEG', 84), 'skin_normal': (512, 'JPEG', 80), 'skin_orm': (256, 'JPEG', 80),
     'hair_color': (512, 'PNG', 0), 'hair_normal': (256, 'JPEG', 80), 'eye_brown': (256, 'JPEG', 84),
+    # quần áo hiện đại (nhân vật chính nhìn gần): ảnh màu nét hơn
+    'male_casualsuit05_diffuse': (1024, 'JPEG', 82), 'shoes06_diffuse': (512, 'JPEG', 82),
 }
 GAME_DEFAULT = (512, 'JPEG', 78)
 

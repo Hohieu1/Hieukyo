@@ -420,7 +420,14 @@ def asset_material(ob, name, m, d):
     elif name == 'Tongue':
         make_pbr(ob, 'Tongue', path, rough=0.35)
     else:
-        make_pbr(ob, name, path or (0.5, 0.5, 0.5))
+        # quần áo / giày: màu + pháp tuyến (nếu có)
+        nt = m.get('normalmapTexture')
+        npath = os.path.join(d, os.path.basename(nt)) if nt else None
+        if npath and not os.path.exists(npath): npath = None
+        if npath:
+            make_pbr(ob, name, path or (0.5, 0.5, 0.5), normal=npath, rough=0.8 if name != 'Shoes' else 0.55)
+        else:
+            make_pbr(ob, name, path or (0.5, 0.5, 0.5))
 
 
 def beard_shells(body, beard_v, beard_uv, **kw):
