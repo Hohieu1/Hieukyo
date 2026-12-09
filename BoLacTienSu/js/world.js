@@ -601,7 +601,7 @@ export class World {
       else if (fd > 0.35 && m > 0.05 && R() < 0.6) k = 2;
       else k = R() < 0.25 ? 0 : R() < 0.15 ? 3 : 1;
       const v = 0.86 + R() * 0.26;
-      const t = { id: this.trees.length, kind: k, x, z, y, s: 0.7 + R() * 0.55, sx: 0.9 + R() * 0.2, rot: R() * Math.PI * 2, amount: 60, alive: true, grow: 1,
+      const t = { id: this.trees.length, kind: k, x, z, y, s: (0.7 + R() * 0.55) * (k === 2 ? 2.3 : 1.9), sx: 0.9 + R() * 0.2, rot: R() * Math.PI * 2, amount: 60, alive: true, grow: 1,
         tint: [v * (0.9 + R() * 0.2), v * (0.95 + R() * 0.1), v * (0.85 + R() * 0.2)] };
       this.trees.push(t); this.treeHash.add(t);
     });

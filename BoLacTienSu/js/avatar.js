@@ -17,7 +17,7 @@ const SK = {
 const KITS = {
   shake: [SK.bite('Cắn'),
     { id: 'tear', name: 'Ngoạm xé', cd: 6, cost: 18, desc: 'Ngoạm chặt rồi lắc đầu xé thịt: sát thương ×2.4, con nhỏ bị nhấc bổng.', fn: (A, e) => A.melee(e, 2.4, { fx: 'shake', range: 1.1 }) },
-    { id: 'sweep', name: 'Quật đuôi', cd: 7, cost: 20, desc: 'Xoay người quật đuôi trúng mọi thứ xung quanh, hất văng.', fn: (A, e) => A.aoe(e, 1.0, { fx: 'whip', R: 1.25, knock: 2 }) },
+    { id: 'stalk', name: 'Rình mồi', cd: 14, cost: 10, desc: 'Hạ thấp người, bước rón rén 12 giây: con mồi không phát hiện, đòn kế tiếp chí mạng ×3.', fn: (A, e) => A.stealth(e, 12) },
     { id: 'roar', name: 'Gầm uy hiếp', cd: 12, cost: 15, desc: 'Gầm vang: con nhỏ hơn bỏ chạy, con ngang cỡ khựng lại 2 giây.', fn: (A, e) => A.roar(e, 2) },
     { id: 'rush', name: 'Lao vồ', cd: 9, cost: 25, desc: 'Lao thẳng về phía trước rồi cắn mạnh ×1.9 con đầu tiên gặp.', fn: (A, e) => A.dash(e, 2.2, 1.9, { fx: 'shake' }) },
     { id: 'crush', name: 'Nghiền xương', cd: 18, cost: 30, ult: 1, desc: 'Cú ngoạm toàn lực ×4, choáng 1.5 giây và chảy máu.', fn: (A, e) => A.melee(e, 4, { fx: 'shake', stun: 1.5, bleed: 5, range: 1.2 }) }],
@@ -545,6 +545,7 @@ export class Avatar {
     if (e.hasteT > 0) sp *= 1.3;
     if (e.sprintT > 0) sp *= 1.5;
     sp *= 1 + 0.006 * ((e.lv || 1) - 1);
+    if (!e.air && !inWater) sp *= 0.55 + 0.45 * (e.growth ?? 1);   // con non chân ngắn, chạy chậm
     if (e.hp < e.maxHp * 0.3) sp *= 0.8;
     if (e.stealthT > 0 && !inWater) { sp = Math.min(sp, S.walk * (this.stalk ? 0.8 : 1.2)); running = false; }
     sp *= Math.max(0.35, inp.m);

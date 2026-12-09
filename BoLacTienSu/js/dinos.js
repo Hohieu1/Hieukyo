@@ -113,9 +113,9 @@ for (const id of DINO_IDS) {
   const kind = fly ? 'flyer' : meat && L >= 2 ? 'predator' : 'herb';
   const temper = kind === 'predator' ? 'hunt' : kind === 'flyer' ? 'shy' : L < 5.5 && !armored ? 'shy' : 'defend';
   let walk = 1.5, run = 5;
-  if (fam === 'theropod') [walk, run] = L < 4 ? [1.8, 7.2] : L < 8 ? [1.7, 6.4] : [1.6, 5.2];
-  if (d.diet === 'tạp') run = 8.5;
-  if (fam === 'ornithopod' || fam === 'pachycephalosaur') [walk, run] = L < 5 ? [1.6, 6.8] : [1.5, 5];
+  if (fam === 'theropod') [walk, run] = L < 4 ? [1.6, 5.4] : L < 8 ? [1.6, 5.5] : [1.6, 5.2];
+  if (d.diet === 'tạp') run = 6;
+  if (fam === 'ornithopod' || fam === 'pachycephalosaur') [walk, run] = L < 5 ? [1.5, 5.4] : [1.5, 5];
   if (fam === 'ceratopsian') [walk, run] = [1.3, 4.6];
   if (fam === 'stegosaur' || fam === 'ankylosaur') [walk, run] = [1.0, 2.8];
   if (sauro) [walk, run] = [1.7, 2.8];
@@ -509,7 +509,7 @@ export class Dinos {
   // khủng long hoang dã đánh nhau: tiến tới cắn đến khi một bên gục hoặc quá yếu thì bỏ chạy
   duel(e, dt) {
     const S = SPEC[e.sp], t = e.angryAt;
-    const end = () => { e.angryAt = null; e.spar = false; e.standT = 0; return null; };
+    const end = () => { e.angryAt = null; e.spar = false; e.standT = 0; e.stalkAv = false; e.stalking = false; return null; };
     if (!t || !t.alive || t.dead || (t.isDino ? Math.hypot(t.x - e.x, t.z - e.z) > (t.avatar ? 60 : 35) : true)) { e.bsk = null; return end(); }
     // săn người chơi: đuổi quá lâu / quá xa nhà thì bỏ cuộc
     if (t.avatar && e.avChase) {
@@ -519,6 +519,11 @@ export class Dinos {
         if (e.root.visible) this.game.floatText({ x: e.x, z: e.z }, 'Bỏ cuộc', '#ccc');
         return end();
       }
+    }
+    if (e.stalkAv) {
+      const dc0 = Math.hypot(t.x - e.x, t.z - e.z);
+      if (!t.avatar || dc0 < 11 + S.reach * kOf(e) || e.hp < (e.stalkHp ?? e.hp) - 0.01 || (e.avChase && e.avChase.t > 35)) this.reveal(e, t);
+      else { e.standT = 0; e.bsk = null; e.target = { x: t.x, z: t.z }; e.anim = 'walk'; e.stalking = true; return S.walk * 1.1; }
     }
     const le = this.effL(e), lt = this.effL(t), nw = this.game.simT;
     // đối thủ đã bỏ chạy: gầm thắng trận (thú săn đói thì đuổi theo ăn thịt con bé hơn)
@@ -570,7 +575,7 @@ export class Dinos {
       e.target = { x: t.x + Math.sin(a0) * rr, z: t.z + Math.cos(a0) * rr };
     }
     e.anim = 'run';
-    if (t.avatar && e.avChase) return S.run * (1 + 0.006 * ((e.lv || 1) - 1)) * (e.avChase.t > 18 ? 0.85 : 1);
+    if (t.avatar && e.avChase) return S.run * (1 + 0.006 * ((e.lv || 1) - 1)) * (e.avChase.t > 18 ? 0.85 : 1) * (e.sprintT > 0 ? 1.35 : 1);
     return S.run;
   }
   // khủng long hoang dã nhìn thấy người chơi đang hoá thân: đủ mạnh (tính cả bầy) thì săn, yếu hơn nhiều thì bỏ chạy
@@ -606,10 +611,26 @@ export class Dinos {
   aggroAv(e, av, mates) {
     const g = this.game, go = (m, st) => { m.angryAt = av; m.spar = false; m.standT = st; m.prey = null; m.rest = 0; m.flee = 0; m.avChase = { t: 0, x: m.x, z: m.z }; m.skT = 2 + Math.random() * 4; m.bsk = null; };
     go(e, 0.6 + Math.random() * 0.6);
+    // thú săn to: không gầm ngay mà rón rén áp sát trong im lặng, tới gần mới lộ diện lao vồ
+    const dd = Math.hypot(av.x - e.x, av.z - e.z);
+    if (SPEC[e.sp].kind === 'predator' && !SPEC[e.sp].aquatic && SPEC[e.sp].L >= 7 && dd > 15 && !e.juv) {
+      e.stalkAv = true; e.standT = 0; e.stalkHp = e.hp;
+      for (const m of mates) if (!m.angryAt && !(m.flee > 0) && Math.random() < 0.85) { go(m, 0); m.stalkAv = true; m.stalkHp = m.hp; }
+      return;
+    }
     this.call(e, 'angry');
     if (e.root.visible) g.floatText({ x: e.x, z: e.z }, '!', '#ff5a3a');
     for (const m of mates) if (!m.angryAt && !(m.flee > 0) && Math.random() < 0.85) go(m, 0.3 + Math.random());
     g.avatar?.alert(e, mates.length);
+  }
+  // kết thúc rình: gầm lên rồi lao vồ (cả bầy đang rình cùng lộ diện)
+  reveal(e, t) {
+    const g = this.game, group = [e];
+    for (const m of this.list) if (m !== e && m.stalkAv && m.angryAt === t && Math.hypot(m.x - e.x, m.z - e.z) < 40) group.push(m);
+    for (const m of group) { m.stalkAv = false; m.stalking = false; m.standT = 0.25; if (m.avChase) m.avChase.t = 0; m.sprintT = 2.5; }
+    this.call(e, 'angry');
+    if (e.root.visible) g.floatText({ x: e.x, z: e.z }, '!', '#ff5a3a');
+    if (t.avatar) g.avatar?.alert(e, group.length - 1);
   }
   // chiêu của bot: báo trước (gầm / khựng lại) rồi mới ra đòn, người chơi kịp né thì hụt
   botSkill(e, t, dt, d, reach) {
@@ -838,6 +859,7 @@ export class Dinos {
       else speed = this.herbAI(e, edt);
       // bị thương nặng thì đi khập khiễng
       if (speed > 0 && e.hp < e.maxHp * 0.45 && !e.ctrl) speed *= 0.78;
+      if (speed > 0 && !e.avatar && e.juv) speed *= 0.55 + 0.45 * e.juv;   // con non chạy chậm
       if (e.target && speed > 0) this.move(e, speed, edt, S.fly && e.air);
       // bị hất văng sau đòn đánh
       if (e.kb) {
@@ -863,6 +885,7 @@ export class Dinos {
           if (!e.dead && !(e.anim === 'sleep')) { this.call(e, 'call'); if (pred && speed === 0) e.roarT = 1.6; }
         }
       }
+      if (e.sprintT > 0 && !e.avatar) e.sprintT -= edt;
       if (e.roarT > 0) { e.roarT -= edt; if (speed === 0 && e.anim === 'idle') e.anim = 'roar'; }
       if (vis) {
         if (!e.seenMark && FOW.explored(e.x, e.z) && e.camD < viewR * 0.7) { e.seenMark = true; this.seenOf(e.sp).seen++; }
@@ -1155,7 +1178,7 @@ export class Dinos {
       }
       if (best) for (const m of mates) if (!m.prey && !(m.rest > 0) && !m.angryAt) { m.prey = best; m.hunger = 50; }
       if (!best) for (const p of g.wildlife.list) if (p.alive && !p.pen && (p.kind === 'deer' || p.kind === 'boar') && (p.x - e.x) ** 2 + (p.z - e.z) ** 2 < bd) { best = p; break; }
-      e.prey = best;
+      e.prey = best; e.stalkT = 0;
     }
     if (e.prey) {
       const p = e.prey, d = Math.hypot(p.x - e.x, p.z - e.z);
@@ -1170,10 +1193,16 @@ export class Dinos {
         } else { e.anim = 'attack'; e.attackT = 0.9; e.prey = null; e.hunger = 0; e.rest = 50; g.wildlife.kill(p); }
         return 0;
       }
+      // thú săn to: rón rén áp sát trước, tới gần (hoặc mồi phát hiện bỏ chạy) mới bùng lên lao vồ
+      if (S.L >= 7 && e.stalkP !== p && !e.juv) {
+        e.stalkT = (e.stalkT || 0) + dt;
+        if (d > 13 + S.reach && !(p.flee > 0) && e.stalkT < 30) { e.anim = 'walk'; e.stalking = true; return S.walk * 1.1; }
+        e.stalkP = p; e.stalkT = 0; e.stalking = false; e.sprintT = 2.5; this.call(e, 'angry'); if (p.avatar) g.avatar?.alert(e, 0);
+      }
       e.chaseT = (e.chaseT || 0) + dt;
       if (e.chaseT > 25) { e.prey = null; e.chaseT = 0; e.hunger = 30; }
       e.anim = 'run';
-      return p.isDino ? S.run : S.run * 0.9;
+      return (p.isDino ? S.run : S.run * 0.9) * (e.sprintT > 0 ? 1.3 : 1);
     }
     e.chaseT = 0;
     // đột kích: lảng vảng quanh làng
