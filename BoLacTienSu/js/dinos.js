@@ -36,6 +36,74 @@ const CLIP_ALT = {
   roar: ['roar', 'idle'], hurt: ['hurt', 'idle'], sleep: ['sleep', 'idle'], dead: ['dead'], fly: ['fly', 'walk'], glide: ['glide', 'fly'],
 };
 
+const LOOPS = new Set(['idle', 'walk', 'run', 'eat', 'sleep', 'fly', 'glide']);
+
+// ---------------- Hạt hiệu ứng: máu bắn, bụi tung khi khủng long đánh nhau ----------------
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _sv = new THREE.Vector3(), _pv = new THREE.Vector3(), _col = new THREE.Color();
+class Spray {
+  constructor(scene, world, N = 500) {
+    this.world = world; this.N = N; this.p = [];
+    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.frustumCulled = false; this.mesh.count = 0;
+    for (let i = 0; i < N; i++) this.mesh.setColorAt(i, _col.set(0xffffff));
+    scene.add(this.mesh);
+    // bụi: đám mây mềm, mờ dần
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const cx = cv.getContext('2d'), gr = cx.createRadialGradient(32, 32, 2, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
+    this.tex = new THREE.CanvasTexture(cv);
+    this.dust = []; this.free = [];
+    for (let i = 0; i < 90; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, transparent: true, depthWrite: false, opacity: 0 }));
+      sp.visible = false; scene.add(sp); this.free.push(sp);
+    }
+  }
+  emit(x, y, z, vx, vy, vz, size, color, life, grav = 9.8, grow = 0) {
+    if (!grav) {
+      const sp = this.free.pop() || this.dust.shift()?.sp;
+      if (!sp) return;
+      sp.material.color.setHex(color); sp.visible = true;
+      this.dust.push({ sp, x, y, z, vx, vy, vz, size: size * 3, life, t: 0, grow });
+      return;
+    }
+    if (this.p.length >= this.N) this.p.shift();
+    this.p.push({ x, y, z, vx, vy, vz, size, color, life, t: 0, grav, grow, land: false });
+  }
+  update(dt) {
+    const P = this.p, w = this.world;
+    let n = 0;
+    for (let i = P.length - 1; i >= 0; i--) {
+      const o = P[i]; o.t += dt;
+      if (o.t >= o.life) { P.splice(i, 1); continue; }
+      if (!o.land) {
+        o.vy -= o.grav * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
+        const drag = Math.exp(-(o.grav ? 0.6 : 2.5) * dt); o.vx *= drag; o.vz *= drag; if (!o.grav) o.vy *= drag;
+        const gy = Math.max(w.h(o.x, o.z), -0.4) + 0.02;
+        if (o.y < gy) { o.y = gy; if (o.grav) { o.land = true; o.t = Math.max(o.t, o.life - 6); } else o.vy = Math.abs(o.vy) * 0.2; }
+      }
+    }
+    for (const o of P) {
+      if (n >= this.N) break;
+      const k = o.t / o.life, sz = o.size * (1 + o.grow * k) * (o.land ? 1.25 : 1) * (o.grav ? 1 : 1 - k * 0.7);
+      _sv.set(sz, o.land ? sz * 0.12 : sz, sz);
+      _m4.compose(_pv.set(o.x, o.y, o.z), _q, _sv);
+      this.mesh.setMatrixAt(n, _m4); this.mesh.setColorAt(n, _col.setHex(o.color)); n++;
+    }
+    for (let i = this.dust.length - 1; i >= 0; i--) {
+      const o = this.dust[i]; o.t += dt;
+      if (o.t >= o.life) { o.sp.visible = false; this.free.push(o.sp); this.dust.splice(i, 1); continue; }
+      const k = o.t / o.life, dr = Math.exp(-2.2 * dt);
+      o.vx *= dr; o.vz *= dr; o.vy *= dr; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
+      o.sp.position.set(o.x, o.y, o.z); o.sp.scale.setScalar(o.size * (1 + o.grow * k));
+      o.sp.material.opacity = 0.5 * (1 - k) * Math.min(1, o.t * 8);
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+  clear() { this.p.length = 0; this.mesh.count = 0; for (const o of this.dust) { o.sp.visible = false; this.free.push(o.sp); } this.dust.length = 0; }
+}
+
 // ---------------- Chỉ số từng loài, suy ra từ kích thước, họ, thức ăn ----------------
 const SPEC = {};
 for (const id of DINO_IDS) {
@@ -65,6 +133,9 @@ for (const id of DINO_IDS) {
     armor: fam === 'ankylosaur' ? 0.5 : fam === 'stegosaur' ? 0.7 : fam === 'ceratopsian' ? 0.8 : sauro ? 0.85 : 1,
     mass: Math.max(0.005, (sauro ? 0.012 * L ** 2.75 : (d.plan === 'quad' ? 0.008 : fly ? 0.0012 : 0.0045) * L ** 3)),
     pack: kind === 'predator' && L < 4.5,
+    // đòn đặc trưng: raptor vồ, thú săn lớn ngoạm lắc, loài có sừng húc, loài có giáp / cổ dài quật đuôi...
+    move: fly ? 'peck' : kind === 'predator' ? (dromaeo || L < 4.5 ? 'pounce' : 'shake') : id === 'therizinosaurus' ? 'slash'
+      : fam === 'ceratopsian' || fam === 'pachycephalosaur' ? 'charge' : fam === 'ankylosaur' || fam === 'stegosaur' || sauro ? 'whip' : 'kick',
     sense: Math.min(34, 16 + L * 1.3),
     reach: 0.9 + L * (d.plan === 'quad' ? 0.36 : 0.3),
     meat: Math.round(Math.min(160, 4 + L * L * 0.35)), hide: Math.round(1 + L * 0.5), bone: Math.round(1 + L * 0.7),
@@ -122,7 +193,7 @@ class DinoRig {
         if (n === 'dead') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
       }
       a.reset().setEffectiveWeight(1).fadeIn(this.cur ? fade : 0).play();
-      if (n !== 'dead' && n !== this.name) a.time = Math.random() * a.getClip().duration;
+      if (LOOPS.has(n)) a.time = Math.random() * a.getClip().duration; else a.time = 0;
       if (this.cur) this.cur.fadeOut(fade);
       this.cur = a; this.name = n;
     }
@@ -205,6 +276,7 @@ export class Dinos {
     this.v3 = new THREE.Vector3();
   }
   get world() { return this.game.world; }
+  get spray() { return (this._spray ||= new Spray(this.game.scene, this.game.world)); }
   get total() { return Object.values(SPEC).reduce((s, x) => s + x.weight, 0); }
 
   // ---------------- Sinh ra / xoá ----------------
@@ -236,6 +308,7 @@ export class Dinos {
     if (e.dead) return;
     if (e.rider) this.dismount(e, true);
     this.call(e, 'die');
+    this.deathFx(e); e.fx = null; e.kb = null;
     if (e.foe && e.mode === 'guard') e.foe.dinoCount = Math.max(0, (e.foe.dinoCount ?? 1) - 1);
     e.dead = true; e.alive = false; e.deadT = 0; e.target = null; e.air = false;
     if (e.alt > 0.5) e.fall = true;
@@ -269,14 +342,95 @@ export class Dinos {
   // một đòn cắn / húc / quật đuôi giữa hai con khủng long. Trả về true nếu hạ gục được.
   strike(a, t, by, bonus = 0) {
     const SA = SPEC[a.sp];
-    a.cool = SA.cd * (0.9 + Math.random() * 0.2); a.anim = 'attack'; a.attackT = Math.min(0.8, SA.cd * 0.6);
+    a.cool = SA.cd * (0.9 + Math.random() * 0.2);
+    this.moveFx(a, t);
     if (!t.alive || t.dead) return false;
-    t.hp -= this.biteDmg(a, t, bonus);
+    const dmg = this.biteDmg(a, t, bonus) * (a.spar ? 0.5 : 1);
+    t.hp -= dmg;
+    this.hitFx(a, t, dmg);
     if (t.hp <= 0) { t.hp = 0; this.kill(t, by); t.carcass = !t.tame; return true; }
     this.hurtSound(t);
+    if (a.spar) return false;
     if (!t.angryAt || !t.angryAt.alive || Math.random() < 0.3) t.angryAt = a;
     if (!t.tame) this.rally(t, a);
     return false;
+  }
+  // động tác ra đòn của kẻ tấn công (hoạt ảnh + chuyển động thêm bằng code)
+  moveFx(a, t) {
+    const SA = SPEC[a.sp], mv = SA.move;
+    const dur = { pounce: 0.75, shake: 0.9, charge: 0.85, whip: 1.0, slash: 0.7, kick: 0.6, peck: 0.5 }[mv];
+    a.fx = { type: mv, t: 0, dur, side: Math.random() < 0.5 ? -1 : 1 };
+    a.atkAnim = mv === 'pounce' ? 'pounce' : 'attack';
+    a.anim = a.atkAnim; a.restart = true; a.attackT = Math.min(dur * 0.85, Math.max(0.45, SA.cd * 0.75));
+    if (Math.random() < 0.35) this.call(a, 'angry');
+    // thú săn lớn ngoạm con nhỏ: nhấc bổng lên lắc
+    if (mv === 'shake' && t.isDino && this.effL(t) < this.effL(a) * 0.5) t.fx = { type: 'shaken', t: 0, dur: 0.9, side: 1 };
+  }
+  // máu bắn, bụi tung, bị hất lùi, giật mình
+  hitFx(a, t, dmg) {
+    const ST = SPEC[t.sp], SA = SPEC[a.sp], lt = this.effL(t), la = this.effL(a), d = DINOS[t.sp];
+    const dx = t.x - a.x, dz = t.z - a.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl;
+    const heavy = dmg / t.maxHp;
+    // bị hất lùi: đòn càng nặng, kẻ đánh càng to so với mình thì văng càng xa
+    const push = Math.min(7, (1.2 + heavy * 14) * Math.max(0.15, Math.min(2.5, la / lt)) * (SA.move === 'charge' || SA.move === 'whip' ? 1.6 : 1));
+    const sx = SA.move === 'whip' ? -uz * (a.fx?.side || 1) * 0.6 : 0, sz = SA.move === 'whip' ? ux * (a.fx?.side || 1) * 0.6 : 0;
+    t.kb = { x: (ux + sx) * push, z: (uz + sz) * push };
+    t.flinch = 0.45; t.hurtT = 0.35;
+    if (!t.root.visible && !a.root.visible) return;
+    const k = t.tame ? 0.3 + 0.7 * Math.min(1, t.age) : 1, hip = d.hip * d.scale * k;
+    const gy = Math.max(this.world.h(t.x, t.z), -0.4);
+    const cx = t.x - ux * t.r * 0.5, cz = t.z - uz * t.r * 0.5, cy = gy + hip * (SA.move === 'whip' || SA.move === 'charge' ? 0.7 : 1.05);
+    const n = Math.round(Math.min(38, 6 + heavy * 70)), sz0 = 0.035 + Math.min(0.12, Math.sqrt(la) * 0.025), sp = 2 + Math.min(5, Math.sqrt(la));
+    for (let i = 0; i < n; i++) {
+      const r = () => (Math.random() - 0.5) * 2;
+      this.spray.emit(cx + r() * 0.2, cy + r() * 0.2, cz + r() * 0.2, (ux + r() * 0.7) * sp * Math.random(), 1 + Math.random() * sp * 0.8, (uz + r() * 0.7) * sp * Math.random(),
+        sz0 * (0.5 + Math.random()), Math.random() < 0.6 ? 0x8a0b0b : 0x5a0606, 8 + Math.random() * 4);
+    }
+    // đòn nặng / húc / quật đuôi: bụi tung ở chân
+    if (heavy > 0.12 || SA.move === 'charge' || SA.move === 'whip' || lt >= 9) {
+      const m = Math.round(6 + Math.min(14, lt + la * 0.5));
+      for (let i = 0; i < m; i++) {
+        const an = Math.random() * 6.28, rr = t.r * (0.4 + Math.random() * 0.6);
+        this.spray.emit(t.x + Math.cos(an) * rr, gy + 0.1, t.z + Math.sin(an) * rr, Math.cos(an) * 1.5, 0.6 + Math.random() * 1.2, Math.sin(an) * 1.5,
+          0.15 + Math.min(0.5, lt * 0.04), Math.random() < 0.5 ? 0xa08a68 : 0x8c7656, 1.4 + Math.random(), 0, 2.5);
+      }
+    }
+  }
+  // con vật ngã gục: tung bụi
+  deathFx(e) {
+    if (!e.root.visible) return;
+    const L = this.effL(e), gy = Math.max(this.world.h(e.x, e.z), -0.4);
+    for (let i = 0; i < 10 + Math.min(20, L * 2); i++) {
+      const an = Math.random() * 6.28, rr = e.r * (0.5 + Math.random() * 1.5);
+      this.spray.emit(e.x + Math.cos(an) * rr, gy + 0.1, e.z + Math.sin(an) * rr, Math.cos(an) * 2, 0.4 + Math.random(), Math.sin(an) * 2, 0.2 + Math.min(0.7, L * 0.05), 0x9a8462, 1.8 + Math.random(), 0, 3);
+    }
+  }
+  // gặp nhau giữa rừng: thú săn tranh lãnh thổ, thú ăn cỏ cùng loài đấu đầu giành con đầu đàn
+  encounter(e) {
+    const S = SPEC[e.sp], g = this.game;
+    if (S.fly || e.rest > 0 || e.flee > 0 || e.angryAt || e.prey) return;
+    const le = this.effL(e), R = 10 + le;
+    for (const p of this.list) {
+      if (p === e || !p.alive || p.dead || p.tame || p.foe || p.raider || SPEC[p.sp].fly || p.angryAt || p.flee > 0) continue;
+      if (Math.abs(p.x - e.x) > R || Math.abs(p.z - e.z) > R) continue;
+      const P2 = SPEC[p.sp], lp = this.effL(p), r = lp / le;
+      if (S.kind === 'predator' && P2.kind === 'predator') {
+        if (p.sp === e.sp && S.pack) continue;
+        if (r > 2.2) { const a0 = Math.atan2(e.x - p.x, e.z - p.z); e.target = { x: e.x + Math.sin(a0) * 30, z: e.z + Math.cos(a0) * 30 }; e.flee = 5; return; }
+        if (r < 0.45 || Math.random() > (p.sp === e.sp ? 0.15 : 0.3)) continue;
+        this.startDuel(e, p, false);
+        if (e.camD < 120 && (!this.fightToastT || g.simT - this.fightToastT > 90)) { this.fightToastT = g.simT; g.ui.toast(`${DINOS[e.sp].name} và ${DINOS[p.sp].name} đang tranh giành lãnh thổ!`, 'info'); }
+        return;
+      }
+      if (S.kind === 'herb' && p.sp === e.sp && S.temper === 'defend' && !g.env.isNight && Math.hypot(p.x - e.x, p.z - e.z) < 4 + le * 0.6 && Math.random() < 0.04 && e.hp > e.maxHp * 0.8 && p.hp > p.maxHp * 0.8) {
+        this.startDuel(e, p, true);
+        return;
+      }
+    }
+  }
+  startDuel(e, p, spar) {
+    for (const [x, y] of [[e, p], [p, e]]) { x.angryAt = y; x.standT = 1 + Math.random() * 1.2; x.spar = spar; x.prey = null; x.rest = 0; }
+    this.call(e, 'angry'); setTimeout(() => p.alive && this.call(p, 'angry'), 500);
   }
   // bị tấn công: con nhút nhát bỏ chạy, con dữ / to cắn trả, cả bầy cả đàn xông vào cứu
   rally(t, a) {
@@ -291,19 +445,51 @@ export class Dinos {
   // khủng long hoang dã đánh nhau: tiến tới cắn đến khi một bên gục hoặc quá yếu thì bỏ chạy
   duel(e, dt) {
     const S = SPEC[e.sp], t = e.angryAt;
-    if (!t || !t.alive || t.dead || (t.isDino ? Math.hypot(t.x - e.x, t.z - e.z) > 35 : true)) { e.angryAt = null; return null; }
-    // yếu quá: bỏ chạy (trừ khi kẻ thù bé hơn hẳn)
-    if (e.hp < e.maxHp * 0.22 && this.effL(t) > this.effL(e) * 0.6) {
-      const a0 = Math.atan2(e.x - t.x, e.z - t.z); e.target = { x: e.x + Math.sin(a0) * 30, z: e.z + Math.cos(a0) * 30 }; e.flee = 5; e.angryAt = null; e.anim = 'run'; return S.run;
+    const end = () => { e.angryAt = null; e.spar = false; e.standT = 0; return null; };
+    if (!t || !t.alive || t.dead || (t.isDino ? Math.hypot(t.x - e.x, t.z - e.z) > 35 : true)) return end();
+    const le = this.effL(e), lt = this.effL(t), nw = this.game.simT;
+    // đối thủ đã bỏ chạy: gầm thắng trận (thú săn đói thì đuổi theo ăn thịt con bé hơn)
+    if (t.flee > 0 && t.angryAt !== e) {
+      if (S.kind === 'predator' && !e.spar && lt < le * 0.8 && (e.hunger || 0) > 30) { e.prey = t; return end(); }
+      e.roarT = 1.8; this.call(e, 'angry'); return end();
     }
-    const d = Math.hypot(t.x - e.x, t.z - e.z) - t.r * 0.8;
+    // mỗi con một độ lì: có con đánh tới chết, có con bị thương là bỏ đi
+    e.grit ??= 0.1 + Math.random() * 0.4;
+    const quit = e.spar ? Math.max(0.55, e.grit + 0.2) : e.grit;
+    if (e.hp < e.maxHp * quit && (e.spar || lt > le * 0.6)) {
+      const a0 = Math.atan2(e.x - t.x, e.z - t.z); e.target = { x: e.x + Math.sin(a0) * 40, z: e.z + Math.cos(a0) * 40 }; e.flee = 6; e.wounded = true;
+      if (S.kind === 'predator') e.rest = 0;
+      this.call(e, 'hurt'); e.anim = 'run'; end(); return S.run * 0.85;
+    }
+    const dc = Math.hypot(t.x - e.x, t.z - e.z), d = dc - t.r * 0.8, reach = S.reach * (e.tame ? 0.3 + 0.7 * e.age : 1) + 1;
+    const face = () => { e.heading += ang(Math.atan2(t.x - e.x, t.z - e.z) - e.heading) * Math.min(1, dt * 4); };
+    // gầm doạ nhau trước khi lao vào
+    if (e.standT > 0) {
+      e.standT -= dt; e.target = null; face();
+      if (d > reach + 8) { e.target = { x: t.x, z: t.z }; e.anim = 'walk'; return S.walk; }
+      e.anim = 'roar'; return 0;
+    }
+    if (d < reach) {
+      e.target = null; face();
+      if (e.cool <= 0) {
+        if (this.strike(e, t)) { end(); if (S.kind === 'predator') { e.rest = 50; e.hunger = 0; } else { e.roarT = 1.5; } }
+        return 0;
+      }
+    }
+    // giữa hai đòn: lùi lại, vờn vòng quanh đối thủ tìm sơ hở
+    if (e.cool > 0 && d < reach + 3.5 && !e.tame) {
+      const w = this.world, nav = this.game.nav;
+      const just = e.cool > S.cd * 0.55, side = e.side || 1;
+      const a0 = Math.atan2(e.x - t.x, e.z - t.z);
+      const na = a0 + side * dt * (1.6 / Math.max(1, Math.sqrt(le)));
+      const rr = just ? dc + dt * S.walk * 1.4 : Math.max(dc - dt * S.walk * 0.5, t.r * 0.8 + reach * 0.85);
+      const nx = t.x + Math.sin(na) * rr, nz = t.z + Math.cos(na) * rr;
+      if (nav.walkable(nx, nz) && w.h(nx, nz) > 0.15) { e.x = nx; e.z = nz; } else e.side = -side;
+      if (!e.circT || nw - e.circT > 4) { e.circT = nw; if (Math.random() < 0.35) e.side = -side; }
+      e.target = null; face();
+      e.anim = 'walk'; return 0;
+    }
     e.target = { x: t.x, z: t.z };
-    if (d < S.reach * (e.tame ? 0.3 + 0.7 * e.age : 1) + 1) {
-      e.target = null;
-      e.heading += ang(Math.atan2(t.x - e.x, t.z - e.z) - e.heading) * Math.min(1, dt * 5);
-      if (e.cool <= 0 && this.strike(e, t)) { e.angryAt = null; if (SPEC[e.sp].kind === 'predator') { e.rest = 50; e.hunger = 0; } }
-      return 0;
-    }
     e.anim = 'run';
     return S.run;
   }
@@ -406,6 +592,7 @@ export class Dinos {
     for (const e of [...this.list]) this.remove(e);
     for (const n of this.nests) { this.game.scene.remove(n.mesh); n.mesh.geometry.dispose(); }
     this.nests = []; this.eggs = []; this.seen = {};
+    this._spray?.clear();
   }
 
   // ---------------- Vòng lặp ----------------
@@ -452,7 +639,24 @@ export class Dinos {
       else if (S.fly) speed = this.flyAI(e, edt);
       else if (S.kind === 'predator') speed = this.predAI(e, edt);
       else speed = this.herbAI(e, edt);
+      // bị thương nặng thì đi khập khiễng
+      if (speed > 0 && e.hp < e.maxHp * 0.45 && !e.ctrl) speed *= 0.78;
       if (e.target && speed > 0) this.move(e, speed, edt, S.fly && e.air);
+      // bị hất văng sau đòn đánh
+      if (e.kb) {
+        const nx = e.x + e.kb.x * edt, nz = e.z + e.kb.z * edt;
+        if (g.nav.walkable(nx, nz) && this.world.h(nx, nz) > 0.1) { e.x = nx; e.z = nz; }
+        const f = Math.exp(-7 * edt); e.kb.x *= f; e.kb.z *= f;
+        if (Math.abs(e.kb.x) + Math.abs(e.kb.z) < 0.15) e.kb = null;
+      }
+      if (e.hurtT > 0) { e.hurtT -= edt; if (speed < 0.5 && e.anim !== 'attack' && e.anim !== 'pounce') e.anim = 'hurt'; }
+      // gặp con khác giữa rừng
+      if (!e.tame && !e.foe && !e.raider) { e.scanT = (e.scanT ?? Math.random() * 2) - edt; if (e.scanT <= 0) { e.scanT = 1.5 + Math.random(); this.encounter(e); } }
+      // vết thương rỉ máu
+      if (vis && e.hp < e.maxHp * 0.5 && e.camD < 90) {
+        e.dripT = (e.dripT || 0) - edt;
+        if (e.dripT <= 0) { e.dripT = 0.25 + (e.hp / e.maxHp) * 1.2; const dd = DINOS[e.sp], hy = dd.hip * dd.scale * (e.tame ? 0.3 + 0.7 * Math.min(1, e.age) : 1); this.spray.emit(e.x + (Math.random() - 0.5) * e.r, this.world.h(e.x, e.z) + hy * 0.8, e.z + (Math.random() - 0.5) * e.r, 0, 0, 0, 0.03 + e.r * 0.02, 0x6a0808, 10); }
+      }
       // tiếng kêu tự nhiên khi ở gần camera; con săn mồi gầm kèm động tác
       if (vis && e.camD < 160) {
         e.callT = (e.callT ?? 5 + Math.random() * 40) - edt;
@@ -469,6 +673,7 @@ export class Dinos {
       }
       this.show(e, vis, edt, e.anim, speed);
     }
+    if (this._spray && this._spray.p.length + this._spray.mesh.count + this._spray.dust.length) this._spray.update(dt);
     for (const n of this.nests) n.mesh.visible = Math.hypot(n.x - tg.x, n.z - tg.z) < viewR && FOW.explored(n.x, n.z);
   }
   // đặt vị trí, dựng/huỷ mô hình theo tầm nhìn, chạy hoạt ảnh
@@ -477,8 +682,11 @@ export class Dinos {
     const gy = Math.max(w.h(e.x, e.z), S.fly ? 0 : -0.4);
     e.pos.set(e.x, gy + e.alt, e.z);
     e.root.position.copy(e.pos);
+    e.root.rotation.order = 'YXZ';
     e.root.rotation.y = e.heading;
     if (S.fly && e.air) e.root.rotation.z = THREE.MathUtils.clamp(-(e.bank || 0), -0.5, 0.5); else e.root.rotation.z = 0;
+    e.root.rotation.x = 0;
+    if (e.fx || e.flinch > 0) this.fxPose(e, dt);
     e.root.visible = vis;
     if (!vis) {
       if (e.rig && e.camD > 260) { e.rig.dispose(); e.root.remove(e.rig.object); e.rig = null; }
@@ -497,8 +705,43 @@ export class Dinos {
       const nat = (anim === 'walk' ? S.natWalk : S.natRun) * GAME_SCALE * (sc / (d.scale * GAME_SCALE));
       ts = THREE.MathUtils.clamp(speed / Math.max(0.2, nat), 0.45, 2.4);
     }
-    e.rig.play(anim, anim === 'dead' ? 0.15 : 0.3, ts);
+    if (anim === 'attack' || anim === 'pounce') ts = 1.25;
+    // đòn mới: chạy lại clip từ đầu
+    if (e.restart) { e.restart = false; if (e.rig.cur && e.rig.name === e.rig.clip(anim)) e.rig.cur.time = 0; }
+    e.rig.play(anim, anim === 'dead' ? 0.15 : anim === 'attack' || anim === 'pounce' || anim === 'hurt' ? 0.12 : 0.3, ts);
     e.rig.mixer.update(dt);
+  }
+  // tư thế thêm khi ra đòn / trúng đòn (cộng lên hoạt ảnh gốc)
+  fxPose(e, dt) {
+    const L = this.effL(e), r = e.root;
+    let fwd = 0, up = 0, yaw = 0, roll = 0, pitch = 0;
+    const f = e.fx;
+    if (f && !e.dead) {
+      f.t += dt;
+      const p = Math.min(1, f.t / f.dur), s = Math.sin(Math.PI * p);
+      switch (f.type) {
+        case 'pounce': { // bật nhảy vồ tới, cắm vuốt
+          const q = Math.min(1, p / 0.55), j = Math.sin(Math.PI * q);
+          fwd = (p < 0.55 ? q : 1 - (p - 0.55) / 0.45 * 0.8) * L * 0.45; up = j * L * 0.22; pitch = -0.35 * j + (p > 0.45 && p < 0.7 ? 0.25 : 0); break;
+        }
+        case 'shake': // chồm tới ngoạm rồi lắc đầu xé thịt
+          fwd = (p < 0.3 ? p / 0.3 : 1 - (p - 0.3) / 0.7) * L * 0.1; yaw = p > 0.25 ? Math.sin(f.t * 26) * 0.16 * (1 - p) : 0; pitch = p < 0.3 ? 0.12 * p / 0.3 : 0.12 * (1 - p); break;
+        case 'charge': // lùi lấy đà, cúi đầu húc mạnh
+          fwd = (p < 0.35 ? -p / 0.35 * 0.6 : p < 0.55 ? -0.6 + (p - 0.35) / 0.2 * 1.6 : 1 - (p - 0.55) / 0.45) * L * 0.12;
+          pitch = p < 0.35 ? -0.08 : p < 0.7 ? 0.18 : 0.18 * (1 - p) / 0.3; break;
+        case 'whip': // xoay người quật đuôi
+          yaw = f.side * Math.sin(Math.PI * Math.min(1, p * 1.1)) * 1.7; roll = f.side * s * 0.06; break;
+        case 'slash': fwd = s * L * 0.1; roll = Math.sin(f.t * 18) * 0.1 * s; pitch = -0.15 * s; break;
+        case 'kick': fwd = s * L * 0.07; pitch = -0.1 * s; roll = f.side * 0.06 * s; break;
+        case 'peck': fwd = s * 0.5; up = s * 0.3; pitch = 0.3 * s; break;
+        case 'shaken': // bị ngoạm nhấc bổng, lắc qua lắc lại
+          up = s * L * 0.35; roll = Math.sin(f.t * 24) * 0.5 * (1 - p * 0.5); yaw = Math.sin(f.t * 13) * 0.3 * s; break;
+      }
+      if (p >= 1) { e.fx = null; e.atkAnim = null; }
+    }
+    if (e.flinch > 0) { e.flinch -= dt; const k = Math.max(0, e.flinch / 0.45); roll += Math.sin(e.flinch * 38) * 0.12 * k; pitch -= 0.08 * k; }
+    if (fwd) { r.position.x += Math.sin(e.heading) * fwd; r.position.z += Math.cos(e.heading) * fwd; }
+    r.position.y += up; r.rotation.y += yaw; r.rotation.z += roll; r.rotation.x += pitch;
   }
   move(e, speed, dt, flying) {
     const w = this.world, nav = this.game.nav, S = SPEC[e.sp];
@@ -559,7 +802,7 @@ export class Dinos {
   // ---------------- Ăn cỏ ----------------
   herbAI(e, dt) {
     const g = this.game, S = SPEC[e.sp];
-    if (e.attackT > 0) { e.attackT -= dt; e.anim = 'attack'; return 0; }
+    if (e.attackT > 0) { e.attackT -= dt; e.anim = e.atkAnim || 'attack'; return 0; }
     // bị thú săn / khủng long khác tấn công: loài to, có sừng, có giáp thì quay lại đánh
     if (e.angryAt && e.angryAt.isDino) {
       if (S.temper === 'shy' || e.flee) e.angryAt = null;
@@ -607,7 +850,7 @@ export class Dinos {
   // ---------------- Săn mồi ----------------
   predAI(e, dt) {
     const g = this.game, S = SPEC[e.sp], c = g.campfire(), env = g.env;
-    if (e.attackT > 0) { e.attackT -= dt; e.anim = 'attack'; return 0; }
+    if (e.attackT > 0) { e.attackT -= dt; e.anim = e.atkAnim || 'attack'; return 0; }
     if (e.flee > 0) { e.flee -= dt; e.anim = 'run'; return S.run; }
     // đang đánh nhau với một con khủng long khác
     if (e.angryAt && e.angryAt.isDino) { e.rest = 0; const sp = this.duel(e, dt); if (sp !== null) return sp; }
@@ -741,7 +984,7 @@ export class Dinos {
     const g = this.game, S = SPEC[e.sp], camp = e.mission, cp = camp.poi, c = g.campfire();
     const v = e.rider;
     if (!v || !g.villagers.includes(v)) { this.dismount(e); return 0; }
-    if (e.attackT > 0) { e.attackT -= dt; e.anim = 'attack'; return 0; }
+    if (e.attackT > 0) { e.attackT -= dt; e.anim = e.atkAnim || 'attack'; return 0; }
     const myL = S.L * (0.3 + 0.7 * e.age);
     if (!e.retreat && (camp.destroyed || e.hp < e.maxHp * 0.25 || v.health < 25)) {
       e.retreat = true;
@@ -832,7 +1075,7 @@ export class Dinos {
   }
   foeAI(e, dt) {
     const g = this.game, S = SPEC[e.sp], c = g.campfire(), camp = e.foe, E = g.enemies, cp = camp.poi;
-    if (e.attackT > 0) { e.attackT -= dt; e.anim = 'attack'; return 0; }
+    if (e.attackT > 0) { e.attackT -= dt; e.anim = e.atkAnim || 'attack'; return 0; }
     const raid = e.mode === 'raid';
     if (raid) {
       const r = E.raid;
@@ -946,7 +1189,7 @@ export class Dinos {
     const g = this.game, S = SPEC[e.sp], c = g.campfire();
     if (e.mission) return this.petMission(e, dt);
     if (e.age < 1) e.age = Math.min(1, e.age + dt / (S.grow * DAYLEN()));
-    if (e.attackT > 0) { e.attackT -= dt; e.anim = 'attack'; return 0; }
+    if (e.attackT > 0) { e.attackT -= dt; e.anim = e.atkAnim || 'attack'; return 0; }
     const grown = e.age >= 0.5 && e.fed > 0;
     const myL = S.L * (0.3 + 0.7 * e.age);
     // bị tấn công thì cắn trả
