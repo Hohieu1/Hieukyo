@@ -344,6 +344,77 @@ export class GameAudio {
     o.start(t); o.stop(t + 1.6);
     this.burst(t, 1.2 / pitch, dest, 'bandpass', 400 * pitch, 1.5, 0.5 * v, 0.1, this.brown);
   }
+  // ---------------- Tiếng khủng long ----------------
+  // type: roar (gầm), screech (rít), bellow (rống trầm), honk (kèn mũi), grunt (khịt), squawk (kêu chim), hurt, die, alarm
+  // L: chiều dài (m) — con càng to giọng càng trầm, càng dài, càng vang xa
+  dino(type, x, z, L = 4, force = false) {
+    if (!this.ready || !this.g.started || this.sfxVol === 0) return;
+    const s = this.spatial(x, z, 1.4 + Math.min(3, L / 5));
+    if (!s && !force) return;
+    const vol = force ? (typeof force === 'number' ? force : 1) : s.vol;
+    if (vol < 0.03) return;
+    const size = Math.max(0.6, Math.min(30, L));
+    const dur0 = { roar: 1.1 + size * 0.09, screech: 0.45 + size * 0.05, bellow: 1.6 + size * 0.06, honk: 1.0 + size * 0.04, grunt: 0.35 + size * 0.03, squawk: 0.5, hurt: 0.45 + size * 0.03, die: 1.4 + size * 0.06, alarm: 0.5 + size * 0.03 }[type] || 1;
+    const dur = Math.min(3.4, dur0);
+    if (!this.voice(Math.min(dur, 1.5))) return;
+    const c = this.ctx, t = c.currentTime + 0.02, o = this.out(s && !force ? s.pan : 0, this.sfxBus, 0.25 + Math.min(0.5, size / 30));
+    const v = Math.min(0.95, vol * (0.5 + Math.min(0.6, size / 20)));
+    const f0 = 900 / Math.pow(size, 0.85); // tần số giọng: raptor ~300Hz, T-rex ~105Hz, cổ dài ~50Hz
+    const dist = (amt) => { const sh = c.createWaveShaper(), cv = new Float32Array(512); for (let i = 0; i < 512; i++) { const xx = i / 256 - 1; cv[i] = Math.tanh(xx * amt); } sh.curve = cv; return sh; };
+    // giọng chính: dao động răng cưa méo + bộ lọc formant + rung (độ khàn)
+    const throat = (fa, fb, fc, form, q, rough, peak, d, wave = 'sawtooth', amt = 5) => {
+      const os = c.createOscillator(), sh = dist(amt), f = c.createBiquadFilter(), f2 = c.createBiquadFilter(), g = c.createGain(), am = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
+      os.type = wave;
+      os.frequency.setValueAtTime(fa, t); os.frequency.linearRampToValueAtTime(fb, t + d * 0.3); os.frequency.linearRampToValueAtTime(fc, t + d);
+      f.type = 'lowpass'; f.frequency.setValueAtTime(form * 0.6, t); f.frequency.linearRampToValueAtTime(form, t + d * 0.25); f.frequency.linearRampToValueAtTime(form * 0.45, t + d); f.Q.value = q;
+      f2.type = 'peaking'; f2.frequency.value = form * 1.8; f2.gain.value = 8; f2.Q.value = 2;
+      lfo.frequency.value = rough; lg.gain.value = 0.45; am.gain.value = 0.6; lfo.connect(lg); lg.connect(am.gain);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + Math.min(0.25, d * 0.15)); g.gain.setValueAtTime(peak * 0.9, t + d * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      os.connect(sh); sh.connect(f); f.connect(f2); f2.connect(am); am.connect(g); g.connect(o);
+      os.start(t); lfo.start(t); os.stop(t + d + 0.05); lfo.stop(t + d + 0.05);
+    };
+    const sub = (f, d, peak) => { this.osc('sine', f * 1.2, t, d, o, peak, Math.min(0.3, d * 0.2), f * 0.8); };
+    const breath = (freq, q, d, peak, f2) => this.burst(t, d, o, 'bandpass', freq, q, peak, Math.min(0.2, d * 0.15), this.noise, f2);
+    switch (type) {
+      case 'roar':
+        throat(f0 * 0.8, f0 * 1.25, f0 * 0.6, f0 * 7, 3, 22 + 300 / size, 0.32 * v, dur);
+        throat(f0 * 1.51, f0 * 2.3, f0 * 1.1, f0 * 9, 2, 31, 0.12 * v, dur * 0.9, 'square', 3);
+        breath(f0 * 6, 0.8, dur, 0.45 * v, f0 * 3);
+        if (size >= 7) sub(Math.max(28, f0 * 0.5), dur, 0.5 * v);
+        break;
+      case 'screech':
+        throat(f0 * 1.6, f0 * 2.6, f0 * 1.3, f0 * 10, 4, 45, 0.22 * v, dur, 'sawtooth', 8);
+        breath(3200, 1.2, dur * 0.8, 0.3 * v, 1800);
+        break;
+      case 'bellow':
+        throat(f0 * 0.9, f0 * 1.1, f0 * 0.7, f0 * 5, 5, 9, 0.3 * v, dur, 'sawtooth', 2.5);
+        sub(Math.max(24, f0 * 0.5), dur * 1.1, 0.7 * v);
+        breath(f0 * 4, 1, dur * 0.7, 0.2 * v);
+        break;
+      case 'honk': // khủng long mỏ vịt: kèn ống mũi, cộng hưởng rõ
+        throat(f0 * 1.2, f0 * 1.35, f0 * 1.15, f0 * 4, 12, 6, 0.26 * v, dur, 'sawtooth', 1.5);
+        throat(f0 * 2.4, f0 * 2.7, f0 * 2.3, f0 * 8, 10, 6, 0.08 * v, dur, 'triangle', 1.2);
+        break;
+      case 'grunt':
+        throat(f0 * 1.1, f0 * 0.9, f0 * 0.7, f0 * 5, 3, 18, 0.28 * v, dur, 'sawtooth', 6);
+        breath(f0 * 8, 0.7, dur * 0.6, 0.35 * v);
+        break;
+      case 'squawk':
+        throat(700, 1100, 550, 2600, 6, 35, 0.16 * v, dur, 'sawtooth', 6);
+        this.osc('square', 1300, t + 0.05, 0.12, o, 0.05 * v, 0.002, 900);
+        break;
+      case 'alarm':
+        throat(f0 * 1.8, f0 * 2.4, f0 * 1.6, f0 * 8, 5, 25, 0.2 * v, dur, 'sawtooth', 5);
+        break;
+      case 'hurt':
+        throat(f0 * 2.2, f0 * 2.8, f0 * 1.4, f0 * 9, 4, 40, 0.22 * v, dur, 'sawtooth', 7);
+        break;
+      case 'die':
+        throat(f0 * 1.4, f0 * 1.2, f0 * 0.45, f0 * 6, 3, 14, 0.28 * v, dur, 'sawtooth', 4);
+        if (size >= 6) { sub(Math.max(26, f0 * 0.6), dur, 0.4 * v); this.burst(t + dur * 0.8, 0.6, o, 'lowpass', 180, 0.7, 0.9 * v, 0.01, this.brown); }
+        break;
+    }
+  }
   thunder() {
     const t = this.ctx.currentTime, o = this.out(rnd(-0.6, 0.6), this.ambBus, 0.8);
     this.burst(t, 0.15, o, 'lowpass', 2000, 0.5, 0.5, 0.005, this.noise);

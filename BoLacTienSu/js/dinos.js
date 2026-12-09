@@ -171,6 +171,17 @@ function saddleMesh(sp) {
   return m;
 }
 
+// giọng theo loài
+function voiceOf(sp) {
+  const d = DINOS[sp], L = d.length, fam = d.family, meat = d.diet === 'thịt' || d.diet === 'cá';
+  if (d.plan === 'ptero') return { call: 'squawk', angry: 'squawk' };
+  if (fam === 'sauropod') return { call: 'bellow', angry: 'bellow' };
+  if (meat) return L >= 6 ? { call: 'roar', angry: 'roar' } : { call: 'screech', angry: 'screech' };
+  if (fam === 'ornithopod' && L >= 5) return { call: 'honk', angry: 'honk' };
+  if (L >= 5) return { call: 'grunt', angry: 'bellow' };
+  return { call: 'grunt', angry: 'alarm' };
+}
+
 let UID = 1;
 const ang = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
@@ -215,6 +226,7 @@ export class Dinos {
   kill(e, by) {
     if (e.dead) return;
     if (e.rider) this.dismount(e, true);
+    this.call(e, 'die');
     if (e.foe && e.mode === 'guard') e.foe.dinoCount = Math.max(0, (e.foe.dinoCount ?? 1) - 1);
     e.dead = true; e.alive = false; e.deadT = 0; e.target = null; e.air = false;
     if (e.alt > 0.5) e.fall = true;
@@ -228,6 +240,14 @@ export class Dinos {
       g.audio?.event('good');
     }
   }
+  // phát tiếng (con non giọng cao hơn)
+  call(e, type, force) {
+    const a = this.game.audio;
+    if (!a || !e) return;
+    const V = voiceOf(e.sp), L = SPEC[e.sp].L * (e.tame ? 0.3 + 0.7 * Math.min(1, e.age) : 1);
+    a.dino(type === 'call' ? V.call : type === 'angry' ? V.angry : type, e.x, e.z, L, force);
+  }
+  hurtSound(e) { const t = this.game.simT; if (!e.hurtS || t - e.hurtS > 1.6) { e.hurtS = t; this.call(e, 'hurt'); } }
   seenOf(sp) { return (this.seen[sp] ||= { seen: 0, kills: 0, tamed: 0 }); }
 
   okSpot(sp, x, z) {
@@ -374,6 +394,16 @@ export class Dinos {
       else if (S.kind === 'predator') speed = this.predAI(e, edt);
       else speed = this.herbAI(e, edt);
       if (e.target && speed > 0) this.move(e, speed, edt, S.fly && e.air);
+      // tiếng kêu tự nhiên khi ở gần camera; con săn mồi gầm kèm động tác
+      if (vis && e.camD < 160) {
+        e.callT = (e.callT ?? 5 + Math.random() * 40) - edt;
+        if (e.callT <= 0) {
+          const pred = S.kind === 'predator';
+          e.callT = (pred ? 22 : 30) + Math.random() * (pred && g.env.isNight ? 25 : 50);
+          if (!e.dead && !(e.anim === 'sleep')) { this.call(e, 'call'); if (pred && speed === 0) e.roarT = 1.6; }
+        }
+      }
+      if (e.roarT > 0) { e.roarT -= edt; if (speed === 0 && e.anim === 'idle') e.anim = 'roar'; }
       if (vis) {
         if (!e.seenMark && FOW.explored(e.x, e.z) && e.camD < viewR * 0.7) { e.seenMark = true; this.seenOf(e.sp).seen++; }
         rigs++;
@@ -461,7 +491,8 @@ export class Dinos {
     e.anim = 'attack'; e.attackT = 0.8;
     const dmg = Math.round(S.dmg * mult * (1 - (ARMORS[g.gear.armor]?.def || 0) * 0.6));
     v.health -= dmg; v.bitten = 'dino'; v.killer = DINOS[e.sp].name;
-    g.audio?.event(S.L > 6 ? 'tiger' : 'bite');
+    g.audio?.event('bite');
+    if (Math.random() < 0.5) this.call(e, 'angry');
     if (!e.toastT || g.simT - e.toastT > 8) { e.toastT = g.simT; g.ui.toast(`${v.name} bị ${DINOS[e.sp].name} ${S.kind === 'predator' ? 'tấn công' : 'húc ngã'}!`, 'bad'); }
     if (v.health < 35 && !v.party && !v.order) { const c = g.campfire(); v.clear(); v.asleep = false; v.status = 'Chạy về lửa trại!'; v.goto(c.x + (Math.random() - 0.5) * 4, c.z + (Math.random() - 0.5) * 4, { run: true }); }
   }
@@ -486,7 +517,7 @@ export class Dinos {
     // khủng long săn mồi ở gần → cả đàn bỏ chạy
     if (!e.flee) {
       const thr = this.threatNear(e, 18 + S.L);
-      if (thr) { const a = Math.atan2(e.x - thr.x, e.z - thr.z); e.target = { x: e.x + Math.sin(a) * 22, z: e.z + Math.cos(a) * 22 }; e.flee = 4; }
+      if (thr) { const a = Math.atan2(e.x - thr.x, e.z - thr.z); e.target = { x: e.x + Math.sin(a) * 22, z: e.z + Math.cos(a) * 22 }; e.flee = 4; if (Math.random() < 0.35) this.call(e, 'angry'); }
     }
     if (S.temper === 'shy' && !e.flee) {
       const n = this.nearVillager(e, 9 + S.L * 1.5);
@@ -535,6 +566,8 @@ export class Dinos {
       // thú nuôi canh làng cũng là con mồi
       for (const p of this.list) if (p.tame && p.alive && Math.hypot(p.x - e.x, p.z - e.z) < S.sense * 0.6 && SPEC[p.sp].L * (0.3 + 0.7 * p.age) < S.L * 1.3) { tv = { pet: p, d: Math.hypot(p.x - e.x, p.z - e.z) }; break; }
     }
+    if (tv && !e.aggro) { e.aggro = true; this.call(e, 'angry'); }
+    if (!tv) e.aggro = false;
     if (tv) {
       const tx = tv.v ? tv.v.pos : tv.pet;
       e.target = { x: tx.x, z: tx.z };
@@ -685,6 +718,9 @@ export class Dinos {
       for (let i = 0; i < (SPEC[sp].L < 5 ? n : 1); i++) out.push(this.spawnWar(camp, sp, start.x + i * 1.5, start.z - i, 'raid'));
     }
     if (s >= 4 && g.env.day >= 14 && (late || Math.random() < 0.5)) out.push(this.spawnWar(camp, this.warSpecies(s, true), start.x - 3, start.z + 2, 'raid'));
+    // tiếng gầm vọng từ xa báo hiệu
+    const big = out.reduce((a, b) => (!a || SPEC[b.sp].L > SPEC[a.sp].L ? b : a), null);
+    if (big) setTimeout(() => this.call(big, 'angry', 0.6), 900);
     return out;
   }
   // con nuôi ở trại (hiện khi trại hoạt động)
@@ -741,6 +777,8 @@ export class Dinos {
       const d = Math.hypot(p.x - e.x, p.z - e.z) - (e.angryAt === p ? 8 : 0);
       if (d < bd) { bd = d; best = p; }
     }
+    if (best && !e.aggro) { e.aggro = true; this.call(e, 'angry'); }
+    if (!best) e.aggro = false;
     if (best) {
       const t = best.isDino ? best : best.pos, d = Math.hypot(t.x - e.x, t.z - e.z) - (best.isDino ? best.r : 0);
       e.target = { x: t.x, z: t.z };
@@ -892,7 +930,7 @@ export class Dinos {
           // con to quật đuôi / húc: trúng cả mấy tên đứng quanh
           if (myL >= 6) for (const x of g.enemies.list) if (x !== t && x.alive && x.state !== 'dead' && Math.hypot(x.x - t.x, x.z - t.z) < 1.5 + myL * 0.15) g.enemies.hitEnemy(x, dmg * 1.5, e.rider || null);
           g.enemies.hitEnemy(t, dmg * 5, e.rider || null); if (!t.alive || t.state === 'dead') { g.ui.toast(`${this.label(e)} đã hạ gục một tên giặc ${t.camp.name}!`, 'good'); e.angryAt = null; } else if (!t.target || !t.target.isDino) { t.target = e; } }
-        else if (t.isDino) { t.hp -= dmg; t.angryAt = e; if (t.raider || SPEC[t.sp].kind === 'predator') t.angry = null; if (t.hp <= 0) { this.kill(t, 'village'); g.ui.toast(`${this.label(e)} đã hạ gục ${DINOS[t.sp].name}!`, 'good'); e.angryAt = null; } }
+        else if (t.isDino) { t.hp -= dmg; t.angryAt = e; if (t.hp > 0) this.hurtSound(t); if (t.raider || SPEC[t.sp].kind === 'predator') t.angry = null; if (t.hp <= 0) { this.kill(t, 'village'); g.ui.toast(`${this.label(e)} đã hạ gục ${DINOS[t.sp].name}!`, 'good'); e.angryAt = null; } }
         else { t.hp -= Math.max(1, Math.round(myL / 4)); if (t.hp <= 0) { g.wildlife.kill(t); g.addRes('meat', 6, e); g.ui.toast(`${this.label(e)} đã hạ một con thú dữ!`, 'good'); } else if (t.kind !== 'snake') { t.hurtT = 6; } }
       }
       return 0;
@@ -1030,6 +1068,7 @@ export class Dinos {
         t: 'do', fn: (w) => {
           if (!e.alive || e.dead) return done(w);
           e.hp -= 1 + Math.floor(WEAPONS[g.gear.weapon].atk / 12);
+          if (e.hp > 0) this.hurtSound(e);
           // con vật phản ứng: chạy hoặc quay lại đánh
           e.angry = w; e.angryT = 12; if (S.temper === 'shy') e.flee = 2.5;
           if (S.fly && !e.air) { e.air = true; e.airT = 30; e.alt = 0.5; e.cruise = 16; e.orbR = 25; e.orbA = 0; }

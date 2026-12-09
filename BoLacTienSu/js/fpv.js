@@ -76,13 +76,14 @@ export class FirstPerson {
         <button class="btn" id="fpCtrl"></button><button class="btn bad" id="fpExit">Thoát ✕</button></div>
       <div class="fpCross"></div>
       <div class="fpJoy" id="fpJoy"><i id="fpKnob"></i></div>
-      <div class="fpBtns"><button class="btn" id="fpRun">Chạy</button><button class="btn bad big" id="fpHit">Đánh</button></div>
+      <div class="fpBtns"><button class="btn" id="fpRoar">Gầm</button><button class="btn" id="fpRun">Chạy</button><button class="btn bad big" id="fpHit">Đánh</button></div>
       <div class="fpHelp" id="fpHelp"></div>`;
     document.getElementById('hud').appendChild(h);
     this.hud = h;
     const $ = (id) => h.querySelector('#' + id);
     $('fpExit').onclick = () => this.exit();
     $('fpCtrl').onclick = () => this.setCtrl(!this.ctrl);
+    $('fpRoar').onclick = () => this.roar();
     $('fpRun').onclick = () => { this.runOn = !this.runOn; this.refreshHud(); };
     $('fpHit').onpointerdown = (e) => { e.stopPropagation(); this.hitReq = true; };
     const joy = $('fpJoy'), knob = $('fpKnob');
@@ -106,12 +107,26 @@ export class FirstPerson {
     $('fpCtrl').textContent = this.ctrl ? 'Để tự làm' : 'Tự điều khiển';
     $('fpCtrl').classList.toggle('ok', !this.ctrl);
     $('fpRun').classList.toggle('ok', this.runOn);
+    $('fpRoar').style.display = o.isDino ? '' : 'none';
     h.classList.toggle('ctrl', this.ctrl);
     $('fpHelp').textContent = this.ctrl
-      ? (this.g.mobile ? 'Cần gạt trái: đi · Kéo màn hình: nhìn quanh' : 'WASD: đi · Shift: chạy · Space: đánh · Kéo chuột: nhìn quanh')
+      ? (this.g.mobile ? 'Cần gạt trái: đi · Kéo màn hình: nhìn quanh' : `WASD: đi · Shift: chạy · Space: đánh${o.isDino ? ' · R: gầm' : ''} · Kéo chuột: nhìn quanh`)
       : 'Kéo màn hình để nhìn quanh';
   }
 
+  // cưỡi khủng long: gầm vang, con ăn cỏ nhỏ hơn quanh đó hoảng chạy
+  roar() {
+    const e = this.obj, g = this.g;
+    if (!e?.isDino || (this.roarCd && g.simT - this.roarCd < 2.5)) return;
+    this.roarCd = g.simT;
+    g.dinos.call(e, 'angry', 1);
+    e.roarT = 1.6;
+    const L = e.size * (0.3 + 0.7 * Math.min(1, e.age));
+    for (const x of g.dinos.list) {
+      if (x === e || x.tame || !x.alive || x.foe || Math.hypot(x.x - e.x, x.z - e.z) > 20 + L * 2) continue;
+      if (x.size < L * 0.9 && !x.raider) { const a = Math.atan2(x.x - e.x, x.z - e.z); x.target = { x: x.x + Math.sin(a) * 25, z: x.z + Math.cos(a) * 25 }; x.flee = 4; x.angry = null; }
+    }
+  }
   // ---------- Nhìn ----------
   drag(dx, dy) {
     if (this.ctrl) this.yaw -= dx * 0.005; else { this.look -= dx * 0.005; this.lookT = 3; }
@@ -125,6 +140,7 @@ export class FirstPerson {
     if (k.has('a') || k.has('arrowleft')) x -= 1;
     if (k.has('d') || k.has('arrowright')) x += 1;
     if (k.has(' ')) this.hitReq = true;
+    if (k.has('r') && this.obj?.isDino) { k.delete('r'); this.roar(); }
     const m = Math.hypot(x, f);
     if (m > 1) { x /= m; f /= m; }
     return { x, f, m: Math.min(1, m), run: this.runOn || k.has('shift') || Math.hypot(this.joy.x, this.joy.y) > 0.92 };
@@ -166,6 +182,7 @@ export class FirstPerson {
     else if (t.kind === 'dino') {
       const e = t.o;
       e.hp -= 1 + Math.floor(atk / 12);
+      if (e.hp > 0) g.dinos.hurtSound(e);
       e.angry = v; e.angryT = 12;
       if (e.hp <= 0) g.dinos.kill(e, 'village');
     } else if (t.kind === 'beast') {
