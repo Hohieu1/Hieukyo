@@ -485,7 +485,8 @@ export class Avatar {
     if (k.has('q')) climb = 1; if (k.has('z')) climb = -1;
     const m = Math.hypot(x, f);
     if (m > 1) { x /= m; f /= m; }
-    return { x, f, m: Math.min(1, m), climb, run: !this.stalk && (this.runOn || k.has('shift') || Math.hypot(this.joy.x, this.joy.y) > 0.92) };
+    const sprint = this.runOn || k.has('shift');
+    return { x, f, m: Math.min(1, m), climb, sprint, run: !this.stalk && (sprint || Math.hypot(this.joy.x, this.joy.y) > 0.92) };
   }
 
   // ---------------- Điều khiển (gọi từ Dinos.update) ----------------
@@ -544,11 +545,13 @@ export class Avatar {
     const want = Math.atan2(dx, dz);
     const turn = Math.min(1, dt * 7 / Math.sqrt(Math.max(1, S.L * 0.35)));
     e.heading += ang(want - e.heading) * turn;
-    let running = inp.run && (e.stam > 3 || e.sprintT > 0);
+    // hết sức thì phải nghỉ lấy lại 25 thể lực mới chạy tiếp được (không bị giật chạy / đi liên tục)
+    if (e.stam <= 1) this.winded = true; else if (e.stam > 25) this.winded = false;
+    let running = inp.run && (!this.winded || e.sprintT > 0);
     let sp;
     if (e.air) sp = S.run * (running ? 1.25 : 0.8);
     else if (inWater) sp = (running ? 4.6 : 2.4) * (e.sub ? 1.2 : 1);
-    else sp = (running ? S.run : S.walk * 1.3);
+    else sp = (running ? S.run * (inp.sprint ? 1 : 0.82) : S.walk * 1.3);
     if (e.hasteT > 0) sp *= 1.3;
     if (e.sprintT > 0) sp *= 1.5;
     sp *= 1 + 0.006 * ((e.lv || 1) - 1);
@@ -556,8 +559,9 @@ export class Avatar {
     if (e.hp < e.maxHp * 0.3) sp *= 0.8;
     if (e.stealthT > 0 && !inWater) { sp = Math.min(sp, S.walk * (this.stalk ? 0.8 : 1.2)); running = false; }
     sp *= Math.max(0.35, inp.m);
-    if (running && !(e.sprintT > 0)) e.stam = Math.max(0, e.stam - dt * (e.air ? 4 : 9));
-    else e.stam = Math.min(100, e.stam + dt * 8);
+    // đẩy cần hết cỡ: chạy bền (~45 giây); bấm Chạy / Shift: chạy nước rút (~17 giây)
+    if (running && !(e.sprintT > 0)) e.stam = Math.max(0, e.stam - dt * (e.air ? 2.5 : inp.sprint ? 6 : 2.2));
+    else e.stam = Math.min(100, e.stam + dt * (inp.m > 0.1 ? 10 : 16));
     if (e.air) return this.fly(e, dt, S, sp / S.run, dx / dm, dz / dm, sp);
     const fwd = Math.max(0.25, Math.cos(Math.min(1.4, Math.abs(ang(want - e.heading))))) * (!S.aquatic && w.h(e.x, e.z) < 0.1 ? 0.6 : 1);
     const stp = sp * dt * fwd;
