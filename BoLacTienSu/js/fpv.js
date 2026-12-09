@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { DINOS } from './dinodata.js';
 import { WEAPONS } from './data.js';
 
-const GAME_SCALE = 0.85;
+const GAME_SCALE = 1;
 const ang = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
 export class FirstPerson {

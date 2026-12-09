@@ -33,7 +33,7 @@ export class Enemies {
     if (camp.strength >= 4) ch.setShield(2);
     this.game.scene.add(ch.root);
     const s = camp.strength;
-    const e = { camp, char: ch, x, z, hp: 20 + s * 8, maxHp: 20 + s * 8, atk: 3 + s * 2.4, state, alive: true, cool: 0, path: null, pathI: 0, heading: 0, target: null, home: { x, z }, deadT: 0, retargetT: 0, guard: state === 'guard' };
+    const e = { camp, char: ch, x, z, hp: 24 + s * 9, maxHp: 24 + s * 9, atk: 3.5 + s * 2.7, state, alive: true, cool: 0, path: null, pathI: 0, heading: 0, target: null, home: { x, z }, deadT: 0, retargetT: 0, guard: state === 'guard' };
     this.list.push(e);
     return e;
   }
@@ -85,9 +85,11 @@ export class Enemies {
       party.push(e);
     }
     this.raid = { camp, size, party, lost: 0, start, looted: false };
+    const dinos = g.dinos.raidDinos(camp, start);
     const dir = DIRS[Math.round(((Math.atan2(camp.poi.x - cf.x, -(camp.poi.z - cf.z)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
     g.audio?.event('warhorn');
-    g.ui?.alert(`${camp.name} kéo ${size} chiến binh tới đột kích từ phía ${dir}! Dân sẽ trốn vào nhà, chiến binh và thợ săn ra nghênh chiến.`);
+    const dn = dinos.length ? ` cùng ${dinos.length > 1 && dinos.every((d) => d.sp === dinos[0].sp) ? dinos.length + ' con ' : ''}${[...new Set(dinos.map((d) => g.dinos.label(d).split(' của ')[0]))].join(' và ')} chiến` : '';
+    g.ui?.alert(`${camp.name} kéo ${size} chiến binh${dn} tới đột kích từ phía ${dir}! Dân sẽ trốn vào nhà, chiến binh và thợ săn ra nghênh chiến.`);
     FOW.reveal(start.x, start.z, 10);
     // chiến binh kéo ra chặn đường giặc ở rìa làng
     const ga = Math.atan2(start.x - cf.x, start.z - cf.z), gr = g.territory() + 8;
@@ -338,7 +340,7 @@ export class Enemies {
     // thiếu chiến binh: đàn ông đàn bà khoẻ mạnh cầm gậy ra giữ làng
     // người cầm vũ khí ở đủ gần (gần làng, hoặc gần chỗ đang có giặc) mới tính
     const nearFoe = (v) => Math.hypot(v.pos.x - cf.x, v.pos.z - cf.z) < terr + 60 || !v.char.root.visible || foes.some((e) => Math.hypot(e.x - v.pos.x, e.z - v.pos.z) < 110);
-    const busy = (v) => v.fighting && !v.fighting.isDino && v.fighting.alive;
+    const busy = (v) => v.fighting && v.fighting.alive && (!v.fighting.isDino || v.fighting.foe);
     const ready = g.villagers.filter((v) => this.isFighter(v) && !v.mission && !v.ctrl && v.health >= 30 && nearFoe(v)).length;
     let need = Math.ceil(foes.length * 1.5) - ready;
     if (need > 0) {
@@ -438,6 +440,7 @@ export class Enemies {
       e.post = { x: e.x, z: e.z, dance: i % 2 === 0 };
     }
     camp.active = true;
+    this.game.dinos.campDinos(camp, true);
   }
   campTick() {
     const g = this.game, t = g.rig.target;
@@ -451,6 +454,7 @@ export class Enemies {
       else if (camp.active) {
         // camera đi xa, không có trận đánh: cất lính gác đi (giữ nguyên quân số)
         for (const e of [...this.list]) if (e.camp === camp && e.guard && e.state !== 'dead') this.remove(e);
+        this.game.dinos.campDinos(camp, false);
         camp.active = false;
       }
     }
@@ -459,6 +463,7 @@ export class Enemies {
     const g = this.game;
     if (camp.destroyed) return;
     camp.destroyed = true; camp.warriors = 0;
+    g.dinos.adoptCamp(camp);
     g.world.setCampDestroyed(camp.poi, true);
     camp.poi.visited = true;
     g.stats.campsDestroyed = (g.stats.campsDestroyed || 0) + 1;
@@ -476,10 +481,10 @@ export class Enemies {
   }
 
   // ---------- Lưu ----------
-  serialize() { return { c: this.camps.map((c) => [c.warriors, c.destroyed ? 1 : 0]), d: this.raidDay }; }
+  serialize() { return { c: this.camps.map((c) => [c.warriors, c.destroyed ? 1 : 0, c.dinoCount ?? null, c.dinoSp || null]), d: this.raidDay }; }
   load(s) {
     this.clearAll();
-    (s?.c || []).forEach(([w, d], i) => { const c = this.camps[i]; if (!c) return; c.warriors = w; c.destroyed = !!d; this.game.world.setCampDestroyed(c.poi, c.destroyed); });
+    (s?.c || []).forEach(([w, d, dc, ds], i) => { const c = this.camps[i]; if (!c) return; c.warriors = w; c.destroyed = !!d; c.dinoCount = dc ?? undefined; c.dinoSp = ds || undefined; this.game.world.setCampDestroyed(c.poi, c.destroyed); });
     this.raidDay = s?.d || 0;
   }
   // mỗi ngày mới: trại hồi quân

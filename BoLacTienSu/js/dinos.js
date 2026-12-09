@@ -14,7 +14,7 @@ import { WEAPONS, ARMORS } from './data.js';
 import { mergeParts, P } from './geo.js';
 import { DAY_LENGTH } from './environment.js';
 
-export const GAME_SCALE = 0.85;
+export const GAME_SCALE = 1;   // 1 đơn vị = 1 mét: người cao ~1,75, khủng long đúng cỡ thật
 export const DINO_IDS = Object.keys(DINOS);
 const DAYLEN = () => DAY_LENGTH;
 
@@ -60,8 +60,8 @@ for (const id of DINO_IDS) {
     reach: 0.9 + L * (d.plan === 'quad' ? 0.36 : 0.3),
     meat: Math.round(Math.min(160, 4 + L * L * 0.35)), hide: Math.round(1 + L * 0.5), bone: Math.round(1 + L * 0.7),
     herd: kind === 'herb' ? (sauro ? [2, 3] : L < 5 ? [3, 6] : [2, 4]) : kind === 'flyer' ? [1, 3] : L < 4 ? [3, 3] : [1, 2],
-    weight: kind === 'herb' ? (sauro ? 0.7 : L < 5.5 ? 3 : 2) : kind === 'flyer' ? 1.2 : L < 4 ? 1.1 : 0.55,
-    minD: kind === 'herb' ? (sauro ? 170 : L < 5.5 ? 70 : 110) : kind === 'flyer' ? 60 : L < 4 ? 170 : 260,
+    weight: kind === 'herb' ? (sauro ? 1.4 : L < 5.5 ? 2.6 : 2) : kind === 'flyer' ? 1.2 : L < 4 ? 1.1 : L >= 9 ? 0.8 : 0.7,
+    minD: kind === 'herb' ? (sauro ? 110 : L < 5.5 ? 70 : 95) : kind === 'flyer' ? 60 : L < 4 ? 150 : 180,
     roles: kind === 'predator' ? ['hunt', 'guard'] : fly ? ['scout', 'hunt'] : meat ? ['hunt'] : sauro || L < 5.5 ? ['carry'] : ['carry', 'guard'],
     incubate: 0.6 + L / 12, grow: 1 + L / 6,
     // tốc độ tự nhiên của bước chân trong clip (theo chiều cao hông thật)
@@ -154,6 +154,21 @@ function eggIcon() {
   return (EGG_ICON = new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
 }
 
+// yên da + tua đỏ của khủng long chiến (bộ lạc nuôi)
+function saddleMesh(sp) {
+  const d = DINOS[sp], L = d.length, k = Math.max(0.5, L * 0.09), y = d.hip * d.scale * GAME_SCALE * 1.02;
+  const p = [
+    P.box(k * 1.0, k * 0.08, k * 1.5, '#8a2a1e', [0, 0, 0], 0.1),
+    P.box(k * 0.06, k * 0.55, k * 1.3, '#b83a26', [k * 0.52, -k * 0.27, 0], 0.1),
+    P.box(k * 0.06, k * 0.55, k * 1.3, '#b83a26', [-k * 0.52, -k * 0.27, 0], 0.1),
+    P.cyl(k * 0.05, k * 0.05, k * 0.7, 5, '#e8dcc0', [0, k * 0.3, k * 0.55], 0.1, [0.5, 0, 0]),
+    P.cyl(k * 0.05, k * 0.05, k * 0.7, 5, '#e8dcc0', [0, k * 0.3, -k * 0.55], 0.1, [-0.5, 0, 0]),
+  ];
+  const m = new THREE.Mesh(mergeParts(p, { ao: 1 }), nestMat);
+  m.position.y = y + k * 0.04; m.castShadow = true;
+  return m;
+}
+
 let UID = 1;
 const ang = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
@@ -180,14 +195,14 @@ export class Dinos {
       isDino: true, uid: o.uid || UID++, sp, x, z, heading: o.heading ?? Math.random() * 6.28, alive: true, dead: false,
       hp: o.hp ?? S.hp, maxHp: S.hp, tame: !!o.tame, role: o.role || (o.tame ? 'rest' : null), age: o.age ?? 1, petName: o.petName || null,
       home: o.home || { x, z }, target: null, wait: Math.random() * 4, cool: 0, alt: 0, air: S.fly && !o.tame ? Math.random() < 0.6 : false,
-      root, rig: null, pos: new THREE.Vector3(x, 0, z), char: { root }, r: Math.max(0.8, S.L * 0.22 * GAME_SCALE), name: DINOS[sp].name, raider: !!o.raider, fed: o.fed ?? 1, workT: Math.random() * 20,
+      root, rig: null, pos: new THREE.Vector3(x, 0, z), char: { root }, r: Math.max(0.8, S.L * 0.22 * GAME_SCALE), name: DINOS[sp].name, raider: !!o.raider, foe: o.foe || null, mode: o.mode || null, fed: o.fed ?? 1, workT: Math.random() * 20,
     };
     UID = Math.max(UID, e.uid + 1);
     if (e.air) { e.alt = 14 + Math.random() * 16; e.orbA = Math.random() * 6.28; e.orbR = 18 + Math.random() * 30; e.airT = 30 + Math.random() * 60; }
     this.list.push(e);
     return e;
   }
-  label(e) { return e.tame ? `${e.petName || DINOS[e.sp].name}` : DINOS[e.sp].name; }
+  label(e) { return e.tame ? `${e.petName || DINOS[e.sp].name}` : e.foe ? `${DINOS[e.sp].name} của ${e.foe.name}` : DINOS[e.sp].name; }
   remove(e) {
     e.alive = false;
     if (e.rig) { e.rig.dispose(); e.root.remove(e.rig.object); e.rig = null; }
@@ -289,6 +304,16 @@ export class Dinos {
         if (this.okSpot(sp, x, z)) { this.herd(sp, { x, z }, false); this.addNest(sp, x + 7, z + 3) || this.addNest(sp, x - 7, z - 3); break; }
       }
     }
+    // vài loài khổng lồ ở tầm khám phá được ngay từ đầu
+    const pick = (f) => { const a = DINO_IDS.filter((id) => f(SPEC[id])); return a[Math.floor(Math.random() * a.length)]; };
+    for (const [f, r0, r1] of [[(S) => S.sauro, 105, 150], [(S) => S.sauro, 130, 190], [(S) => S.kind === 'herb' && !S.sauro && S.L >= 6, 95, 140], [(S) => S.kind === 'predator' && S.L >= 9, 175, 230]]) {
+      const sp = pick(f);
+      if (!sp) continue;
+      for (let k = 0; k < 60; k++) {
+        const a = Math.random() * 6.28, r = r0 + Math.random() * (r1 - r0), x = Math.cos(a) * r, z = Math.sin(a) * r;
+        if (this.okSpot(sp, x, z)) { this.herd(sp, { x, z }); break; }
+      }
+    }
     while (this.wildCount() < this.target && guard++ < 400) {
       const sp = this.pickSpecies(), p = this.randomSpot(sp, SPEC[sp].minD);
       if (p) this.herd(sp, p, this.nests.length < this.nestCap);
@@ -332,7 +357,7 @@ export class Dinos {
         continue;
       }
       let edt = dt;
-      const far = !vis && !e.tame && !e.angry && !e.raider && Math.hypot(e.x - c.x, e.z - c.z) > 140;
+      const far = !vis && !e.tame && !e.angry && !e.raider && !e.foe && Math.hypot(e.x - c.x, e.z - c.z) > 140;
       if (far) { e.acc = (e.acc || 0) + dt; if (e.acc < 0.6) { this.show(e, false, 0, 'idle', 0); continue; } edt = e.acc; }
       e.acc = 0;
       e.cool -= edt;
@@ -340,6 +365,7 @@ export class Dinos {
       let speed;
       if (e.ctrl && g.fp.obj === e) speed = g.fp.driveDino(e, edt, S);
       else if (e.tame) speed = this.petAI(e, edt);
+      else if (e.foe) speed = this.foeAI(e, edt);
       else if (S.fly) speed = this.flyAI(e, edt);
       else if (S.kind === 'predator') speed = this.predAI(e, edt);
       else speed = this.herbAI(e, edt);
@@ -369,6 +395,7 @@ export class Dinos {
       if (!model(e.sp)) return;
       e.rig = new DinoRig(e.sp);
       e.root.add(e.rig.object);
+      if (e.saddle && !e.saddleMesh) { e.saddleMesh = saddleMesh(e.sp); e.root.add(e.saddleMesh); }
     }
     const sc = d.scale * GAME_SCALE * (e.tame ? 0.3 + 0.7 * Math.min(1, e.age) : 1);
     e.rig.object.scale.setScalar(sc);
@@ -391,7 +418,7 @@ export class Dinos {
     if (flying) e.bank = dh * 0.6;
     const st = Math.min(d, speed * dt) * Math.max(0.25, Math.cos(Math.min(1.4, Math.abs(dh))));
     const c = this.game.campfire();
-    const free = (x, z) => nav.walkable(x, z) && w.h(x, z) > 0.15 && (Math.hypot(x - c.x, z - c.z) > 22 || e.tame || e.raider || e.angry || S.kind === 'predator');
+    const free = (x, z) => nav.walkable(x, z) && w.h(x, z) > 0.15 && (Math.hypot(x - c.x, z - c.z) > 22 || e.tame || e.raider || e.foe || e.angry || S.kind === 'predator');
     // vướng cây, đá, nhà: thử lách sang hai bên
     let moved = flying;
     for (const off of flying ? [0] : [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
@@ -424,11 +451,11 @@ export class Dinos {
     return 0;
   }
   // khủng long cắn / húc / quật một người
-  hitVillager(e, v) {
+  hitVillager(e, v, mult = 1) {
     const g = this.game, S = SPEC[e.sp];
     e.cool = S.kind === 'predator' ? 2.2 : 3;
     e.anim = 'attack'; e.attackT = 0.8;
-    const dmg = Math.round(S.dmg * (1 - (ARMORS[g.gear.armor]?.def || 0) * 0.6));
+    const dmg = Math.round(S.dmg * mult * (1 - (ARMORS[g.gear.armor]?.def || 0) * 0.6));
     v.health -= dmg; v.bitten = 'dino'; v.killer = DINOS[e.sp].name;
     g.audio?.event(S.L > 6 ? 'tiger' : 'bite');
     if (!e.toastT || g.simT - e.toastT > 8) { e.toastT = g.simT; g.ui.toast(`${v.name} bị ${DINOS[e.sp].name} ${S.kind === 'predator' ? 'tấn công' : 'húc ngã'}!`, 'bad'); }
@@ -548,6 +575,118 @@ export class Dinos {
     if (!dark && S.L < 6 && (e.uid % 2) && env.hour > 11 && env.hour < 15) { e.target = null; e.anim = 'sleep'; return 0; }
     return this.wander(e, dt, 14 + S.L, 80 + S.L * 4);
   }
+  // ---------------- Khủng long chiến của bộ lạc khác ----------------
+  // loài bộ lạc nuôi theo sức mạnh: yếu thì raptor, mạnh thì khủng long sừng / bạo chúa
+  warSpecies(strength, big) {
+    const pool = DINO_IDS.filter((id) => {
+      const S = SPEC[id];
+      if (S.fly || S.sauro) return false;
+      if (big) return S.L >= 9 && S.kind === 'predator';
+      if (strength <= 2) return S.kind === 'predator' && S.L >= 2 && S.L < 5;
+      return (S.kind === 'predator' && S.L >= 4 && S.L < 9.5) || (S.temper === 'defend' && S.L >= 5 && S.L < 9.5);
+    });
+    return pool[Math.floor(Math.random() * pool.length)] || 'velociraptor';
+  }
+  spawnWar(camp, sp, x, z, mode) {
+    const e = this.spawn(sp, x, z, { foe: camp, mode, home: mode === 'guard' ? { x, z } : { x: camp.poi.x, z: camp.poi.z } });
+    e.hp = e.maxHp = SPEC[sp].hp;
+    e.saddle = true;
+    return e;
+  }
+  // con đi theo toán đột kích
+  raidDinos(camp, start) {
+    const g = this.game, s = camp.strength, out = [];
+    const late = g.env.day >= 18;
+    if (Math.random() < (s >= 4 || late ? 1 : s >= 2 ? 0.75 : 0.45)) {
+      const n = s <= 2 ? 2 : 1;
+      const sp = this.warSpecies(s, false);
+      for (let i = 0; i < (SPEC[sp].L < 5 ? n : 1); i++) out.push(this.spawnWar(camp, sp, start.x + i * 1.5, start.z - i, 'raid'));
+    }
+    if (s >= 4 && g.env.day >= 14 && (late || Math.random() < 0.5)) out.push(this.spawnWar(camp, this.warSpecies(s, true), start.x - 3, start.z + 2, 'raid'));
+    return out;
+  }
+  // con nuôi ở trại (hiện khi trại hoạt động)
+  campDinos(camp, on) {
+    const have = this.list.filter((e) => e.foe === camp && e.mode === 'guard' && e.alive);
+    if (!on) { for (const e of have) this.remove(e); return; }
+    if (camp.dinoCount == null) camp.dinoCount = camp.strength >= 2 ? 1 + (camp.strength >= 4 ? 1 : 0) : 1;
+    const c = camp.poi;
+    for (let i = have.length; i < camp.dinoCount; i++) {
+      const big = camp.strength >= 4 && i === 1;
+      const sp = camp.dinoSp?.[i] || this.warSpecies(camp.strength, big);
+      (camp.dinoSp ||= [])[i] = sp;
+      const a = 2.2 + i * 1.3, r = 11 + i * 3;
+      this.spawnWar(camp, sp, c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, 'guard');
+    }
+  }
+  // trại bị phá: khủng long còn sống quy phục bộ lạc mình
+  adoptCamp(camp) {
+    const g = this.game;
+    const got = this.list.filter((e) => e.foe === camp && e.alive && !e.dead);
+    for (const e of got) {
+      e.foe = null; e.mode = null; e.tame = true; e.role = SPEC[e.sp].roles.includes('guard') ? 'guard' : SPEC[e.sp].roles[0]; e.age = 1; e.fed = 1;
+      e.petName = this.petNameFor(e.sp); e.angry = null; e.angryAt = null; e.hp = Math.max(e.hp, e.maxHp * 0.5);
+      this.seenOf(e.sp).tamed++;
+    }
+    camp.dinoCount = 0;
+    if (got.length) g.ui.toast(`Thu phục được ${got.map((e) => DINOS[e.sp].name).join(', ')} của ${camp.name}!`, 'good');
+  }
+  foeAI(e, dt) {
+    const g = this.game, S = SPEC[e.sp], c = g.campfire(), camp = e.foe, E = g.enemies, cp = camp.poi;
+    if (e.attackT > 0) { e.attackT -= dt; e.anim = 'attack'; return 0; }
+    const raid = e.mode === 'raid';
+    if (raid) {
+      const r = E.raid;
+      const leave = !r || r.camp !== camp || r.broken || e.hp < e.maxHp * 0.3 || (e.bites || 0) >= 5 || (g.env.hour > 5.5 && g.env.hour < 7);
+      if (leave) {
+        e.target = { x: cp.x, z: cp.z }; e.anim = 'run';
+        if (Math.hypot(e.x - c.x, e.z - c.z) > g.territory() + 130 || Math.hypot(cp.x - e.x, cp.z - e.z) < 10) this.remove(e);
+        return S.run * 0.85;
+      }
+    }
+    if (camp.destroyed && !raid) return this.wander(e, dt, 6, 10);
+    // mục tiêu: dân làng, thú nuôi của làng
+    const R = raid ? S.sense + 16 : 24;
+    let best = null, bd = R;
+    for (const v of g.villagers) {
+      if (!v.char.root.visible || v.captive) continue;
+      if (!raid && Math.hypot(v.pos.x - cp.x, v.pos.z - cp.z) > 45) continue;
+      const d = Math.hypot(v.pos.x - e.x, v.pos.z - e.z);
+      if (d < bd) { bd = d; best = v; }
+    }
+    for (const p of this.list) {
+      if (!p.tame || !p.alive || p.dead) continue;
+      const d = Math.hypot(p.x - e.x, p.z - e.z) - (e.angryAt === p ? 8 : 0);
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (best) {
+      const t = best.isDino ? best : best.pos, d = Math.hypot(t.x - e.x, t.z - e.z) - (best.isDino ? best.r : 0);
+      e.target = { x: t.x, z: t.z };
+      if (d < S.reach + 1.4) {
+        e.target = null;
+        e.heading += ang(Math.atan2(t.x - e.x, t.z - e.z) - e.heading) * Math.min(1, dt * 5);
+        if (e.cool <= 0) {
+          if (best.isDino) {
+            e.cool = 2.2; e.anim = 'attack'; e.attackT = 0.8;
+            best.hp -= Math.max(1, Math.round(S.L / 2.5)); best.angryAt = e;
+            if (best.hp <= 0) { this.kill(best); g.ui.toast(`${this.label(best)} đã bị ${this.label(e)} giết!`, 'bad'); }
+          } else { this.hitVillager(e, best, 0.42); best.killer = this.label(e); e.bites = (e.bites || 0) + 1; }
+        }
+        return 0;
+      }
+      e.anim = 'run';
+      return S.run * (raid ? 0.85 : 1);
+    }
+    if (raid) {
+      // theo toán giặc tiến vào làng
+      const lead = E.raid.party.find((x) => x.alive && x.state !== 'dead');
+      const tx = lead ? lead.x : c.x, tz = lead ? lead.z : c.z;
+      if (Math.hypot(tx - e.x, tz - e.z) > 5) { e.target = { x: tx + Math.sin(e.uid) * 3, z: tz + Math.cos(e.uid) * 3 }; e.anim = 'walk'; return Math.max(S.walk * 1.6, 2.9); }
+      e.target = null; e.anim = 'idle'; return 0;
+    }
+    // canh trại: quanh quẩn bên chuồng
+    return this.wander(e, dt, 5, 9);
+  }
   raid() {
     const g = this.game, c = g.campfire();
     const small = DINO_IDS.filter((id) => SPEC[id].kind === 'predator' && SPEC[id].L < 4);
@@ -641,7 +780,7 @@ export class Dinos {
       if (d < fd) { fd = d; foe = x; }
     }
     if (foe) return foe;
-    for (const p of this.list) if (p.alive && !p.tame && (SPEC[p.sp].kind === 'predator' || p.angry) && Math.hypot(p.x - cx, p.z - cz) < R) return p;
+    for (const p of this.list) if (p.alive && !p.tame && (SPEC[p.sp].kind === 'predator' || p.angry || p.foe) && Math.hypot(p.x - cx, p.z - cz) < R + (p.foe ? 40 : 0)) return p;
     for (const w of g.wildlife.threats(cx, cz, R)) return w;
     return null;
   }
@@ -833,10 +972,11 @@ export class Dinos {
   defend() {
     const g = this.game, c = g.campfire(), R = g.territory() + 25;
     for (const e of this.list) {
-      if (!e.alive || e.tame || (SPEC[e.sp].kind !== 'predator' && !e.angry) || (e.hunters || 0) >= 3) continue;
-      if (Math.hypot(e.x - c.x, e.z - c.z) > R) continue;
-      const free = g.villagers.filter((v) => !v.isChild && v.health > 45 && !v.party && !v.mission && !v.ctrl && (v.job === 'hunt' || v.job === 'warrior'));
-      for (const v of free.slice(0, 3 - (e.hunters || 0))) { v.clear(); v.asleep = false; v.char.root.visible = true; this.sendHunter(v, e); }
+      const want = e.foe ? Math.max(3, Math.ceil(SPEC[e.sp].L / 2.5)) : 3;
+      if (!e.alive || e.tame || (SPEC[e.sp].kind !== 'predator' && !e.angry && !e.foe) || (e.hunters || 0) >= want) continue;
+      if (Math.hypot(e.x - c.x, e.z - c.z) > R + (e.foe ? 40 : 0)) continue;
+      const free = g.villagers.filter((v) => !v.isChild && v.health > 45 && !v.party && !v.mission && !v.ctrl && !(v.fighting && v.fighting.alive) && (v.job === 'hunt' || v.job === 'warrior'));
+      for (const v of free.slice(0, want - (e.hunters || 0))) { v.clear(); v.asleep = false; v.char.root.visible = true; this.sendHunter(v, e); }
     }
   }
 
@@ -975,6 +1115,8 @@ export class Dinos {
       h += `</div><p class="note">${ROLES[e.role]?.desc || ''}</p><div class="row" style="margin-top:8px"><button class="btn ok" style="flex:1" data-act="fpv">Cưỡi (góc nhìn thứ nhất)</button></div><div class="row" style="margin-top:6px"><button class="btn" style="flex:1" data-act="dinofollow">Theo dõi</button><button class="btn bad" style="flex:1" data-act="dinofree">Thả về rừng</button></div>`;
       return h;
     }
+    if (e.foe) h += `<dt>Chủ</dt><dd>${e.foe.name} — khủng long chiến, đánh người và thú nuôi của làng</dd>`;
+    if (e.foe && e.mode === 'guard') h += `<dt>Mẹo</dt><dd>Phá được trại thì con này sẽ quy phục bộ lạc mình</dd>`;
     const temper = S.kind === 'predator' ? 'Săn mồi — nguy hiểm' : S.kind === 'flyer' ? 'Bay lượn, nhát người' : S.temper === 'defend' ? 'Hiền nhưng sẽ chống trả quyết liệt' : 'Nhút nhát, dễ bỏ chạy';
     h += `<dt>Tính khí</dt><dd>${temper}</dd><dt>Hạ được</dt><dd>${S.meat} thịt, ${S.hide} da, ${S.bone} xương${S.kind === 'predator' && S.L >= 9 ? ', 1 đá quý' : ''}</dd>${e.hunters ? `<dt>Đang bị săn</dt><dd>${e.hunters} người</dd>` : ''}</div><!--split-->
       <div class="row" style="margin-top:10px"><button class="btn bad big" style="flex:1" data-act="dinohunt">Săn!</button><button class="btn" data-act="dinofollow">Theo dõi</button></div>
@@ -1022,7 +1164,7 @@ export class Dinos {
   // ---------------- Lưu / tải ----------------
   serialize() {
     return {
-      d: this.list.filter((e) => e.alive && !e.raider).map((e) => (e.tame
+      d: this.list.filter((e) => e.alive && !e.raider && !e.foe).map((e) => (e.tame
         ? [e.sp, +e.x.toFixed(1), +e.z.toFixed(1), e.hp, 1, e.role, +e.age.toFixed(3), e.petName, e.uid, e.fed]
         : [e.sp, +e.x.toFixed(1), +e.z.toFixed(1), e.hp, 0, +e.home.x.toFixed(0), +e.home.z.toFixed(0)])),
       n: this.nests.map((n) => [n.sp, +n.x.toFixed(1), +n.z.toFixed(1), Math.floor(n.eggs), n.found ? 1 : 0]),
