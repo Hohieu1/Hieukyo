@@ -96,9 +96,17 @@ export class Villager {
     if (prevChild !== this.isChild) { this.updateLook(); g.onGrownUp(this); }
     else if (this.isChild) this.char.setChildScale(0.55 + 0.45 * (this.age / ADULT_DAYS));
     if (this.poison > 0) { const p = Math.min(this.poison, dt * 0.8); this.poison -= p; this.health -= p; }
-    if (this.health <= 0) return g.killVillager(this, this.bitten === 'raid' ? `bị ${this.killer || 'bộ lạc ăn thịt người'} bắt đi` : this.bitten === 'dino' ? `bị ${this.killer || 'khủng long'} giết` : this.bitten && this.hunger > 0 && this.thirst > 0 ? BITE_DEATH[this.bitten] || BITE_DEATH.wolf : this.hunger <= 0 ? 'chết đói' : 'chết khát');
+    if (this.health <= 0) return g.killVillager(this, this.bitten === 'raid' ? `tử trận khi chống ${this.killer || 'bộ lạc ăn thịt người'}` : this.bitten === 'dino' ? `bị ${this.killer || 'khủng long'} giết` : this.bitten && this.hunger > 0 && this.thirst > 0 ? BITE_DEATH[this.bitten] || BITE_DEATH.wolf : this.hunger <= 0 ? 'chết đói' : 'chết khát');
     if (this.age > this.lifespan) return g.killVillager(this, 'qua đời vì tuổi già');
 
+    // bị giặc trói kéo đi
+    if (this.captive) {
+      const e = this.captive;
+      this.pos.x = e.x - Math.sin(e.heading) * 0.9; this.pos.z = e.z - Math.cos(e.heading) * 0.9; this.heading = e.heading;
+      this.place(); this.moving = true; this.char.anim = 'walk';
+      this.char.update(dt, 2.6);
+      return;
+    }
     // mở sương mù quanh người
     this.revealT -= dt;
     if (this.revealT <= 0 && !this.asleep) { this.revealT = 0.5; FOW.reveal(this.pos.x, this.pos.z, this.job === 'scout' ? 16 : 10); }
@@ -121,6 +129,8 @@ export class Villager {
     this.cur = a;
     this.moving = false;
     if (a.t === 'goto') {
+      // đuổi theo mục tiêu gần, đường thẳng không vướng: chạy thẳng, khỏi tìm đường
+      if (a.chase && this.lineClear(a.x, a.z)) { this.path = [{ x: a.x, z: a.z }]; this.pathI = 0; return; }
       const p = this.game.nav.findPath(this.pos.x, this.pos.z, a.x, a.z);
       if (!p) return this.fail('Không tìm được đường');
       this.path = p; this.pathI = 0;
@@ -129,6 +139,12 @@ export class Villager {
       if (a.face) this.faceTo(a.face.x, a.face.z);
       if (a.tool) this.char.setTool(a.tool);
     }
+  }
+  lineClear(x, z) {
+    const nav = this.game.nav, dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz);
+    if (d > 40) return false;
+    for (let s = 1; s < d; s += 1) if (!nav.walkable(this.pos.x + (dx / d) * s, this.pos.z + (dz / d) * s)) return false;
+    return true;
   }
   fail(msg) {
     this.lastFail = msg;

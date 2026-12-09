@@ -404,7 +404,7 @@ export class Dinos {
   nearVillager(e, R, filter) {
     let best = null, bd = R * R;
     for (const v of this.game.villagers) {
-      if (!v.char.root.visible || (filter && !filter(v))) continue;
+      if (!v.char.root.visible || v.captive || (filter && !filter(v))) continue;
       const d = (v.pos.x - e.x) ** 2 + (v.pos.z - e.z) ** 2;
       if (d < bd) { bd = d; best = v; }
     }
@@ -611,8 +611,9 @@ export class Dinos {
     const grown = e.age >= 0.5 && e.fed > 0;
     const myL = S.L * (0.3 + 0.7 * e.age);
     // bị tấn công thì cắn trả
-    if (e.angryAt && (!e.angryAt.alive || Math.hypot(e.angryAt.x - e.x, e.angryAt.z - e.z) > 25)) e.angryAt = null;
-    const fight = e.angryAt || (grown && (e.role === 'guard' || (e.role === 'hunt' && S.kind === 'predator')) ? this.threatFor(e) : null);
+    if (e.angryAt && (!e.angryAt.alive || e.angryAt.state === 'dead' || e.angryAt.dead || Math.hypot(e.angryAt.x - e.x, e.angryAt.z - e.z) > 25)) e.angryAt = null;
+    // con đã lớn: canh gác / săn (loài ăn thịt) đánh mọi mối nguy; con khác vẫn xông ra khi làng bị giặc đánh
+    const fight = e.angryAt || (grown ? ((e.role === 'guard' || (e.role === 'hunt' && S.kind === 'predator')) ? this.threatFor(e) : g.enemies.alarm && e.role !== 'scout' ? this.raiderNear(e) : null) : null);
     if (fight) return this.petFight(e, fight, dt, myL);
     const work = grown ? e.role : 'rest';
     if (work === 'hunt') return this.petHunt(e, dt, myL);
@@ -631,9 +632,29 @@ export class Dinos {
   threatFor(e) {
     const g = this.game, c = g.campfire(), R = e.role === 'guard' ? g.territory() + 20 : 30;
     const cx = e.role === 'guard' ? c.x : e.x, cz = e.role === 'guard' ? c.z : e.z;
+    // giặc bộ lạc khác: khủng long canh gác đi chặn từ xa, con khác đánh khi giặc tới gần
+    const RR = e.role === 'guard' ? g.territory() + 70 : 35;
+    let foe = null, fd = RR;
+    for (const x of g.enemies.list) {
+      if (!x.alive || x.state === 'dead' || x.guard) continue;
+      const d = Math.min(Math.hypot(x.x - cx, x.z - cz), Math.hypot(x.x - e.x, x.z - e.z) + 10);
+      if (d < fd) { fd = d; foe = x; }
+    }
+    if (foe) return foe;
     for (const p of this.list) if (p.alive && !p.tame && (SPEC[p.sp].kind === 'predator' || p.angry) && Math.hypot(p.x - cx, p.z - cz) < R) return p;
     for (const w of g.wildlife.threats(cx, cz, R)) return w;
     return null;
+  }
+  raiderNear(e) {
+    const g = this.game, c = g.campfire(), R = g.territory() + 40;
+    if (Math.hypot(e.x - c.x, e.z - c.z) > R + 60) return null;
+    let foe = null, fd = 1e9;
+    for (const x of g.enemies.list) {
+      if (!x.alive || x.state === 'dead' || x.guard || x.state === 'flee' || Math.hypot(x.x - c.x, x.z - c.z) > R) continue;
+      const d = Math.hypot(x.x - e.x, x.z - e.z);
+      if (d < fd) { fd = d; foe = x; }
+    }
+    return foe;
   }
   petFight(e, t, dt, myL) {
     const g = this.game, S = SPEC[e.sp];
@@ -645,7 +666,8 @@ export class Dinos {
       if (e.cool <= 0) {
         e.cool = 1.8; e.anim = 'attack'; e.attackT = 0.7;
         const dmg = Math.max(1, Math.round(myL / 2.5));
-        if (t.isDino) { t.hp -= dmg; t.angryAt = e; if (t.raider || SPEC[t.sp].kind === 'predator') t.angry = null; if (t.hp <= 0) { this.kill(t, 'village'); g.ui.toast(`${this.label(e)} đã hạ gục ${DINOS[t.sp].name}!`, 'good'); e.angryAt = null; } }
+        if (t.camp) { g.enemies.hitEnemy(t, dmg * 4, null); if (!t.alive || t.state === 'dead') { g.ui.toast(`${this.label(e)} đã hạ gục một tên giặc ${t.camp.name}!`, 'good'); e.angryAt = null; } else if (!t.target || !t.target.isDino) { t.target = e; } }
+        else if (t.isDino) { t.hp -= dmg; t.angryAt = e; if (t.raider || SPEC[t.sp].kind === 'predator') t.angry = null; if (t.hp <= 0) { this.kill(t, 'village'); g.ui.toast(`${this.label(e)} đã hạ gục ${DINOS[t.sp].name}!`, 'good'); e.angryAt = null; } }
         else { t.hp -= Math.max(1, Math.round(myL / 4)); if (t.hp <= 0) { g.wildlife.kill(t); g.addRes('meat', 6, e); g.ui.toast(`${this.label(e)} đã hạ một con thú dữ!`, 'good'); } else if (t.kind !== 'snake') { t.hurtT = 6; } }
       }
       return 0;

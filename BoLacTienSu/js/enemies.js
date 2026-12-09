@@ -33,11 +33,11 @@ export class Enemies {
     if (camp.strength >= 4) ch.setShield(2);
     this.game.scene.add(ch.root);
     const s = camp.strength;
-    const e = { camp, char: ch, x, z, hp: 28 + s * 14, maxHp: 28 + s * 14, atk: 4 + s * 3, state, alive: true, cool: 0, path: null, pathI: 0, heading: 0, target: null, home: { x, z }, deadT: 0, retargetT: 0, guard: state === 'guard' };
+    const e = { camp, char: ch, x, z, hp: 20 + s * 8, maxHp: 20 + s * 8, atk: 3 + s * 2.4, state, alive: true, cool: 0, path: null, pathI: 0, heading: 0, target: null, home: { x, z }, deadT: 0, retargetT: 0, guard: state === 'guard' };
     this.list.push(e);
     return e;
   }
-  remove(e) { e.alive = false; this.game.scene.remove(e.char.root); const i = this.list.indexOf(e); if (i >= 0) this.list.splice(i, 1); }
+  remove(e) { if (e.captive) this.freeCaptive(e); e.alive = false; this.game.scene.remove(e.char.root); const i = this.list.indexOf(e); if (i >= 0) this.list.splice(i, 1); }
   clearAll() { for (const e of [...this.list]) this.remove(e); this.raid = null; this.pending = null; this.alarm = false; }
   reset() {
     this.clearAll();
@@ -64,7 +64,8 @@ export class Enemies {
   }
   startRaid(camp) {
     const g = this.game, cf = g.campfire(), nav = g.nav;
-    const size = Math.min(camp.warriors, (g.quality.low ? 7 : 10), 2 + Math.floor(camp.strength * 0.8) + Math.floor((g.env.day - 6) / 8));
+    // không kéo quân quá đông so với làng nhỏ
+    const size = Math.min(camp.warriors, (g.quality.low ? 7 : 10), 2 + Math.floor(camp.strength * 0.8) + Math.floor((g.env.day - 6) / 8), Math.max(2, 1 + Math.floor(g.villagers.length / 3)));
     if (size < 1) return;
     const base = Math.atan2(camp.poi.x - cf.x, camp.poi.z - cf.z);
     let start = null, path = null;
@@ -132,6 +133,12 @@ export class Enemies {
     if (alarm && !this.alarm) { for (const v of g.villagers) if (!this.isFighter(v) && v.char.root.visible && !v.mission && Math.hypot(v.pos.x - cf.x, v.pos.z - cf.z) < terr + 40) v.clear(); }
     this.alarm = alarm;
     if (!alarm && !this.list.some((e) => this.isThreat(e, cf, terr))) for (const v of g.villagers) if (v.militia) { v.militia = false; v.updateLook(); }
+    // mất quá nửa quân thì cả toán núng thế rút chạy
+    if (this.raid && !this.raid.broken && this.raid.lost * 2 >= this.raid.size) {
+      this.raid.broken = true;
+      for (const e of this.raid.party) if (e.alive && e.state !== 'dead') { e.state = 'flee'; e.target = null; }
+      g.ui?.toast(`${this.raid.camp.name} núng thế, bỏ chạy!`, 'good');
+    }
     if (this.raid && this.raid.party.every((e) => !e.alive || e.state === 'dead' || e.gone)) this.endRaid(this.raid.lost > 0 || !this.raid.looted);
     this.tickT -= dt;
     if (this.tickT <= 0) { this.tickT = 0.4; this.assignDefenders(cf, terr); }
@@ -140,7 +147,10 @@ export class Enemies {
   isFighter(v) { return !v.isChild && (v.job === 'warrior' || v.militia || (v.job === 'hunt' && v.health > 40)); }
   // kẻ đột kích đang đe doạ làng: vào gần lửa trại, hoặc đang đánh người ở rìa làng
   isThreat(e, cf, terr) {
+    if (e.captive && e.alive && e.state !== 'dead') return true;   // đang kéo người đi: phải đuổi theo
     if (!e.alive || e.state === 'dead' || e.state === 'flee' || e.guard) return false;
+    // giặc của trận đột kích: báo động ngay từ lúc chúng xuất hiện để kịp chặn
+    if (this.raid && this.raid.party.includes(e)) return true;
     const d = Math.hypot(e.x - cf.x, e.z - cf.z);
     // giặc đang đánh dân ở đâu trong vùng làm việc của làng cũng tính là đe doạ
     return d < terr + 22 || (e.state === 'fight' && e.target && d < terr + 170);
@@ -165,14 +175,21 @@ export class Enemies {
     if (e.state === 'guard' || e.state === 'fight' || e.state === 'march') {
       // tìm người để đánh
       e.retargetT -= dt;
-      if (e.retargetT <= 0 || (e.target && (!g.villagers.includes(e.target) || !e.target.char.root.visible))) {
+      const lost = (t) => (t.isDino ? !t.alive || t.dead : !g.villagers.includes(t) || !t.char.root.visible);
+      if (e.retargetT <= 0 || (e.target && lost(e.target))) {
         e.retargetT = 0.8;
         const sense = e.guard ? 22 : e.state === 'march' ? 14 : 26;
         let best = null, bd = sense;
         for (const v of g.villagers) {
-          if (!v.char.root.visible) continue;
+          if (!v.char.root.visible || v.captive) continue;
           const d = Math.hypot(v.pos.x - e.x, v.pos.z - e.z) - (this.isFighter(v) ? 3 : 0);
           if (d < bd) { bd = d; best = v; }
+        }
+        // khủng long đã thuần lao vào thì đánh nó
+        for (const p of g.dinos.list) {
+          if (!p.tame || !p.alive || p.dead) continue;
+          const d = Math.hypot(p.x - e.x, p.z - e.z) - (p.angryAt === e ? 6 : 0);
+          if (d < bd) { bd = d; best = p; }
         }
         if (e.guard && best && Math.hypot(best.pos.x - e.camp.poi.x, best.pos.z - e.camp.poi.z) > 40) best = null;
         e.target = best;
@@ -181,13 +198,13 @@ export class Enemies {
     }
     const T = e.target;
     if (T && (e.state === 'fight' || e.state === 'guard')) {
-      const d = Math.hypot(T.pos.x - e.x, T.pos.z - e.z);
+      const d = Math.hypot(T.pos.x - e.x, T.pos.z - e.z) - (T.isDino ? T.r : 0);
       if (d < 1.6) {
         ch.anim = 'strike';
         e.heading = Math.atan2(T.pos.x - e.x, T.pos.z - e.z);
         if (e.cool <= 0) { e.cool = 1.5; this.hitVillager(T, e); }
         e.idleT = 0;
-      } else { tx = T.pos.x; tz = T.pos.z; speed = 4.0; }
+      } else { tx = T.pos.x; tz = T.pos.z; speed = 3.6; }
     } else if (e.state === 'march') {
       const p = e.path[e.pathI];
       if (p) { tx = p.x + e.off.x * 0.5; tz = p.z + e.off.z * 0.5; speed = 2.9; if (Math.hypot(tx - e.x, tz - e.z) < 1.2) e.pathI++; }
@@ -201,8 +218,11 @@ export class Enemies {
       e.state = 'flee';
     } else if (e.state === 'flee') {
       const h = e.home;
-      tx = h.x; tz = h.z; speed = 4.2;
-      if (Math.hypot(h.x - e.x, h.z - e.z) < 3 || Math.hypot(e.x - cf.x, e.z - cf.z) > terr + 70) {
+      // chạy về phía trại mình; ra khỏi xa làng mới coi như thoát
+      const cp = e.camp.poi, dc = Math.hypot(cp.x - e.x, cp.z - e.z);
+      tx = dc > 4 ? cp.x : h.x; tz = dc > 4 ? cp.z : h.z; speed = e.captive ? 2.6 : 3.3;
+      if (dc < 6 || Math.hypot(e.x - cf.x, e.z - cf.z) > terr + 120) {
+        if (e.captive) { const v = e.captive; e.captive = null; v.captive = null; if (g.villagers.includes(v)) g.killVillager(v, `bị ${e.camp.name} bắt đi mất`); }
         e.gone = true; e.camp.warriors = Math.min(e.camp.max, e.camp.warriors + 1);
         return this.remove(e);
       }
@@ -237,11 +257,39 @@ export class Enemies {
     const g = this.game;
     const def = ARMORS[g.gear.armor].def * (v.job === 'warrior' ? 1 : 0.5);
     const dmg = e.atk * (0.75 + Math.random() * 0.5) * (1 - def);
+    if (v.isDino) return this.hitPet(v, e);
+    if (v.captive) return;
     v.health -= dmg; v.bitten = 'raid'; v.killer = e.camp.name;
     this.clash(e.x, e.z);
+    // dân thường gục xuống: bị trói mang đi (đuổi theo hạ tên đó thì cứu được)
+    if (v.health <= 0 && !e.captive && !e.guard) return this.capture(v, e);
     // dân thường bị đánh: chạy về nhà; người cầm vũ khí: đánh trả
     if (this.isFighter(v)) { if (!v.fighting) this.engage(v, e); }
     else if (!v.fleeing) { v.clear(); v.fleeing = true; v.asleep = false; v.status = 'Chạy trốn!'; const c = g.campfire(); const home = g.buildings.get(v.home); const p = home ? home.door() : { x: c.x, z: c.z }; v.goto(p.x, p.z, { run: true }).do((vv) => { vv.fleeing = false; }); }
+  }
+  capture(v, e) {
+    const g = this.game;
+    v.clear(); v.health = 20; v.captive = e; v.fleeing = false; v.asleep = false; v.char.root.visible = true;
+    if (v.carry) { v.carry = null; v.updateLook(); }
+    v.status = `Bị ${e.camp.name} bắt!`;
+    e.captive = v; e.state = 'flee'; e.target = null;
+    g.ui?.toast(`${e.camp.name} bắt ${v.name}! Đuổi theo hạ tên giặc đó để cứu người.`, 'bad');
+    g.audio?.event('death');
+  }
+  freeCaptive(e) {
+    const v = e.captive, g = this.game;
+    if (!v) return;
+    e.captive = null; v.captive = null;
+    if (!g.villagers.includes(v)) return;
+    v.status = 'Được cứu về!'; v.char.root.visible = true;
+    g.ui?.toast(`Đã cứu được ${v.name} khỏi tay ${e.camp.name}!`, 'good');
+  }
+  hitPet(p, e) {
+    const g = this.game;
+    p.hp -= Math.max(1, Math.round(e.atk * 0.25));
+    p.angryAt = e;
+    this.clash(e.x, e.z);
+    if (p.hp <= 0) { g.dinos.kill(p); g.ui?.toast(`${g.dinos.label(p)} đã ngã xuống khi chiến đấu với ${e.camp.name}.`, 'bad'); e.target = null; }
   }
   hitEnemy(e, atk, v) {
     const g = this.game;
@@ -251,6 +299,7 @@ export class Enemies {
     if (e.state === 'march' || (e.guard && !e.target)) { e.target = v; if (e.state === 'march') e.state = 'fight'; }
     if (e.hp <= 0) {
       e.state = 'dead'; e.deadT = 0; e.hp = 0;
+      this.freeCaptive(e);
       g.stats.raidersKilled = (g.stats.raidersKilled || 0) + 1;
       if (this.raid && this.raid.party.includes(e)) this.raid.lost++;
       if (e.guard) {
@@ -323,19 +372,21 @@ export class Enemies {
     v.fighting = e;
     v.status = `Chiến đấu với ${e.camp.name}`;
     v.updateLook();
-    const tool = this.weaponTool(), atk = WEAPONS[g.gear.weapon].atk * (v.job === 'warrior' ? 1 : 0.75);
+    const tool = this.weaponTool(), atk = WEAPONS[g.gear.weapon].atk * (v.job === 'warrior' ? 1.5 : 1);
     const step = (vv) => {
-      if (!e.alive || e.state === 'dead' || e.state === 'flee' && Math.hypot(e.x - vv.pos.x, e.z - vv.pos.z) > 12 || !g.villagers.includes(vv)) { vv.fighting = null; return false; }
+      if (!e.alive || e.state === 'dead' || e.state === 'flee' && !e.captive && Math.hypot(e.x - vv.pos.x, e.z - vv.pos.z) > 12 || !g.villagers.includes(vv)) { vv.fighting = null; return false; }
       if (vv.health < 18) { vv.fighting = null; vv.status = 'Bị thương — rút về'; const c = g.campfire(); vv.actions.unshift({ t: 'goto', x: c.x + 2, z: c.z + 2, run: true }); return; }
       const d = Math.hypot(e.x - vv.pos.x, e.z - vv.pos.z);
       if (d > 140) { vv.fighting = null; return false; }
-      if (d > 1.8) {
-        const a = Math.atan2(vv.pos.x - e.x, vv.pos.z - e.z);
-        vv.actions.unshift({ t: 'goto', x: e.x + Math.sin(a) * 1.2, z: e.z + Math.cos(a) * 1.2, run: true, chase: 1.0 }, { t: 'do', fn: step });
+      if (d > 2.3) {
+        // giặc đang chạy: nhắm đón đầu một chút
+        const run = e.state === 'flee' || e.state === 'march', lead = run ? Math.min(2.5, d * 0.3) : 0;
+        const a = Math.atan2(vv.pos.x - e.x, vv.pos.z - e.z), ex = e.x + Math.sin(e.heading) * lead, ez = e.z + Math.cos(e.heading) * lead;
+        vv.actions.unshift({ t: 'goto', x: ex + Math.sin(a) * 1.0, z: ez + Math.cos(a) * 1.0, run: true, chase: d < 8 ? 0.4 : 1.0 }, { t: 'do', fn: step });
         return;
       }
-      vv.actions.unshift({ t: 'anim', name: 'strike', time: 0.75, face: e, tool }, {
-        t: 'do', fn: (w) => { if (Math.hypot(e.x - w.pos.x, e.z - w.pos.z) < 2.4) this.hitEnemy(e, atk, w); },
+      vv.actions.unshift({ t: 'anim', name: 'strike', time: 0.6, face: e, tool }, {
+        t: 'do', fn: (w) => { if (Math.hypot(e.x - w.pos.x, e.z - w.pos.z) < 3.2) this.hitEnemy(e, atk, w); },
       }, { t: 'do', fn: step });
     };
     v.do(step);
