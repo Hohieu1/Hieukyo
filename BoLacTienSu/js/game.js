@@ -582,7 +582,7 @@ export class Game {
     const threats = this.wildlife.threats(c.x, c.z, this.territory() + 30);
     if (!threats.length) return;
     for (const v of this.villagers) {
-      if (v.job !== 'hunt' || v.isChild || v.health < 35) continue;
+      if (v.job !== 'hunt' || v.isChild || v.health < 35 || v.party || v.order || v.mission || v.mount || v.ctrl) continue;
       if (v.defending && this.simT - v.defending < 20) continue;
       const w = threats.reduce((a, b) => (Math.hypot(a.x - v.pos.x, a.z - v.pos.z) < Math.hypot(b.x - v.pos.x, b.z - v.pos.z) ? a : b));
       if (Math.hypot(w.x - v.pos.x, w.z - v.pos.z) > 60) continue;

@@ -837,7 +837,15 @@ export class Dinos {
       const n = this.nearVillager(e, S.reach + 1.2);
       if (n && !n.v.party && Math.random() < dt * 0.5) { e.angry = n.v; e.angryT = 6; }
     }
-    if (e.flee) { e.flee -= dt; if (e.flee <= 0) e.flee = 0; e.anim = 'run'; return S.run; }
+    if (e.flee) {
+      // chạy mãi cũng mệt: bị đuổi dai thì đuối sức, chạy chậm dần (người săn bằng sức bền)
+      e.tired = (e.tired || 0) + dt;
+      e.flee -= dt; if (e.flee <= 0) e.flee = 0;
+      const k = Math.max(0.3, 1 - Math.max(0, e.tired - 15) / 30);
+      if (k <= 0.31 && !e.spentMsg && e.root.visible) { e.spentMsg = true; g.floatText({ x: e.x, z: e.z }, 'Kiệt sức!', '#ffd27a'); }
+      e.anim = k < 0.6 ? 'walk' : 'run'; return S.run * k;
+    }
+    if (e.tired > 0) { e.tired = Math.max(0, e.tired - dt * 0.4); if (e.tired < 10) e.spentMsg = false; }
     // ban đêm phần lớn nằm ngủ
     if (g.env.isNight && (e.uid % 3)) { e.target = null; e.anim = 'sleep'; return 0; }
     return this.wander(e, dt, 8 + S.L, 50 + S.L * 3);
@@ -1383,18 +1391,27 @@ export class Dinos {
     v.party = e; v.order = 'dino';
     v.status = 'Săn ' + DINOS[e.sp].name;
     v.fighting = e; v.updateLook();
-    let tries = 0;
+    // chỉ bỏ cuộc khi đuổi mãi không lại gần được, con mồi chạy quá xa, hoặc đã đuổi rất lâu
+    let best = Infinity, stall = 0;
+    const t0 = g.simT;
     const done = (vv) => { if (vv.party === e) e.hunters = Math.max(0, (e.hunters || 1) - 1); vv.party = null; vv.fighting = null; vv.updateLook(); return false; };
     const loop = (vv) => {
       if (!e.alive || e.dead) return done(vv);
       if (vv.health < 30) { vv.status = 'Bị thương, rút lui'; done(vv); const c = g.campfire(); vv.goto(c.x, c.z, { run: true }); return; }
       const reach = S.reach + 1.2, d = Math.hypot(e.x - vv.pos.x, e.z - vv.pos.z);
       if (d > reach) {
-        if (tries++ > 14) return done(vv);
+        if (d < best - 1.5 || d < 30) { best = Math.min(best, d); stall = 0; } else stall++;
+        if (stall > 12 || d > 170 || g.simT - t0 > 300) {
+          vv.status = 'Mất dấu ' + DINOS[e.sp].name;
+          if (!e.lostT || g.simT - e.lostT > 20) { e.lostT = g.simT; g.ui.toast(`${DINOS[e.sp].name} chạy mất — thợ săn đành quay về.`, 'bad'); }
+          return done(vv);
+        }
         const a = Math.atan2(vv.pos.x - e.x, vv.pos.z - e.z), p = g.nav.nearestWalkable(e.x + Math.sin(a) * (reach - 0.8), e.z + Math.cos(a) * (reach - 0.8), 4) || { x: e.x, z: e.z };
-        vv.actions.unshift({ t: 'goto', x: p.x, z: p.z, run: true, chase: 1.6 }, { t: 'do', fn: loop });
+        // xa thì đi một mạch dài rồi mới tính lại, gần thì bám sát
+        vv.actions.unshift({ t: 'goto', x: p.x, z: p.z, run: true, chase: d > 40 ? 6 : d > 15 ? 3 : 1.6 }, { t: 'do', fn: loop });
         return;
       }
+      stall = 0; best = Infinity;
       vv.status = 'Đâm giáo vào ' + DINOS[e.sp].name;
       vv.actions.unshift({ t: 'anim', name: 'hunt', time: 1.0 / g.weaponMult(), face: e }, {
         t: 'do', fn: (w) => {

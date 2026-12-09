@@ -417,16 +417,18 @@ export class Villager {
     if (!prey) { this.status = 'Không thấy thú săn (khám phá thêm)'; return false; }
     prey.hunted = this.id;
     this.status = 'Đi săn ' + ANIMAL_NAMES[prey.kind];
-    let tries = 0;
+    let tries = 0, best = Infinity, stall = 0;
     const approach = (v) => {
       if (!prey.alive || prey.dead) { prey.hunted = 0; return false; }
       const d = Math.hypot(prey.x - v.pos.x, prey.z - v.pos.z);
-      if (d > 7 && tries++ < 4) {
+      // đuổi đến khi lại gần được; chỉ bỏ khi con thú chạy mãi không đuổi kịp
+      if (d < best - 1) { best = d; stall = 0; } else stall++;
+      if (d > 7 && tries++ < 30 && stall < 6 && d < 120) {
         const ang = Math.atan2(v.pos.x - prey.x, v.pos.z - prey.z);
         v.actions.unshift({ t: 'goto', x: prey.x + Math.sin(ang) * 5, z: prey.z + Math.cos(ang) * 5, run: tries > 1 }, { t: 'do', fn: approach });
         return;
       }
-      if (d > 10) { prey.hunted = 0; return false; }
+      if (d > 10) { prey.hunted = 0; v.status = 'Con thú chạy mất'; return false; }
       v.status = 'Phóng giáo!';
       v.actions.unshift({ t: 'anim', name: 'hunt', time: 1.1 / Math.min(1.5, v.toolMult()) / g.weaponMult(), face: prey }, {
         t: 'do', fn: (vv) => {
