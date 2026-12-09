@@ -110,7 +110,7 @@ export class Game {
       document.body.classList.add('wild');
       document.getElementById('start').hidden = false;
       document.getElementById('btnContinue').hidden = true;
-      document.getElementById('btnNew').onclick = () => { document.getElementById('start').hidden = true; this.startWild(); };
+      document.getElementById('btnNew').onclick = () => { this.fullscreen(true); document.getElementById('start').hidden = true; this.startWild(); };
       document.getElementById('btnHelp').onclick = () => this.wildHelp();
       this.rig.focus(0, 6, 60); this.rig.goalYaw += 0.001;
       return;
@@ -180,6 +180,21 @@ export class Game {
   }
 
   // thế giới mở: không làng, không người — chọn một loài rồi sống giữa thế giới khủng long
+  // toàn màn hình (chỉ gọi từ một cú bấm); trình duyệt / khung xem không cho thì thôi
+  get canFull() { const d = document; return !!(d.fullscreenEnabled || d.webkitFullscreenEnabled); }
+  get isFull() { const d = document; return !!(d.fullscreenElement || d.webkitFullscreenElement); }
+  fullscreen(on) {
+    const d = document, el = d.documentElement;
+    try {
+      if (on && !this.isFull) {
+        const r = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen?.();
+        Promise.resolve(r).then(() => { try { screen.orientation?.lock?.('landscape')?.catch(() => {}); } catch (e) { /* */ } }).catch(() => {});
+      } else if (!on && this.isFull) {
+        const r = d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen?.();
+        Promise.resolve(r).catch(() => {});
+      }
+    } catch (e) { /* bị từ chối */ }
+  }
   startWild() {
     this.reset();
     FOW.revealAll();

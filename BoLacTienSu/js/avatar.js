@@ -248,7 +248,7 @@ export class Avatar {
     }
     if (g.wild) h = h.replace(/^<p class="note">.*?<\/p>/, '<p class="note">Chọn loài bạn muốn sống. Mỗi loài có 5 chiêu riêng và 100 cấp riêng: nở ra là con non rồi lớn dần; xuất hiện ở vùng có khủng long ngang cấp.</p>');
     g.ui.modal(g.wild ? 'Chọn khủng long' : 'Hoá thân thành khủng long', `<div style="max-height:60vh;overflow:auto">${h}</div>`, must ? [] : [{ label: 'Đóng' }], (body) => {
-      body.querySelectorAll('[data-av]').forEach((b) => { b.onclick = () => { document.getElementById('modal').hidden = true; this.start(b.dataset.av); }; });
+      body.querySelectorAll('[data-av]').forEach((b) => { b.onclick = () => { if (this.g.wild) this.g.fullscreen(true); document.getElementById('modal').hidden = true; this.start(b.dataset.av); }; });
     });
   }
 
@@ -268,7 +268,7 @@ export class Avatar {
       <div class="avPanel"><div class="avHead"><b id="avName"></b><span class="lv" id="avLv"></span></div><div class="stage" id="avStage"></div>
         <div class="bar hp"><i></i><span></span></div><div class="bar stam"><i></i><span></span></div>
         <div class="bar food"><i></i><span></span></div><div class="bar xp"><i></i><span></span></div><div id="avState"></div></div>
-      <div class="avTR"><button class="btn" id="avView"></button><button class="btn" id="avSwap">⇄ Đổi tay</button>${this.g.wild ? '<button class="btn" id="avPickB">Đổi loài</button><button class="btn" id="avMenu">☰</button>' : '<button class="btn bad" id="avExit">Về làng ✕</button>'}</div>
+      <div class="avTR">${g.canFull ? '<button class="btn" id="avFull" title="Toàn màn hình">⛶</button>' : ''}<button class="btn" id="avView"></button><button class="btn" id="avSwap">⇄ Đổi tay</button>${this.g.wild ? '<button class="btn" id="avPickB">Đổi loài</button><button class="btn" id="avMenu">☰</button>' : '<button class="btn bad" id="avExit">Về làng ✕</button>'}</div>
       <div id="avWarn"></div>
       <div class="fpCross"></div>
       <div class="avPad" id="avPad"><div class="fpJoy" id="avJoy"><i id="avKnob"></i></div></div>
@@ -280,6 +280,11 @@ export class Avatar {
     const $ = (id) => h.querySelector('#' + id);
     if (g.wild) { $('avPickB').onclick = () => this.picker(); $('avMenu').onclick = () => this.menu(); } else $('avExit').onclick = () => this.leave();
     $('avView').onclick = () => this.toggleView();
+    if ($('avFull')) {
+      const upd = () => { $('avFull').textContent = g.isFull ? '⤢' : '⛶'; };
+      $('avFull').onclick = () => { g.fullscreen(!g.isFull); setTimeout(upd, 300); };
+      document.onfullscreenchange = document.onwebkitfullscreenchange = upd; upd();
+    }
     $('avSwap').onclick = () => { this.swap = !this.swap; h.classList.toggle('swap', this.swap); try { localStorage.setItem(PROF_KEY + '.sw2', this.swap ? '1' : '0'); } catch (er) { /* */ } };
     $('avEat').onclick = () => this.eat();
     $('avRun').onclick = () => { this.runOn = !this.runOn; $('avRun').classList.toggle('ok', this.runOn); if (this.runOn && this.stalk) this.setStalk(false); };
