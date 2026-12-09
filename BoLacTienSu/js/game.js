@@ -195,7 +195,7 @@ export class Game {
       <p><b>Di chuyển:</b> chạm vùng bên phải màn hình để hiện cần điều khiển (đẩy hết cỡ là chạy). Kéo màn hình để xoay nhìn. Máy tính: WASD, Shift chạy, kéo / lăn chuột.</p>
       <p><b>Đánh:</b> nút Đánh to và 5 chiêu đặc biệt bên trái (Space, 1–5). Chiêu tối thượng mở ở cấp 10.</p>
       <p><b>100 cấp, lớn dần:</b> bạn nở ra là con non bé xíu, lớn dần theo cấp và trưởng thành ở cấp 40. Chỉ cần còn no là kinh nghiệm tự tăng theo thời gian thực; đi săn, hạ con khác thì lên cấp nhanh hơn nhiều. Càng xa trung tâm bản đồ, khủng long càng cấp cao. Mỗi loài lên cấp riêng và được lưu lại.</p>
-      <p><b>Đàn và bầy:</b> loài ăn cỏ đi thành đàn, có con non đi giữa; thú săn và cá sấu đi lẻ hoặc bầy 3–4 con cùng săn.</p>
+      <p><b>Đàn và bầy:</b> loài ăn cỏ đi thành đàn 4–5 con; thú săn và cá sấu đi bầy 2–3 con, có con đi lẻ. Con to không sợ con bé: khi bạn còn là con non, khủng long lớn sẽ đuổi đánh hoặc săn bạn.</p>
       <p><b>Sinh sản:</b> khủng long hoang dã kết đôi (♂ ♀ 💕), tới mùa thì tìm nhau rồi con cái đắp tổ đẻ trứng và đứng canh (🥚). Trứng nở ra con non đi theo mẹ, lớn dần thành con trưởng thành. Thú săn có thể ăn trộm trứng (nút Ăn cạnh tổ), nhưng coi chừng con mẹ!</p>
       <p><b>Rình mồi (nút Rình / phím C):</b> đi chậm, nép mình để con mồi khó phát hiện; đòn đầu tiên chí mạng ×3.</p>
       <p><b>Sinh tồn:</b> giữ thanh No và Thể lực. Thú ăn cỏ ăn cỏ (F), thú săn ăn xác con mồi, cá sấu và thằn lằn bay bắt cá. Bầy thú săn sẽ vây đánh bạn — xem chữ ⚠ để né đòn nặng.</p>

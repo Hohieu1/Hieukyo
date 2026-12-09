@@ -537,7 +537,7 @@ export class Avatar {
       if (o.stun) x.stunT = Math.max(x.stunT || 0, o.stun * Math.min(1.5, this.L(e) / this.L(x)));
       if (o.bleed) x.bleed = { dps: D.biteDmg(e, x) * 0.25, t: o.bleed, by: e };
       if (o.knock && x.kb) { x.kb.x *= o.knock; x.kb.z *= o.knock; }
-      if (o.fear) { const a = Math.atan2(x.x - e.x, x.z - e.z); x.target = { x: x.x + Math.sin(a) * 30, z: x.z + Math.cos(a) * 30 }; x.flee = 5; x.angryAt = null; }
+      if (o.fear && this.L(e) > this.L(x) * 0.75) { const a = Math.atan2(x.x - e.x, x.z - e.z); x.target = { x: x.x + Math.sin(a) * 30, z: x.z + Math.cos(a) * 30 }; x.flee = 5; x.angryAt = null; }
     } else if (t.kind === 'enemy') {
       const was = t.o.alive && t.o.state !== 'dead';
       g.enemies.hitEnemy(t.o, S.dmg * 0.55 * mul * crit, null);

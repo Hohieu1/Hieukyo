@@ -142,7 +142,7 @@ for (const id of DINO_IDS) {
     reach: 0.9 + L * (d.plan === 'quad' ? 0.36 : 0.3),
     meat: Math.round(Math.min(160, 4 + L * L * 0.35)), hide: Math.round(1 + L * 0.5), bone: Math.round(1 + L * 0.7),
     // ăn cỏ đi thành đàn; thú săn / cá sấu đi lẻ hoặc bầy 3–4 con (xem herd())
-    herd: kind === 'herb' ? (sauro ? [3, 5] : L < 5 ? [5, 9] : [3, 6]) : kind === 'flyer' ? [1, 3] : [1, 1],
+    herd: kind === 'herb' ? [4, 5] : kind === 'flyer' ? [1, 3] : [1, 1],
     weight: kind === 'herb' ? (sauro ? 1.4 : L < 5.5 ? 2.6 : 2) : kind === 'flyer' ? 1.2 : L < 4 ? 1.1 : L >= 9 ? 0.8 : 0.7,
     minD: aquatic ? 60 : kind === 'herb' ? (sauro ? 110 : L < 5.5 ? 70 : 95) : kind === 'flyer' ? 60 : L < 4 ? 150 : 180,
     roles: kind === 'predator' ? ['hunt', 'guard'] : fly ? ['scout', 'hunt'] : meat ? ['hunt'] : sauro || L < 5.5 ? ['carry'] : ['carry', 'guard'],
@@ -490,10 +490,12 @@ export class Dinos {
   // bị tấn công: con nhút nhát bỏ chạy, con dữ / to cắn trả, cả bầy cả đàn xông vào cứu
   rally(t, a) {
     const ST = SPEC[t.sp];
-    if (ST.temper === 'shy' && !t.foe) { const ang0 = Math.atan2(t.x - a.x, t.z - a.z); t.target = { x: t.x + Math.sin(ang0) * 24, z: t.z + Math.cos(ang0) * 24 }; t.flee = 4; t.angryAt = null; }
+    const big = this.effL(t) > this.effL(a) * 2;   // kẻ đánh bé tí thì đánh trả chứ không chạy
+    if (big && !t.foe && !t.tame) { t.angryAt = a; t.flee = 0; t.spar = false; t.standT = 0.3; if (a.avatar) t.avChase = { t: 0, x: t.x, z: t.z }; }
+    else if (ST.temper === 'shy' && !t.foe) { const ang0 = Math.atan2(t.x - a.x, t.z - a.z); t.target = { x: t.x + Math.sin(ang0) * 24, z: t.z + Math.cos(ang0) * 24 }; t.flee = 4; t.angryAt = null; }
     for (const p of this.list) {
       if (p === t || !p.alive || p.tame || p.sp !== t.sp || p.angryAt || Math.abs(p.x - t.x) > 30 || Math.abs(p.z - t.z) > 30) continue;
-      if (SPEC[p.sp].temper === 'shy') { if (!p.flee) { const ang0 = Math.atan2(p.x - a.x, p.z - a.z); p.target = { x: p.x + Math.sin(ang0) * 24, z: p.z + Math.cos(ang0) * 24 }; p.flee = 4; } }
+      if (SPEC[p.sp].temper === 'shy' && !(this.effL(p) > this.effL(a) * 2)) { if (!p.flee) { const ang0 = Math.atan2(p.x - a.x, p.z - a.z); p.target = { x: p.x + Math.sin(ang0) * 24, z: p.z + Math.cos(ang0) * 24 }; p.flee = 4; } }
       else p.angryAt = a;
     }
   }
@@ -587,7 +589,7 @@ export class Dinos {
       const hungry = (e.hunger || 0) > 40;
       if (r > (hungry ? 0.55 : 0.9) && !(e.rest > 0 && !hungry && d > 12)) return this.aggroAv(e, av, mates);
       if (r < 0.3 && d < R * 0.7) { const a = Math.atan2(e.x - av.x, e.z - av.z); e.target = { x: e.x + Math.sin(a) * 30, z: e.z + Math.cos(a) * 30 }; e.flee = 4; e.prey = null; }
-    } else if (S.temper !== 'shy' && AS.kind === 'predator' && d < 6 + le * 0.8 && r > 0.7) this.aggroAv(e, av, mates);
+    } else if ((S.temper !== 'shy' || r > 3) && AS.kind === 'predator' && d < 6 + le * 0.8 && r > 0.7) this.aggroAv(e, av, mates);   // con to bị con bé lảng vảng sát thì húc đuổi
   }
   aggroAv(e, av, mates) {
     const g = this.game, go = (m, st) => { m.angryAt = av; m.spar = false; m.standT = st; m.prey = null; m.rest = 0; m.flee = 0; m.avChase = { t: 0, x: m.x, z: m.z }; m.skT = 2 + Math.random() * 4; m.bsk = null; };
@@ -684,7 +686,7 @@ export class Dinos {
     const S = SPEC[sp];
     let n = S.herd[0] + Math.floor(Math.random() * (S.herd[1] - S.herd[0] + 1));
     // thú săn, cá sấu: đi lẻ một mình, hoặc bầy 3–4 con đi săn chung (loài khổng lồ hay đi lẻ hơn)
-    if (S.kind === 'predator') n = Math.random() < (S.L >= 9 ? 0.65 : 0.45) ? 1 : 3 + (Math.random() < 0.5);
+    if (S.kind === 'predator') n = Math.random() < (S.L >= 9 ? 0.5 : 0.3) ? 1 : 2 + (Math.random() < 0.5);
     const spread = 4 + S.L * 0.8 + n * 0.6;
     // cả đàn / bầy dùng chung một "nhà": nhà trôi dần nên cả nhóm cùng di cư với nhau
     const home = { x: p.x, z: p.z, grp: n > 1, next: 0 };
@@ -692,7 +694,7 @@ export class Dinos {
     for (let i = 0; i < n; i++) {
       const x = p.x + (Math.random() - 0.5) * spread, z = p.z + (Math.random() - 0.5) * spread;
       // đàn ăn cỏ có vài con non đi giữa đàn
-      const juv = S.kind === 'herb' && n >= 4 && i >= n - 1 - (n >= 7) ? 0.45 + Math.random() * 0.2 : 0;
+      const juv = S.kind === 'herb' && n >= 5 && i === n - 1 ? 0.45 + Math.random() * 0.2 : 0;
       if (this.okSpot(sp, x, z) || S.fly) { const e = this.spawn(sp, x, z, { home, juv, sex: i % 2 ? 'f' : 'm', lv: juv ? Math.max(1, Math.round(lv * 0.5)) : lv }); if (S.kind === 'predator' && n > 1) e.packed = true; }
     }
     if (nest && Math.random() < 0.85) {
@@ -1002,7 +1004,7 @@ export class Dinos {
     if (e.attackT > 0) { e.attackT -= dt; e.anim = e.atkAnim || 'attack'; return 0; }
     // bị thú săn / khủng long khác tấn công: loài to, có sừng, có giáp thì quay lại đánh
     if (e.angryAt && e.angryAt.isDino) {
-      if (S.temper === 'shy' || e.flee) e.angryAt = null;
+      if (e.flee || (S.temper === 'shy' && !(this.effL(e) > this.effL(e.angryAt) * 2))) e.angryAt = null;
       else { const sp = this.duel(e, dt); if (sp !== null) return sp; }
     }
     // bị chọc giận: lao vào người tấn công (loài to) hoặc bỏ chạy (loài nhỏ)
@@ -1022,7 +1024,8 @@ export class Dinos {
     const av = g.avatar?.obj;
     if (!e.flee && av && av !== e && !av.dead && !(av.stealthT > 0) && SPEC[av.sp].kind === 'predator' && !(e.allyT > 0)) {
       const dd = Math.hypot(av.x - e.x, av.z - e.z), la = this.effL(av), le = this.effL(e);
-      if (dd < 12 + la * 1.5 && (S.temper === 'shy' || la > le * 1.2)) { const a = Math.atan2(e.x - av.x, e.z - av.z); e.target = { x: e.x + Math.sin(a) * 24, z: e.z + Math.cos(a) * 24 }; e.flee = 3; }
+      // chỉ sợ khi thú săn đủ lớn so với mình: con non bé xíu thì đàn to chẳng thèm chạy
+      if (dd < 12 + la * 1.5 && la > le * (S.temper === 'shy' ? 0.6 : 1.2)) { const a = Math.atan2(e.x - av.x, e.z - av.z); e.target = { x: e.x + Math.sin(a) * 24, z: e.z + Math.cos(a) * 24 }; e.flee = 3; }
     }
     // khủng long săn mồi ở gần → cả đàn bỏ chạy
     if (!e.flee) {
