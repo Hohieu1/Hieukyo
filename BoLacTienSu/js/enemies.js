@@ -401,6 +401,8 @@ export class Enemies {
   attackCamp(camp) {
     const g = this.game;
     if (camp.destroyed) return g.ui.toast('Trại này đã bị phá huỷ', 'bad');
+    const h = g.env.hour;
+    if (h >= 17.5 || h < 5) return g.ui.toast('Trời sắp tối — rừng đêm đầy thú săn, chiến binh không chịu xuất quân. Sáng mai (sau 5 giờ) hãy ra lệnh.', 'bad');
     const army = g.villagers.filter((v) => !v.isChild && v.job === 'warrior' && v.health > 55);
     if (!army.length) return g.ui.toast('Chưa có chiến binh khoẻ mạnh — xây Doanh trại và giao người làm chiến binh', 'bad');
     // khủng long đã thuần, đủ lớn: chiến binh cưỡi đi đánh (con to nhất cho người khoẻ nhất)
@@ -450,7 +452,29 @@ export class Enemies {
     camp.active = true;
     this.game.dinos.campDinos(camp, true);
   }
+  // trời tối mà quân chưa tới trại: cả đoàn quay về làng (đã sát trại thì đánh nốt)
+  recallTick() {
+    const g = this.game, h = g.env.hour;
+    if (!(h >= 19 || h < 5)) return;
+    const done = new Set();
+    for (const v of g.villagers) {
+      const camp = v.mission || (v.mount && !v.mount.retreat ? v.mount.mission : null);
+      if (!camp || done.has(camp)) continue;
+      const near = (x, z) => Math.hypot(x - camp.poi.x, z - camp.poi.z) < 60;
+      const units = g.villagers.filter((u) => u.mission === camp || (u.mount?.mission === camp && !u.mount.retreat));
+      if (units.some((u) => near(u.pos.x, u.pos.z))) continue;
+      done.add(camp);
+      for (const u of units) {
+        if (u.mount) { u.mount.retreat = true; u.mission = null; u.status = `Trời tối — cưỡi ${g.dinos.label(u.mount)} về làng`; continue; }
+        u.mission = null; u.clear(); u.fighting = null;
+        u.status = 'Trời tối — rút quân về làng';
+        const cf = g.campfire(); u.goto(cf.x + (Math.random() - 0.5) * 6, cf.z + (Math.random() - 0.5) * 6, { run: true });
+      }
+      g.ui.toast(`Trời tối, đoàn quân đánh ${camp.name} chưa tới nơi nên quay về làng. Sáng mai hãy ra lệnh lại.`, 'bad');
+    }
+  }
   campTick() {
+    this.recallTick();
     const g = this.game, t = g.rig.target;
     for (const camp of this.camps) {
       if (camp.destroyed) continue;

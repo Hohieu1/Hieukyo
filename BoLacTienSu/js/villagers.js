@@ -215,7 +215,7 @@ export class Villager {
     this.char.root.visible = true;
     if (this.order) { this.order = null; this.status = 'Hoàn thành lệnh'; }
     const night = g.env.isNight;
-    this.fighting = null; this.fleeing = false; this.party = null; this.eggSp = null;
+    this.fighting = null; this.fleeing = false; this.party = null; this.eggSp = null; this.homeward = false;
     // đi đánh trại địch
     if (this.mission && g.enemies) return g.enemies.planMission(this);
     // làng bị đột kích: dân thường trốn vào nhà

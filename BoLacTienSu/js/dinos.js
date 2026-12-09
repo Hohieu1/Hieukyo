@@ -796,7 +796,7 @@ export class Dinos {
     g.audio?.event('bite');
     if (Math.random() < 0.5) this.call(e, 'angry');
     if (!e.toastT || g.simT - e.toastT > 8) { e.toastT = g.simT; g.ui.toast(`${v.name} bị ${DINOS[e.sp].name} ${S.kind === 'predator' ? 'tấn công' : 'húc ngã'}!`, 'bad'); }
-    if (v.health < 35 && !v.party && !v.order) { const c = g.campfire(); v.clear(); v.asleep = false; v.status = 'Chạy về lửa trại!'; v.goto(c.x + (Math.random() - 0.5) * 4, c.z + (Math.random() - 0.5) * 4, { run: true }); }
+    if (v.health < 35 && !v.party && !v.order) { const c = g.campfire(); if (v.mission) { g.ui.toast(`${v.name} bị thương nặng — rút quân về làng`, 'bad'); v.mission = null; } v.clear(); v.asleep = false; v.status = 'Chạy về lửa trại!'; v.goto(c.x + (Math.random() - 0.5) * 4, c.z + (Math.random() - 0.5) * 4, { run: true }); }
   }
 
   // ---------------- Ăn cỏ ----------------
@@ -962,7 +962,12 @@ export class Dinos {
     const p = g.nav.nearestWalkable(e.x + 1.5, e.z + 1.5, 6) || { x: e.x, z: e.z };
     v.pos.x = p.x; v.pos.z = p.z; v.place(); v.clear();
     v.status = fell ? 'Ngã khỏi lưng khủng long!' : 'Xuống ngựa… à không, xuống khủng long';
-    if (fell) { v.health -= 10; g.ui.toast(`${this.label(e)} gục ngã, ${v.name} rơi xuống đất!`, 'bad'); }
+    if (fell) {
+      v.health -= 10; g.ui.toast(`${this.label(e)} gục ngã, ${v.name} rơi xuống đất!`, 'bad');
+      // xa làng: chạy bộ về, không đi săn lung tung
+      const c = g.campfire();
+      if (Math.hypot(v.pos.x - c.x, v.pos.z - c.z) > g.territory() + 30) { v.status = 'Chạy bộ về làng'; v.goto(c.x + (Math.random() - 0.5) * 6, c.z + (Math.random() - 0.5) * 6, { run: true }); v.homeward = true; }
+    }
   }
   // đi đường xa: theo lối tìm được (vòng qua sông, núi), kẹt thì tìm lại
   travel(e, tx, tz, dt) {
@@ -992,6 +997,8 @@ export class Dinos {
     }
     if (e.retreat) {
       if (Math.hypot(e.x - c.x, e.z - c.z) < 16) { this.dismount(e); return 0; }
+      // trên đường về bị tấn công thì đánh trả
+      if (e.angryAt && e.angryAt.alive && !e.angryAt.dead && Math.hypot(e.angryAt.x - e.x, e.angryAt.z - e.z) < 12) return this.petFight(e, e.angryAt, dt, myL);
       this.travel(e, c.x + 6, c.z + 6, dt); e.anim = 'run';
       return S.run * 0.75;
     }
@@ -1425,7 +1432,7 @@ export class Dinos {
       const want = e.foe ? Math.max(3, Math.ceil(SPEC[e.sp].L / 2.5)) : 3;
       if (!e.alive || e.tame || (SPEC[e.sp].kind !== 'predator' && !e.angry && !e.foe) || (e.hunters || 0) >= want) continue;
       if (Math.hypot(e.x - c.x, e.z - c.z) > R + (e.foe ? 40 : 0)) continue;
-      const free = g.villagers.filter((v) => !v.isChild && v.health > 45 && !v.party && !v.mission && !v.ctrl && !(v.fighting && v.fighting.alive) && (v.job === 'hunt' || v.job === 'warrior'));
+      const free = g.villagers.filter((v) => !v.isChild && v.health > 45 && !v.party && !v.mission && !v.mount && !v.ctrl && !v.homeward && !(v.fighting && v.fighting.alive) && (v.job === 'hunt' || v.job === 'warrior') && Math.hypot(v.pos.x - c.x, v.pos.z - c.z) < R + 30);
       for (const v of free.slice(0, want - (e.hunters || 0))) { v.clear(); v.asleep = false; v.char.root.visible = true; this.sendHunter(v, e); }
     }
   }
