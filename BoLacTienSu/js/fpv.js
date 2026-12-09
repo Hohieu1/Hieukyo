@@ -214,12 +214,12 @@ export class FirstPerson {
     if (e.attackT > 0) { e.attackT -= dt; e.anim = 'attack'; this.hitReq = false; return 0; }
     if (this.hitReq) {
       this.hitReq = false;
-      e.anim = 'attack'; e.attackT = 0.7;
+      e.anim = 'attack'; e.attackT = Math.max(0.45, S.cd * 0.85);
       const myL = S.L * (0.3 + 0.7 * e.age);
       const t = this.frontTarget(e.x, e.z, S.reach * (0.3 + 0.7 * e.age) + 1.2, 0.5);
       if (t) g.floatText({ x: t.o.x, z: t.o.z }, 'Trúng!', '#ffb070');
       if (t?.kind === 'enemy') g.enemies.hitEnemy(t.o, myL * 4, null);
-      else if (t) { e.cool = 0; g.dinos.petFight(e, t.o, 0.001, myL); e.attackT = 0.7; }
+      else if (t) { e.cool = 0; g.dinos.petFight(e, t.o, 0.001, myL); e.attackT = Math.max(0.45, S.cd * 0.85); }
       e.target = null;
       return 0;
     }
