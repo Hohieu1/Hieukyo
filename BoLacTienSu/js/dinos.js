@@ -492,6 +492,12 @@ export class Dinos {
   rally(t, a) {
     const ST = SPEC[t.sp];
     const big = this.effL(t) > this.effL(a) * 2;   // kẻ đánh bé tí thì đánh trả chứ không chạy
+    // kẻ đánh to hơn hẳn: bỏ chạy thoát thân (loài có giáp, sừng thì vẫn quay lại đánh)
+    if (!t.foe && !t.tame && !t.avatar && ST.temper !== 'defend' && this.effL(a) > this.effL(t) * 1.6 && !(t.love?.stage === 'nest')) {
+      const a0 = Math.atan2(t.x - a.x, t.z - a.z); t.target = { x: t.x + Math.sin(a0) * 30, z: t.z + Math.cos(a0) * 30 }; t.flee = 5; t.angryAt = null; t.prey = null; t.drinkAt = null; t.drinking = false;
+      for (const p of this.list) if (p !== t && p.alive && !p.tame && !p.avatar && p.sp === t.sp && Math.abs(p.x - t.x) < 25 && Math.abs(p.z - t.z) < 25 && this.effL(a) > this.effL(p) * 1.6) { const b0 = Math.atan2(p.x - a.x, p.z - a.z); p.target = { x: p.x + Math.sin(b0) * 28, z: p.z + Math.cos(b0) * 28 }; p.flee = 5; p.angryAt = null; p.prey = null; }
+      return;
+    }
     if (big && !t.foe && !t.tame) { t.angryAt = a; t.flee = 0; t.spar = false; t.standT = 0.3; if (a.avatar) t.avChase = { t: 0, x: t.x, z: t.z }; }
     else if (ST.temper === 'shy' && !t.foe) { const ang0 = Math.atan2(t.x - a.x, t.z - a.z); t.target = { x: t.x + Math.sin(ang0) * 24, z: t.z + Math.cos(ang0) * 24 }; t.flee = 4; t.angryAt = null; }
     for (const p of this.list) {
@@ -508,7 +514,7 @@ export class Dinos {
     // săn người chơi: đuổi quá lâu / quá xa nhà thì bỏ cuộc
     if (t.avatar && e.avChase) {
       e.avChase.t += dt;
-      if (e.avChase.t > 45 || Math.hypot(e.x - e.avChase.x, e.z - e.avChase.z) > 120 || (t.air && t.alt > 4)) {
+      if (e.avChase.t > 45 || Math.hypot(e.x - e.avChase.x, e.z - e.avChase.z) > 120 || !this.canReach(e, t) || (t.perch && t.alt > 3)) {
         e.avIgnore = 25; e.bsk = null; e.avChase = null; e.target = { x: e.home.x, z: e.home.z };
         if (e.root.visible) this.game.floatText({ x: e.x, z: e.z }, 'Bỏ cuộc', '#ccc');
         return end();
@@ -568,6 +574,8 @@ export class Dinos {
     return S.run;
   }
   // khủng long hoang dã nhìn thấy người chơi đang hoá thân: đủ mạnh (tính cả bầy) thì săn, yếu hơn nhiều thì bỏ chạy
+  // con bay ở độ cao này thì con e còn đớp tới được không
+  canReach(e, t) { return !t.air || (t.alt || 0) < 2 + this.effL(e) * 0.22; }
   senseAvatar(e, dt, av) {
     if (e.avIgnore > 0) { e.avIgnore -= dt; return; }
     // cá sấu rình ở mép nước: ai cúi xuống uống nước gần đó là bị đớp
@@ -578,7 +586,7 @@ export class Dinos {
     if (e.angryAt === av || e.flee > 0 || e.stunT > 0 || e.dead) return;
     if (e.angryAt && e.angryAt.alive && !e.angryAt.dead) return;
     const S = SPEC[e.sp], g = this.game, AS = SPEC[av.sp];
-    if (S.fly || S.aquatic || (av.air && av.alt > 3) || av.graceT > 0) return;
+    if (S.fly || S.aquatic || !this.canReach(e, av) || av.graceT > 0) return;
     const d = Math.hypot(av.x - e.x, av.z - e.z), le = this.effL(e);
     let R = S.kind === 'predator' ? S.sense * 1.4 + le : 10 + le * 1.5;
     if (av.stealthT > 0 || av.sub) R *= 0.3;
@@ -592,7 +600,7 @@ export class Dinos {
     if (S.kind === 'predator') {
       const hungry = (e.hunger || 0) > 40;
       if (r > (hungry ? 0.55 : 0.9) && !(e.rest > 0 && !hungry && d > 12)) return this.aggroAv(e, av, mates);
-      if (r < 0.3 && d < R * 0.7) { const a = Math.atan2(e.x - av.x, e.z - av.z); e.target = { x: e.x + Math.sin(a) * 30, z: e.z + Math.cos(a) * 30 }; e.flee = 4; e.prey = null; }
+      if (r < (hungry ? 0.4 : 0.6) && d < R * 0.75) { const a = Math.atan2(e.x - av.x, e.z - av.z); e.target = { x: e.x + Math.sin(a) * 30, z: e.z + Math.cos(a) * 30 }; e.flee = 4; e.prey = null; }
     } else if ((S.temper !== 'shy' || r > 3) && AS.kind === 'predator' && d < 6 + le * 0.8 && r > 0.7) this.aggroAv(e, av, mates);   // con to bị con bé lảng vảng sát thì húc đuổi
   }
   aggroAv(e, av, mates) {
@@ -1139,7 +1147,7 @@ export class Dinos {
       const mates = S.pack || e.packed ? this.list.filter((p) => p !== e && p.alive && !p.tame && !p.foe && p.sp === e.sp && Math.abs(p.x - e.x) < 30 && Math.abs(p.z - e.z) < 30) : [];
       const myL = this.effL(e), maxL = myL * (1.1 + 0.45 * Math.min(3, mates.length));
       for (const p of this.list) {
-        if (!p.alive || p.tame || p.foe || p === e || p.sp === e.sp || SPEC[p.sp].fly) continue;
+        if (!p.alive || p.tame || p.foe || p === e || p.sp === e.sp || (SPEC[p.sp].fly && !this.canReach(e, p))) continue;
         const P2 = SPEC[p.sp];
         const pl = this.effL(p);   // con non của loài to cũng là mồi
         if (!(P2.kind === 'herb' ? pl <= maxL : pl <= myL * 0.45)) continue;
