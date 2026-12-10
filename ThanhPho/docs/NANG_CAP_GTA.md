@@ -259,3 +259,16 @@ Chưa có hoặc còn hạn chế:
 - Hoạt ảnh kéo người lái là đẩy nhanh, chưa có cảnh mở cửa và lôi ra.
 - Xe AI đâm vào nhau không bị hỏng; chỉ xe của người chơi có độ bền.
 - Chỉ đường mới là ghim cờ trên bản đồ, chưa vẽ tuyến đường đi.
+
+### Âm thanh chửi nhau khi ẩu đả (js/core/voice.js)
+- Câu trong bong bóng thoại của người đang **giận / hoảng / sợ** đều được nói thành tiếng. Ví dụ: "Mày thích ăn đòn à?", "Đồ mất dạy!", "Á à, dám đánh à!", "Cứu với!", "Thôi… thôi, tha cho tôi".
+- Có hai cách nói, không tải tệp âm thanh nào:
+  - **Đọc tiếng Việt:** dùng giọng đọc của máy (iPhone, Android, Windows… có giọng vi-VN). Cao độ và tốc độ thay theo nam/nữ và cơn giận.
+  - **Giả giọng:** khi máy không có giọng tiếng Việt. Mỗi chữ là một âm tiết. Nguyên âm lấy formant theo chữ cái. Cao độ theo dấu thanh: sắc lên, huyền xuống, hỏi trũng, ngã gãy, nặng tụt. Khi giận thì giọng cao, nhanh và khàn.
+- Có tiếng **bịch** khi đấm trúng, **huỵch** khi đá hoặc bị xe húc, và tiếng **"hự / á / ối"** khi trúng đòn.
+- Người lao vào đánh vừa áp sát vừa chửi. Bị đánh trả thì họ cay cú ("Mày được lắm!"). Thấy người chơi chạy thì họ trêu ("Chạy đâu cho thoát!").
+- Nhân vật chính cũng quát lại ("Lại đây!", "Thích thì nhích!") với bong bóng thoại trên đầu.
+- Tiếng nhỏ dần theo khoảng cách, có trái/phải. Tối đa 3 giọng giả cùng lúc.
+- Menu → **"Tiếng chửi / kêu la"**: Đọc tiếng Việt / Giả giọng / Tắt.
+- Nghe mẫu giả giọng: [tieng_chui_mau.wav](tieng_chui_mau.wav).
+- **Kiểm thử:** trong game có 6 câu nói, 3 tiếng đấm, 2 tiếng "hự", 0 lỗi. Máy thử không có giọng tiếng Việt nên chạy bằng giả giọng.

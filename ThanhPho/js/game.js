@@ -27,10 +27,14 @@ import { Maps } from './ui/maps.js';
 import { Driving } from './player/driving.js';
 import { Population } from './traffic/population.js';
 import { StreetAudio } from './core/audio.js';
+import { Voices } from './core/voice.js';
 import { SampleBlock, SAMPLE_EXCL } from './world/sampleBlock.js';
 
 // điểm xuất phát mặc định: bờ đông Hồ Gươm (gần phố Đinh Tiên Hoàng)
 const SPAWN = { x: 150, z: -40 };
+// câu nhân vật chính quát khi ẩu đả
+const HERO_FIGHT = ['Lại đây!', 'Thích thì nhích!', 'Đánh đi xem nào!', 'Còn muốn nữa không?', 'Ai bảo gây sự!', 'Biến đi cho nhanh!'];
+const HERO_HIT = ['Á! Mày dám à?', 'Được lắm!', 'Hự… mày chết rồi!', 'Đau đấy nhé!'];
 
 export class Game {
   constructor(canvas) {
@@ -54,6 +58,7 @@ export class Game {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.2, 2200);
     this.audio = new StreetAudio();
+    this.voice = new Voices(this.audio);
     this.audio.vol = this.settings.vol ?? 0.8;
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -99,6 +104,9 @@ export class Game {
       for (const n of ['walk', 'ride', 'hit']) { const c = this.pop.lib.clipFor(this.hero.rest, n, 'M'); if (c) this.hero.adopt(c); }
       // NPC đánh trúng người chơi
       this.pop.ctx.hitPlayer = (e) => this.onHitPlayer(e);
+      // tiếng chửi / kêu la / đòn trúng
+      this.pop.ctx.onSay = (P, t, mood) => { if (mood === 'angry' || mood === 'panic' || mood === 'afraid') this.voice.say(t, this.who(P), mood); };
+      this.pop.ctx.onSfx = (what, P, kind, guarded) => this.onFightSfx(what, P, kind, guarded);
     } catch (e) { console.warn('không nạp được dân cư / giao thông', e); this.pop = null; }
     // khu phố mẫu: nhà ống, phố cổ, tập thể, cửa hàng, ngõ (mô hình Blender)
     try {
@@ -212,9 +220,36 @@ export class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.started) { this.save(true); this.openMenu(); } });
   }
 
+  who(P) { return { id: P.body?.id || 'p', male: this.pop?.cast.info(P.body?.id)?.gender !== 'F', x: P.x, z: P.z }; }
+
+  // nhân vật chính "nói" (bong bóng trên đầu + giọng)
+  heroSay(list, mood = 'angry') {
+    const now = performance.now();
+    if (now - (this.heroSayT || 0) < 3500) return;
+    this.heroSayT = now;
+    const t = list[Math.floor(Math.random() * list.length)];
+    const c = this.ctrl.pos;
+    this.heroP ||= { body: { root: this.hero.object, info: { height: 1.78 } }, mode: 'hero', get x() { return c.x; }, get y() { return c.y; }, get z() { return c.z; } };
+    this.pop?.peds.life.bub.show(this.heroP, t, 2.4, mood);
+    this.voice.say(t, { id: 'hero', male: true, x: c.x, z: c.z }, mood);
+  }
+
+  onFightSfx(what, P, kind, guarded) {
+    const v = this.voice;
+    if (what === 'hit') {
+      v.punch(P.x, P.z, kind === 'car' ? 'kick' : kind);
+      if (!guarded) v.grunt(this.who(P), true);
+      // người chơi trúng đòn người đang ẩu đả: thỉnh thoảng quát lại
+      if (kind !== 'car' && (P.mode === 'fight' || P.next === 'fight') && Math.random() < 0.35) this.heroSay(HERO_FIGHT);
+    } else if (what === 'swing' && Math.random() < 0.35) v.grunt(this.who(P), false);
+  }
+
   // NPC đánh trúng người chơi
-  onHitPlayer({ amount, x, z }) {
+  onHitPlayer({ amount, x, z, kind }) {
     if (this.drive?.busy || !this.stats.alive) return;
+    this.voice.punch(this.ctrl.pos.x, this.ctrl.pos.z, kind);
+    this.voice.grunt({ id: 'hero', male: true, x: this.ctrl.pos.x, z: this.ctrl.pos.z }, true);
+    if (Math.random() < 0.25) setTimeout(() => this.heroSay(HERO_HIT), 450);
     this.stats.hurt(amount, 'fight');
     this.ctrl.hitFrom(x, z);
     this.hitsTaken = (this.hitsTaken || 0) + 1;
@@ -234,6 +269,8 @@ export class Game {
     $('oInvert').onchange = (e) => { this.settings.invertY = e.target.checked; this.applySettings(); };
     $('oVol').value = this.settings.vol ?? 0.8;
     $('oVol').oninput = (e) => { this.settings.vol = +e.target.value; this.applySettings(); };
+    $('oVoice').value = this.settings.voice || 'auto';
+    $('oVoice').onchange = (e) => { this.settings.voice = e.target.value; this.applySettings(); };
     $('oHour').oninput = (e) => { this.sky.hour = +e.target.value; };
   }
 
@@ -242,6 +279,7 @@ export class Game {
     writeSettings(s);
     this.input.mouseSens = 0.0025 * s.sens;
     if (this.audio) { this.audio.vol = s.vol ?? 0.8; this.audio.setMuted(this.audio.vol <= 0); }
+    if (this.voice) this.voice.mode = s.voice || 'auto';
     this.input.padSens = 2.6 * s.sens;
     this.touch.sens = 0.0055 * s.sens;
     this.input.invertY = !!s.invertY;

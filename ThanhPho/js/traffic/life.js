@@ -28,7 +28,10 @@ const SAY = {
   bumpMild: ['Ối!', 'Ơ kìa…', 'Xin lỗi, xin lỗi', 'Từ từ thôi em'],
   hitAngry: ['Sao đánh người ta?!', 'Mày thích gây sự à?', 'Đứng lại đấy!'],
   hitAfraid: ['Á! Đừng đánh!', 'Cứu với!', 'Ối giời ơi!'],
-  fight: ['Mày chết với tao!', 'Thích thì nhào vô!', 'Đánh à? Đây!', 'Hôm nay tao cho mày biết tay!'],
+  fight: ['Mày chết với tao!', 'Thích thì nhào vô!', 'Đánh à? Đây!', 'Hôm nay tao cho mày biết tay!', 'Mày thích ăn đòn à?', 'Láo này!',
+    'Đồ mất dạy!', 'Thằng điên này!', 'Ra đây! Ra đây!', 'Mày ngon thì vào đây!', 'Biết tao là ai không hả?', 'Tránh ra không tao đánh!'],
+  fightHit: ['Á à, dám đánh à!', 'Mày được lắm!', 'Đau à? Tao chưa xong đâu!', 'Ối! Mày nhớ mặt tao đấy!', 'Còn nữa à?'],
+  fightTaunt: ['Sao? Sợ rồi à?', 'Đứng dậy đi!', 'Chạy đâu cho thoát!', 'Hết đường chạy rồi nhé!'],
   jacked: ['Cướp xe! Cướp xe!', 'Xe của tôi! Trả đây!', 'Bắt lấy nó!', 'Ối giời ơi, cướp!'],
   jackedAngry: ['Thằng kia! Trả xe đây!', 'Mày cướp xe tao à?!', 'Đứng lại!'],
   runOver: ['Á!', 'Ối!', 'Đâm người rồi!'],
@@ -153,6 +156,7 @@ export class Life {
   say(P, list, mood, toast = false) {
     const t = typeof list === 'string' ? list : pick(list, this.ctx.rng);
     this.bub.show(P, t, 2.8, mood);
+    this.ctx.onSay?.(P, t, mood);
     if (toast && this.peds.t - this.lastToast > 4) { this.lastToast = this.peds.t; this.ctx.say?.(t); }
   }
 
@@ -342,6 +346,7 @@ export class Life {
       this.stats.hits++;
       P.slot && this.peds.leaveSlotNow?.(P);
       const guarded = P.mode === 'fight' && P.atkT <= 0 && r() < 0.3;
+      this.ctx.onSfx?.('hit', P, kind, guarded);
       P.hp -= power * 2.2 * (guarded ? 0.35 : 1);
       const nx = P.x - pl.x, nz = P.z - pl.z, n = Math.hypot(nx, nz) || 1;
       P.x += nx / n * 0.45; P.z += nz / n * 0.45;
@@ -353,7 +358,7 @@ export class Life {
       } else {
         P.mode = 'react'; P.timer = 0.55; P.body.play('hit', 0.06); P.tx = pl.x; P.tz = pl.z;
         // người nóng tính đứng lại chửi (đánh trả ở hệ thống ẩu đả), người khác bỏ chạy
-        if (P.mode === 'fight' || (P.temper > 0.72 && P.hp > 45 && r() < 0.7)) { P.next = 'fight'; this.setMood(P, 'angry', 20); if (P.mode !== 'fight') this.say(P, SAY.fight, 'angry', true); }
+        if (P.mode === 'fight' || (P.temper > 0.72 && P.hp > 45 && r() < 0.7)) { P.next = 'fight'; this.setMood(P, 'angry', 20); if (P.mode !== 'fight') this.say(P, SAY.fight, 'angry', true); else if (r() < 0.55) this.say(P, SAY.fightHit, 'angry'); }
         else if (P.temper > 0.7 && P.hp > 50) { P.next = 'argue'; this.setMood(P, 'angry', 15); this.say(P, SAY.hitAngry, 'angry', true); }
         else { P.next = 'flee'; this.setMood(P, 'panic', 15); this.say(P, SAY.hitAfraid, 'panic', true); }
       }
@@ -402,12 +407,15 @@ export class Life {
       P.x += dx * v * dt; P.z += dz * v * dt;
       const q = this.ctx.col.pushOut(P.x, P.z, 0.28, P.y + 0.2, P.y + 1.5); P.x = q.x; P.z = q.z;
       P.body.play(dp > 3 ? 'run' : 'walk', 0.2, dp > 3 ? 1 : 1.2);
+      P.tauntT = (P.tauntT ?? 1.5) - dt;
+      if (P.tauntT <= 0) { P.tauntT = 3 + r() * 3; this.say(P, dp > 6 ? SAY.fightTaunt : SAY.fight, 'angry'); }
     } else if (P.atkCd <= 0) {
       P.atk = r() < 0.65 ? 'punch' : 'kick';
       P.body.play(P.atk, 0.08);
+      this.ctx.onSfx?.('swing', P, P.atk);
       P.atkT = P.atk === 'kick' ? 0.75 : 0.6; P.atkCd = 1.0 + r() * 0.9;
       this.stats.npcPunches++;
-      if (r() < 0.2) this.say(P, SAY.fight, 'angry');
+      if (r() < 0.3) this.say(P, pl.speed > 2.5 ? SAY.fightTaunt : SAY.fight, 'angry');
     } else P.body.play('guard', 0.2);
     return true;
   }
@@ -433,6 +441,7 @@ export class Life {
     P.slot && this.peds.leaveSlotNow?.(P);
     if (P.grp) { const G = P.grp; G.members = G.members.filter((m) => m !== P); P.grp = null; for (const M of G.members) if (M.grp === G) M.grp = null; }
     this.stats.runOver++;
+    this.ctx.onSfx?.('hit', P, 'car', false);
     const k = Math.min(3.5, 0.4 + v * 0.22);
     P.x += nx * k; P.z += nz * k;
     const q = this.ctx.col.pushOut(P.x, P.z, 0.3, P.y + 0.2, P.y + 1.5); P.x = q.x; P.z = q.z;
