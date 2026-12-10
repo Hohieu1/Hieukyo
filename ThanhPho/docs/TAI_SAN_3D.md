@@ -88,4 +88,4 @@ Trong game (`js/world/sampleBlock.js`): bờ bắc phố Trần Nguyên Hãn c�
 Ngõ bê tông, cột điện + dây võng, dây vào từng nhà, biển "NGÕ 18", xe máy đỗ (nhiều màu), ghế nhựa quán cơm/cà phê, chậu cây, thùng rác, cây xanh, cục nóng tường ngõ. Va chạm: tường bao + mái đứng được.
 Hiệu năng: vật liệu dùng chung theo tên, màu sơn trong màu đỉnh; thân nhà gộp cả khu (~40 lệnh vẽ), chi tiết nhỏ chia 4 cụm, chỉ hiện trong 75 m (45 m ở chất lượng thấp); chất lượng thấp bỏ normal/roughness map và bóng.
 Ảnh xem trước: `docs/nha_ong_10.jpg`, `docs/nha_pho_co_ngo.jpg`, `docs/nha_tap_the.jpg`, `docs/biet_thu_chung_cu.jpg` (số tam giác trên 3 ảnh đầu là trước khi tối ưu tường; số hiện tại ở `models/houses/houses.json`).
-Va chạm biệt thự/chung cư theo `body` (thân nhà) và `fence` (hàng rào) trong houses.json; vườn đi vào được qua cổng... (cổng khép, có va chạm cổng hở 3,4 m để đi vào sân).
+Va chạm biệt thự/chung cư theo `body` (thân nhà) và `fence` (hàng rào) trong houses.json; hàng rào chừa khoảng cổng 3,4 m nên người chơi đi vào sân vườn được.
