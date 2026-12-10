@@ -105,6 +105,64 @@ export function banhMiCart() {
   return g;
 }
 
+// thùng đá (thùng giữ lạnh nhựa: thân đỏ, nắp trắng, quai) — đặt cạnh chỗ người bán
+export function iceBox() {
+  mats();
+  if (!M.cooler) {
+    M.cooler = new THREE.MeshStandardMaterial({ color: 0xc8262b, roughness: 0.45 });
+    M.lid = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.4 });
+    M.ice = new THREE.MeshStandardMaterial({ color: 0xdff2fa, roughness: 0.08, metalness: 0.05, transparent: true, opacity: 0.85 });
+  }
+  const g = group([
+    [M.cooler, [box(0.5, 0.32, 0.34, 0, 0.16, 0)]],
+    [M.lid, [box(0.06, 0.03, 0.2, -0.265, 0.24, 0), box(0.06, 0.03, 0.2, 0.265, 0.24, 0)]],
+  ]);
+  // nắp hé mở (bản lề ở mép sau) để thấy đá bên trong
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.53, 0.05, 0.37).translate(0, 0.025, 0.185), M.lid);
+  lid.position.set(0, 0.32, -0.185); lid.rotation.x = -0.55; lid.castShadow = true; g.add(lid);
+  const ice = new THREE.Mesh(new THREE.DodecahedronGeometry(0.04, 0), M.ice);
+  for (let k = 0; k < 7; k++) {
+    const c = ice.clone(); c.position.set(-0.17 + (k % 4) * 0.11, 0.3, -0.06 + Math.floor(k / 4) * 0.11); c.rotation.set(k, k * 2, k * 3); g.add(c);
+  }
+  return g;
+}
+
+// ô che nắng to kiểu quán vỉa hè: cột + tán 8 múi sọc xanh-trắng
+let umbGeo;
+export function umbrella(R = 1.35) {
+  mats();
+  if (!umbGeo) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 8;
+    const g2 = c.getContext('2d');
+    for (let k = 0; k < 8; k++) { g2.fillStyle = k % 2 ? '#f4f1e6' : '#1f6fb8'; g2.fillRect(k * 32, 0, 32, 8); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    M.canvas = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, side: THREE.DoubleSide });
+    umbGeo = new THREE.ConeGeometry(R, 0.45, 8, 1, true).translate(0, 2.2, 0);
+  }
+  const g = group([[M.metal, [cyl(0.022, 0.022, 2.42, 0, 0, 0, 8), cyl(0.22, 0.26, 0.06, 0, 0, 0, 12)]]]);
+  const top = new THREE.Mesh(umbGeo, M.canvas); top.castShadow = true; g.add(top);
+  return g;
+}
+
+// cốc trà đá cầm tay (gắn vào xương cổ tay phải)
+let cupGeo;
+export function handCup() {
+  mats();
+  if (!cupGeo) {
+    cupGeo = {
+      glass: new THREE.CylinderGeometry(0.03, 0.025, 0.085, 10, 1, true),
+      tea: new THREE.CylinderGeometry(0.027, 0.023, 0.06, 10).translate(0, -0.012, 0),
+    };
+    M.cupGlass = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+  }
+  const g = new THREE.Group();
+  const tea = new THREE.Mesh(cupGeo.tea, M.tea), glass = new THREE.Mesh(cupGeo.glass, M.cupGlass);
+  glass.renderOrder = 2; tea.renderOrder = 1;
+  g.add(tea, glass);
+  g.name = 'hand_cup';
+  return g;
+}
+
 // biển "TRÀ ĐÁ" dựng cạnh quán
 export function teaSign() {
   mats();

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { pointAt } from './roadnet.js';
 import { lightState, lightLeft } from './signals.js';
 import { density } from './traffic.js';
-import { stool, teaTable, teaSign, banhMiCart, busShelter, phoneMount, zebra } from './streetprops.js';
+import { stool, teaTable, teaSign, iceBox, umbrella, handCup, banhMiCart, busShelter, phoneMount, zebra } from './streetprops.js';
 import { SEAT_H } from '../people/library.js';
 
 const _p = {};
@@ -23,6 +23,8 @@ const LINES = {
   driver_green: ['(đang xem ứng dụng đặt xe)', 'Chờ khách đặt cuốc thôi…'],
   driver_yellow: ['(đang xem ứng dụng đặt xe)', 'Có cuốc mới rồi!'],
 };
+
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 
 export class Pedestrians {
   constructor(ctx) {
@@ -85,6 +87,7 @@ export class Pedestrians {
   }
 
   removePed(P) {
+    this.dropCup(P);
     P.dead = true;
     if (P.slot) P.slot.ped = null;
     if (P.body) this.ctx.cast.release(P.body);
@@ -124,6 +127,10 @@ export class Pedestrians {
       if (!this.free(cx, cz)) [cx, cz] = P(0, 0.3);
       add(teaTable(), cx, cz, Math.atan2(base.dx, base.dz));
       const sg = teaSign(); const [sx, sz] = P(1.3, 1.4); add(sg, sx, sz, Math.atan2(-base.ox, -base.oz));
+      // ô che nắng giữa quán, thùng đá cạnh chỗ người bán
+      add(umbrella(), cx + out[0] * 0.15, cz + out[1] * 0.15, 0);
+      const ix = cx + along[0] * 0.45 + out[0] * 0.95, iz = cz + along[1] * 0.45 + out[1] * 0.95;
+      add(iceBox(), ix, iz, Math.atan2(cx - ix, cz - iz));
       const seats = [[-0.62, 0], [0.62, 0], [0, -0.55], [0.0, 0.55]];
       seats.forEach(([a, o], k) => {
         const x = cx + along[0] * a + out[0] * o, z = cz + along[1] * a + out[1] * o;
@@ -277,11 +284,39 @@ export class Pedestrians {
   enterSlot(P, sl) {
     P.mode = 'act'; P.slot = sl; P.x = sl.x; P.z = sl.z; P.yaw = sl.yaw;
     P.body.play(sl.clip, 0.3);
+    // ngồi uống trà: cầm cốc trà đá ở tay phải
+    if (sl.clip === 'sit_drink') this.giveCup(P);
     if (P.timer == null || P.timer <= 0) P.timer = sl.vendor ? 1e9 : 20 + this.ctx.rng() * 50;
   }
 
+  giveCup(P) {
+    if (P.cup) return;
+    const want = { wristR: 'w', 'wrist.R': 'w', 'finger3-2R': 'f', 'finger3-2.R': 'f', 'finger1-3R': 't', 'finger1-3.R': 't' };
+    const B = {};
+    P.body.root.traverse((o) => { if (o.isBone && want[o.name]) B[want[o.name]] = o; });
+    if (!B.w || !B.f || !B.t) return;
+    const c = handCup();
+    P.body.root.add(c);
+    P.cup = c; P.cupB = B;
+  }
+
+  // cốc nằm giữa ngón cái và ngón giữa đang nắm, luôn dựng đứng; nghiêng về phía miệng khi đưa lên uống
+  placeCup(P) {
+    const c = P.cup, B = P.cupB, root = P.body.root;
+    if (!c.visible) return;
+    const f = B.f.getWorldPosition(_v1), t = B.t.getWorldPosition(_v2), w = B.w.getWorldPosition(_v3);
+    f.add(t).multiplyScalar(0.5).lerp(w, 0.15);
+    root.worldToLocal(f);
+    c.position.copy(f);
+    const lift = Math.min(1, Math.max(0, (f.y - 0.55) / 0.35));   // 0 khi để trên đùi, 1 khi kề miệng
+    c.rotation.set(-0.9 * lift, 0, 0);
+  }
+
+  dropCup(P) { if (P.cup) { P.cup.removeFromParent(); P.cup = null; } }
+
   // rời điểm hoạt động: đi tới vỉa hè gần nhất rồi đi tiếp
   leaveSlot(P) {
+    this.dropCup(P);
     const b = this.sidewalkNear(P.x, P.z, 12);
     if (P.slot) P.slot.ped = null;
     P.slot = null;
@@ -436,6 +471,7 @@ export class Pedestrians {
       let dy = P.yaw - o.rotation.y; dy -= Math.round(dy / (Math.PI * 2)) * Math.PI * 2;
       o.rotation.y += dy * Math.min(1, dt * 8);
       P.body.update(dt, Math.hypot(P.x - camX, P.z - camZ), vis(P.x, P.z, 1.2));
+      if (P.cup) { P.cup.visible = P.body.root.visible && Math.hypot(P.x - camX, P.z - camZ) < 40; this.placeCup(P); }
     }
   }
 
