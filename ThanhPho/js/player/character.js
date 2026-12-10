@@ -20,6 +20,8 @@ export class Hero {
     // đế giày thấp hơn gốc ~2 cm: nâng nhẹ để không bị mặt đường / gạch lát che (trông như lún chân)
     this.model.position.y = 0.03;
     this.clips = {};
+    this.rest = new Map();     // tư thế nghỉ của xương (để nhận clip từ thư viện người dân)
+    this.model.traverse((o) => { if (o.isBone) this.rest.set(o.name, { q: o.quaternion.clone(), p: o.position.clone() }); });
     for (const c of gltf.animations) this.clips[c.name] = c;
     this.model.traverse((o) => {
       if (!o.isMesh) return;
@@ -42,6 +44,13 @@ export class Hero {
   }
 
   has(name) { return !!this.clips[name]; }
+
+  // thay một clip thân bằng bản khác (vd. dáng đi mềm của thư viện người dân)
+  adopt(clip) {
+    const old = this.actions[clip.name];
+    if (old) { old.stop(); this.mixer.uncacheAction(old.getClip()); delete this.actions[clip.name]; if (this.bodyName === clip.name) { this.body = null; this.bodyName = ''; } }
+    this.clips[clip.name] = clip;
+  }
 
   action(name) {
     let a = this.actions[name];

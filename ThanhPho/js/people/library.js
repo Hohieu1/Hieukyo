@@ -129,6 +129,16 @@ export class PeopleLibrary {
     return pr;
   }
 
+  // clip của thư viện chuyển sang một mô hình khác cùng bộ xương MakeHuman (vd. nhân vật chính)
+  // rest: Map tên xương -> { q, p } tư thế nghỉ của mô hình đích (chụp lúc vừa nạp, trước khi chạy hoạt ảnh)
+  clipFor(rest, name, gender = 'M') {
+    const src = this.anim[gender];
+    const c = src && src.clips.find((x) => x.name === name);
+    if (!c) return null;
+    if (!rest.has('root')) return null;
+    return retarget(c, src, rest, rest.get('root').p.y / src.hip, SEATED.has(name));
+  }
+
   async spawn(id) {
     const T = await this.template(id);
     return new PersonBody(T);

@@ -220,36 +220,75 @@ def write_action(R, name, nframes, fn, loop=True, bones=None):
 
 # ------------------------------------------------------------------ đi bộ
 def walk_pose(R, t, run=False):
+    if not run:
+        return soft_walk_pose(R, t)
     p = 2 * math.pi * t
-    P = base_pose(R, {}, arm_out=9 if not run else 12, elbow=16 if not run else 80)
-    A = 40 if run else 24          # biên độ đùi
+    P = base_pose(R, {}, arm_out=12, elbow=80)
+    A = 40          # biên độ đùi
     for s in 'LR':
         ph = p if s == 'L' else p + math.pi
-        th = A * math.sin(ph) + (8 if run else 2)
+        th = A * math.sin(ph) + 8
         P[f'upperleg01.{s}'] = R.bend(f'upperleg01.{s}', th, FWD)
-        if run: kn = 18 + 95 * bump(ph, -0.35, 1.0) + 22 * bump(ph, math.pi - 0.2, 0.55)
-        else: kn = 5 + 52 * bump(ph, -0.25, 0.75) + 12 * bump(ph, math.pi - 0.1, 0.6)
+        kn = 18 + 95 * bump(ph, -0.35, 1.0) + 22 * bump(ph, math.pi - 0.2, 0.55)
         P[f'lowerleg01.{s}'] = R.bend(f'lowerleg01.{s}', kn, BACK)
-        ft = (-12 if run else -9) * bump(ph, math.pi / 2, 0.5) + (28 if run else 18) * bump(ph, 3 * math.pi / 2 + 0.25, 0.45)
+        ft = -12 * bump(ph, math.pi / 2, 0.5) + 28 * bump(ph, 3 * math.pi / 2 + 0.25, 0.45)
         P[f'foot.{s}'] = R.bend(f'foot.{s}', ft, DOWN)
         P[f'toe1-1.{s}'] = R.curl(f'toe1-1.{s}', -18 * bump(ph, 3 * math.pi / 2 + 0.3, 0.4))
-        # tay đánh ngược chân
-        sw = (-1) * (40 if run else 17) * math.sin(ph)
+        sw = -40 * math.sin(ph)
         sg = 1 if s == 'L' else -1
-        tgt = Vector((sg * math.sin((12 if run else 9) * D2R), -0.06, -1)).normalized()
+        tgt = Vector((sg * math.sin(12 * D2R), -0.06, -1)).normalized()
         P[f'upperarm01.{s}'] = R.about(LEFT, -sw) @ R.aim(f'upperarm01.{s}', tgt)
-        el = (78 + 22 * max(0, -math.sin(ph))) if run else (14 + 16 * max(0, -math.sin(ph)))
+        el = 78 + 22 * max(0, -math.sin(ph))
         P[f'lowerarm01.{s}'] = R.bend(f'lowerarm01.{s}', el, FWD)
-        if run: fingers(R, P, s, 45, 25)
-    lean = 11 if run else 3.5
+        fingers(R, P, s, 45, 25)
+    lean = 11
     P['spine05'] = R.bend('spine05', lean * 0.5, FWD)
-    P['spine03'] = R.about(UP, (8 if run else 5) * math.sin(p)) @ R.bend('spine03', lean * 0.5, FWD)
-    P['spine01'] = R.about(UP, (6 if run else 3) * math.sin(p))
-    P['root'] = R.about(UP, -(9 if run else 6) * math.sin(p)) @ R.about(BACK, (3 if run else 2.5) * math.sin(2 * p + 0.3))
-    P['neck01'] = R.about(UP, -(4 if run else 2.5) * math.sin(p)) @ R.bend('neck01', -lean * 0.6, FWD)
+    P['spine03'] = R.about(UP, 8 * math.sin(p)) @ R.bend('spine03', lean * 0.5, FWD)
+    P['spine01'] = R.about(UP, 6 * math.sin(p))
+    P['root'] = R.about(UP, -9 * math.sin(p)) @ R.about(BACK, 3 * math.sin(2 * p + 0.3))
+    P['neck01'] = R.about(UP, -4 * math.sin(p)) @ R.bend('neck01', -lean * 0.6, FWD)
     P['head'] = R.bend('head', 2 * math.sin(2 * p), FWD)
-    bob = (0.035 * math.cos(2 * p) - 0.045) if run else (0.014 * math.cos(2 * p) - 0.012)
-    sway = (0.012 if run else 0.018) * math.sin(p)
+    bob = 0.035 * math.cos(2 * p) - 0.045
+    return P, (0.012 * math.sin(p), 0, bob)
+
+
+def soft_walk_pose(R, t, A=25, arm=24, pace=1.0):
+    """Đi bộ mềm: gót chạm đất rồi lăn bàn chân, gối chùng nhẹ khi đỡ người, hông xoay + hạ bên chân nhấc,
+    ngực xoay ngược hông, đầu giữ thẳng hướng nhìn, tay đung đưa trễ pha so với vai, khuỷu chùng thêm khi đưa tay ra trước."""
+    p = 2 * math.pi * t
+    P = base_pose(R, {}, arm_out=7, elbow=16, relax=1.1)
+    for s in 'LR':
+        sg = 1 if s == 'L' else -1
+        ph = p if s == 'L' else p + math.pi
+        th = A * math.sin(ph) + 3
+        P[f'upperleg01.{s}'] = R.about(BACK, sg * 1.5 * math.sin(2 * p + 0.3)) @ R.bend(f'upperleg01.{s}', th, FWD)
+        # gối: chùng 14° khi tiếp đất (đỡ người), gập 58° lúc nhấc chân bước qua
+        kn = 4 + 58 * bump(ph, -0.3, 0.72) + 14 * bump(ph, math.pi / 2 + 0.45, 0.42) + 6 * bump(ph, math.pi - 0.1, 0.6)
+        P[f'lowerleg01.{s}'] = R.bend(f'lowerleg01.{s}', kn, BACK)
+        # cổ chân: gót chạm (mũi hếch), lăn bàn, đẩy mũi khi rời đất, nhấc mũi khi đưa chân
+        ft = (-11 * bump(ph, math.pi / 2 - 0.05, 0.38) + 5 * bump(ph, math.pi * 0.85, 0.4)
+              + 21 * bump(ph, 3 * math.pi / 2 + 0.3, 0.42) - 7 * bump(ph, 0.25, 0.5))
+        P[f'foot.{s}'] = R.bend(f'foot.{s}', ft, DOWN)
+        P[f'toe1-1.{s}'] = R.curl(f'toe1-1.{s}', -22 * bump(ph, 3 * math.pi / 2 + 0.2, 0.38))
+        # tay: đung đưa ngược chân, trễ ~0,35 rad (con lắc), ra trước nhiều hơn ra sau
+        q = ph - 0.35
+        sw = -arm * math.sin(q) - 3
+        tgt = Vector((sg * math.sin(8 * D2R), -0.04, -1)).normalized()
+        P[f'upperarm01.{s}'] = R.about(LEFT, -sw) @ R.aim(f'upperarm01.{s}', tgt)
+        fwd = max(0, -math.sin(q - 0.25))
+        P[f'lowerarm01.{s}'] = R.bend(f'lowerarm01.{s}', 16 + 26 * fwd ** 1.3, FWD)
+        P[f'wrist.{s}'] = R.bend(f'wrist.{s}', 6 + 8 * math.sin(q - 0.6), Vector((-sg, -0.3, 0)))
+        P[f'clavicle.{s}'] = R.bend(f'clavicle.{s}', 4 + 1.5 * math.cos(2 * p), DOWN)
+    # thân: hông xoay theo chân, ngực xoay ngược, đầu bù lại để mắt nhìn thẳng
+    P['root'] = R.about(UP, -7 * math.sin(p)) @ R.about(BACK, 3.2 * math.sin(2 * p + 0.35))
+    P['spine05'] = R.about(BACK, -1.6 * math.sin(2 * p + 0.35)) @ R.bend('spine05', 2, FWD)
+    P['spine04'] = R.about(UP, 2.5 * math.sin(p)) @ R.about(BACK, -1.2 * math.sin(2 * p + 0.5))
+    P['spine03'] = R.about(UP, 3.5 * math.sin(p - 0.1)) @ R.bend('spine03', 1.5 + 0.8 * math.cos(2 * p), FWD)
+    P['spine01'] = R.about(UP, 3 * math.sin(p - 0.15))
+    P['neck01'] = R.about(UP, -1.5 * math.sin(p)) @ R.about(BACK, -1.0 * math.sin(2 * p + 0.6)) @ R.bend('neck01', -2.5, FWD)
+    P['head'] = R.about(UP, -0.5 * math.sin(p)) @ R.bend('head', 1.2 * math.cos(2 * p + 0.9), FWD)
+    bob = 0.017 * math.cos(2 * p - 0.25) - 0.013
+    sway = 0.021 * math.sin(p - 0.2)
     return P, (sway, 0, bob)
 
 

@@ -90,6 +90,8 @@ export class Game {
         say: (t) => this.hud.toast(t, 3.5), base: globalThis.PEOPLE_BASE ?? new URL('../', import.meta.url).href,
       }).init();
       await this.pop.prepare(SPAWN.x, SPAWN.z);
+      // nhân vật chính đi bằng dáng đi mềm (gót chạm, tay đung đưa trễ pha, hông xoay) của thư viện người dân
+      for (const n of ['walk']) { const c = this.pop.lib.clipFor(this.hero.rest, n, 'M'); if (c) this.hero.adopt(c); }
     } catch (e) { console.warn('không nạp được dân cư / giao thông', e); this.pop = null; }
     // khu phố mẫu: nhà ống, phố cổ, tập thể, cửa hàng, ngõ (mô hình Blender)
     try {
