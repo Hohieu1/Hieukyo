@@ -28,10 +28,13 @@ export class FollowCam {
     this.yaw += look.x;
     this.pitch = THREE.MathUtils.clamp(this.pitch + look.y, this.fp ? -1.3 : -1.05, this.fp ? 1.2 : 0.45);
     // đang chạy và không xoay camera >1,2 s: camera từ từ quay về sau lưng
-    if (!this.fp && this.idleLook > 1.2 && ctrl.speed > 1.5) {
+    // đang lái xe: camera bám sau xe nhanh hơn (sau 0,5 s không xoay tay), như game lái xe
+    const driving = ctrl.state === 'drive';
+    if (!this.fp && this.idleLook > (driving ? 0.5 : 1.2) && ctrl.speed > (driving ? 0.8 : 1.5)) {
       const behind = ctrl.yaw + Math.PI;
       let d = behind - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.yaw += d * Math.min(1, dt * 1.2 * Math.min(1, ctrl.speed / 4));
+      const rate = driving ? 3.2 * Math.min(1, ctrl.speed / 3) : 1.6 * Math.min(1, ctrl.speed / 4);
+      this.yaw += d * Math.min(1, dt * rate);
     }
     this.dist += (this.goalDist - this.dist) * Math.min(1, dt * 8);
     const p = ctrl.pos;

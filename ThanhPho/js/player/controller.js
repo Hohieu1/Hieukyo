@@ -117,8 +117,8 @@ export class Controller {
     const acc = this.grounded ? P.accel : P.airAccel;
     const tvx = dx * target, tvz = dz * target;
     const k = Math.min(1, acc * dt / Math.max(1, Math.hypot(tvx - this.vel.x, tvz - this.vel.z)));
-    this.vel.x += (tvx - this.vel.x) * (this.grounded ? Math.min(1, acc * dt * 0.6) : k);
-    this.vel.z += (tvz - this.vel.z) * (this.grounded ? Math.min(1, acc * dt * 0.6) : k);
+    this.vel.x += (tvx - this.vel.x) * (this.grounded ? Math.min(1, acc * dt * 0.85) : k);
+    this.vel.z += (tvz - this.vel.z) * (this.grounded ? Math.min(1, acc * dt * 0.85) : k);
     if (mag > 0.05) this.yaw += wrap(Math.atan2(dx, dz) - this.yaw) * Math.min(1, P.turnRate * dt);
 
     // ---- nhảy / leo

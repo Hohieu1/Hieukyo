@@ -251,64 +251,38 @@ export class Driving {
     if (V.v > vmax) V.v = Math.max(vmax, V.v - 4 * dt);
     if (hb) { V.v -= Math.sign(V.v) * Math.min(Math.abs(V.v), 7.5 * dt); braking = true; }
     this.braking = braking || (thr < -0.05 && V.v > 0.3);
-    // lái: góc lái nhỏ dần khi chạy nhanh
-    const goal = -st * S.steer / (1 + Math.abs(V.v) * 0.055);
-    V.steer += (goal - V.steer) * Math.min(1, dt * 7);
-    const yr = V.v / S.wb * Math.tan(V.steer) * (hb && Math.abs(V.v) > 4 ? 1.5 : 1);
-    V.yaw = wrap(V.yaw + yr * dt);
+    // lái: phím trái/phải tăng dần và tự trả lái mượt; góc lái nhỏ dần khi chạy nhanh
+    const stK = st !== 0 && Math.sign(st) === Math.sign(this.stIn || 0) ? 5 : 9;
+    this.stIn = (this.stIn || 0) + (st - (this.stIn || 0)) * Math.min(1, dt * stK);
+    const goal = -this.stIn * S.steer / (1 + Math.abs(V.v) * 0.04);
+    V.steer += (goal - V.steer) * Math.min(1, dt * 8);
+    let yr = V.v / S.wb * Math.tan(V.steer);
+    // giới hạn tốc độ quay theo gia tốc ngang (chạy nhanh không quay giật), phanh tay thì quay gắt hơn
+    const yrMax = Math.max(V.kind === 'moto' ? 1.35 : 1.0, (V.kind === 'moto' ? 11 : 12) / Math.max(1, Math.abs(V.v))) * (hb && Math.abs(V.v) > 4 ? 1.6 : 1);
+    yr = Math.max(-yrMax, Math.min(yrMax, yr * (hb && Math.abs(V.v) > 4 ? 1.5 : 1)));
+    this.yr = yr;
     if (V.kind === 'moto') V.lean += (Math.max(-0.42, Math.min(0.42, -yr * V.v * 0.06)) - V.lean) * Math.min(1, dt * 5);
-    const hx = Math.sin(V.yaw), hz = Math.cos(V.yaw);
     const ox = V.x, oz = V.z;
-    V.x += hx * V.v * dt; V.z += hz * V.v * dt;
+    // chia nhỏ bước khi chạy nhanh để không xuyên qua xe / tường
+    const n = Math.max(1, Math.ceil(Math.abs(V.v) * dt / 0.35));
+    const T = g.pop?.traffic;
+    const others = T ? (g.police ? T.list.concat(g.police.vehicles()) : T.list) : [];
+    const near = others.filter((O) => !O.loading && O !== V && (O.x - V.x) ** 2 + (O.z - V.z) ** 2 < 400);
+    for (let k = 0; k < n; k++) {
+      V.yaw = wrap(V.yaw + yr * dt / n);
+      const hx = Math.sin(V.yaw), hz = Math.cos(V.yaw);
+      V.x += hx * V.v * dt / n; V.z += hz * V.v * dt / n;
+      this.collideWalls(V, hx, hz);
+      this.collideCars(V, near, T);
+    }
     // xăng
     const m = Math.hypot(V.x - ox, V.z - oz);
     this.stats.km += m / 1000;
     if (!dead) V.fuel = Math.max(0, V.fuel - m / 1000 * S.use * (V.name === 'moto_escooter' ? 0.6 : 1) - (Math.abs(thr) > 0 ? 0.00002 : 0));
     if (dry && !this.warnedDry) { this.warnedDry = true; g.hud.toast(V.name === 'moto_escooter' ? 'Xe hết pin!' : 'Hết xăng! Dắt xe tới cây xăng hoặc đổ xăng', 3); }
     if (!dry) this.warnedDry = false;
-    // va chạm tường / cột / cây: các vòng tròn dọc thân xe
+    const hx = Math.sin(V.yaw), hz = Math.cos(V.yaw);
     const circ = this.circles(V);
-    let hitN = null, fx = 0, fz = 0;
-    for (const [a, r] of circ) {
-      const cx = V.x + hx * a, cz = V.z + hz * a;
-      const q = col.pushOut(cx, cz, r, V.y + 0.3, V.y + 1.3);
-      const dx = q.x - cx, dz = q.z - cz;
-      if (dx * dx + dz * dz > 1e-6) { if (Math.abs(dx) > Math.abs(fx)) fx = dx; if (Math.abs(dz) > Math.abs(fz)) fz = dz; hitN = [q.nx, q.nz]; }
-    }
-    if (hitN) {
-      V.x += fx; V.z += fz;
-      const vn = V.v * (hx * hitN[0] + hz * hitN[1]);
-      this.impact(-vn, 'wall');
-      if (-vn > 0.5) V.v *= 0.35 + 0.5 * (1 - Math.min(1, -vn / Math.max(1, Math.abs(V.v))));
-    }
-    // va chạm xe AI
-    const T = g.pop?.traffic;
-    const others = T ? (g.police ? T.list.concat(g.police.vehicles()) : T.list) : [];
-    for (const O of others) {
-      if (O.loading || O === V) continue;
-      const rx = O.x - V.x, rz = O.z - V.z;
-      if (rx * rx + rz * rz > 64) continue;
-      for (const [a, r] of circ) {
-        const p = { x: V.x + hx * a, z: V.z + hz * a }, x0 = p.x, z0 = p.z;
-        boxPush(p, O, r);
-        const dx = p.x - x0, dz = p.z - z0, d = Math.hypot(dx, dz);
-        if (d < 1e-4) continue;
-        V.x += dx; V.z += dz;
-        O.v = Math.min(O.v, 0.5);          // xe AI chạm xe mình thì đứng lại, không ủi tiếp
-        const nx = dx / d, nz = dz / d;
-        const rel = -(V.v * (hx * nx + hz * nz) - (O.v || 0) * ((O.hx || 0) * nx + (O.hz || 0) * nz));
-        if (rel > 2 && (O.hitCd || 0) < this.sigT) {
-          O.hitCd = this.sigT + 1.5;
-          this.stats.carHits++;
-          O.v *= 0.2; O.stuck = (O.stuck || 0);
-          T.horns.push({ x: O.x, z: O.z, kind: O.kind, beeps: 3, long: true });
-          if (O.riders?.length && rel > 6 && O.kind === 'moto') this.knockRiders(O);
-        }
-        this.impact(rel, 'car');
-        if (rel > 0.5) V.v *= 0.5;
-        break;
-      }
-    }
     // người: tốc độ thấp thì đẩy ra, nhanh thì húc ngã
     const peds = g.pop?.peds;
     if (peds) for (const P of peds.list) {
@@ -337,6 +311,49 @@ export class Driving {
     const gy = col.groundAt(V.x, V.z, 0.3, V.y + 0.35, 0).y;
     V.y += (gy - V.y) * Math.min(1, dt * 12);
     this.hb = Math.max(0, this.hb - dt);
+  }
+
+  // tường / cột / cây: các vòng tròn dọc thân xe
+  collideWalls(V, hx, hz) {
+    const col = this.g.col;
+    let hitN = null, fx = 0, fz = 0;
+    for (const [a, r] of this.circles(V)) {
+      const cx = V.x + hx * a, cz = V.z + hz * a;
+      const q = col.pushOut(cx, cz, r, V.y + 0.3, V.y + 1.3);
+      const dx = q.x - cx, dz = q.z - cz;
+      if (dx * dx + dz * dz > 1e-6) { if (Math.abs(dx) > Math.abs(fx)) fx = dx; if (Math.abs(dz) > Math.abs(fz)) fz = dz; hitN = [q.nx, q.nz]; }
+    }
+    if (!hitN) return;
+    V.x += fx; V.z += fz;
+    const vn = V.v * (hx * hitN[0] + hz * hitN[1]);
+    this.impact(-vn, 'wall');
+    if (-vn > 0.5) V.v *= 0.35 + 0.5 * (1 - Math.min(1, -vn / Math.max(1, Math.abs(V.v))));
+  }
+
+  // xe khác: hai hình hộp xoay (SAT) — đẩy xe mình ra hẳn, triệt tiêu phần vận tốc lao vào
+  collideCars(V, list, T) {
+    for (const O of list) {
+      if (O.state === 'wreck' && !O.obj?.parent) continue;
+      const m = obbMTV(V, O);
+      if (!m) continue;
+      V.x += m.x; V.z += m.z;
+      const d = Math.hypot(m.x, m.z) || 1, nx = m.x / d, nz = m.z / d;
+      const hx = Math.sin(V.yaw), hz = Math.cos(V.yaw);
+      const ohx = O.hx ?? Math.sin(O.yaw || 0), ohz = O.hz ?? Math.cos(O.yaw || 0);
+      const into = -(V.v * (hx * nx + hz * nz)) + (O.v || 0) * (ohx * nx + ohz * nz);
+      O.v = Math.min(O.v || 0, 0.5);          // xe AI chạm xe mình thì đứng lại, không ủi tiếp
+      if (into > 2 && (O.hitCd || 0) < this.sigT) {
+        O.hitCd = this.sigT + 1.5;
+        this.stats.carHits++;
+        O.v *= 0.2;
+        T?.horns.push({ x: O.x, z: O.z, kind: O.kind, beeps: 3, long: true });
+        if (O.riders?.length && into > 6 && O.kind === 'moto') this.knockRiders(O);
+      }
+      this.impact(into, 'car');
+      // đâm trực diện: mất gần hết tốc; quệt sườn: chỉ chậm lại
+      const head = Math.abs(hx * nx + hz * nz);
+      if (V.v * (hx * nx + hz * nz) < 0) V.v *= head > 0.6 ? 0.15 : 0.85;
+    }
   }
 
   circles(V) {
@@ -531,6 +548,26 @@ function boxDist(x, z, V) {
 }
 
 // đẩy hình tròn (pos, r) ra khỏi hộp xoay của xe V
+// độ lấn nhỏ nhất giữa hai hình hộp xoay A, B (mặt phẳng XZ); trả vectơ đẩy A ra khỏi B hoặc null
+function obbMTV(A, B) {
+  const af = [Math.sin(A.yaw), Math.cos(A.yaw)];
+  let bfx = B.hx ?? Math.sin(B.yaw || 0), bfz = B.hz ?? Math.cos(B.yaw || 0);
+  const bl = Math.hypot(bfx, bfz) || 1; bfx /= bl; bfz /= bl;
+  const bf = [bfx, bfz];
+  const axes = [af, [-af[1], af[0]], bf, [-bf[1], bf[0]]];
+  const al = A.len / 2, aw = A.hw, bL = B.len / 2, bw = B.hw;
+  const cx = B.x - A.x, cz = B.z - A.z;
+  let best = 1e9, bx = 0, bz = 0;
+  for (const [x, z] of axes) {
+    const ra = al * Math.abs(af[0] * x + af[1] * z) + aw * Math.abs(-af[1] * x + af[0] * z);
+    const rb = bL * Math.abs(bf[0] * x + bf[1] * z) + bw * Math.abs(-bf[1] * x + bf[0] * z);
+    const d = cx * x + cz * z, o = ra + rb - Math.abs(d);
+    if (o <= 0) return null;
+    if (o < best) { best = o; const sg = d > 0 ? -1 : 1; bx = x * sg; bz = z * sg; }
+  }
+  return { x: bx * (best + 0.01), z: bz * (best + 0.01) };
+}
+
 function boxPush(pos, V, r) {
   let fx = V.hx ?? Math.sin(V.yaw), fz = V.hz ?? Math.cos(V.yaw);
   const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
