@@ -5,7 +5,7 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../.." && pwd)
 WORK=${WORK:-/tmp/people}; mkdir -p "$WORK/raw" "$ROOT/models/people" "$ROOT/textures/people"
 python3 "$HERE/roster.py"
-[ -n "$SKIP_TEX" ] || { CB_WORK="$WORK/tex" "$PY" "$HERE/ptex.py" "$HERE/roster.json" "$ROOT/textures/people"; python3 "$HERE/skin_vn.py" "$ROOT" people; }   # da người Việt
+[ -n "$SKIP_TEX" ] || { CB_WORK="$WORK/tex" "$PY" "$HERE/ptex.py" "$HERE/roster.json" "$ROOT/textures/people"; python3 "$HERE/skin_vn.py" "$ROOT" people && python3 "$HERE/face_fix.py" "$ROOT"; }   # da người Việt
 [ -n "$SKIP_ANIM" ] || { CB_WORK="$WORK/anim" "$PY" "$HERE/panims.py" "$HERE/roster.json" "$WORK/raw"
   for g in m f; do "$GLTFPACK" -i "$WORK/raw/people_anims_$g.glb" -o "$ROOT/models/people/people_anims_$g.glb" -kn -cc -af 30; done; }
 IDS=$(python3 -c "import json;print(' '.join(p['id'] for p in json.load(open('$HERE/roster.json'))))")
