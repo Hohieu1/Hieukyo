@@ -11,6 +11,7 @@ import { lightState, lightLeft } from './signals.js';
 import { density } from './traffic.js';
 import { stool, teaTable, teaSign, iceBox, umbrella, handCup, banhMiCart, busShelter, phoneMount, zebra } from './streetprops.js';
 import { SEAT_H } from '../people/library.js';
+import { Life, ACT } from './life.js';
 
 const _p = {};
 const DRIVER = {
@@ -38,6 +39,8 @@ export class Pedestrians {
     this.stats = { boarded: 0, alighted: 0, crossed: 0, pickups: 0 };
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
+    this.hour = 9;
+    this.life = new Life(this);
   }
 
   // ------------------------------------------------------------ tạo người
@@ -75,12 +78,30 @@ export class Pedestrians {
       if (!near && view(_p.x, _p.z) && Math.hypot(_p.x - px, _p.z - pz) < 100) continue;
       const P = { mode: 'walk', W, s, dirW: rng() < 0.5 ? 1 : -1, off: 0.2 + rng() * 0.5, adj: 0, x: _p.x, z: _p.z, y: 0.15, yaw: 0, v: 0, loading: true };
       this.list.push(P);
-      const b = await this.makeBody({});
+      // ai ra phố lúc này: theo lịch sinh hoạt của từng nhóm người
+      const cat = this.life.pickCat(this.hour);
+      const b = await this.makeBody({ cat });
       if (!b || P.dead) { if (b) this.ctx.cast.release(b); P.dead = true; return null; }
       P.body = b; this.walkStyle(P);
+      this.life.assign(P, this.hour);
       b.play(P.clip, 0, P.speed / 1.3);
       this.group.add(b.root);
       P.loading = false;
+      // đi cùng bạn bè / người nhà (1–2 người cùng lứa)
+      if (rng() < (ACT[P.act]?.group || 0) && this.list.length < 40) {
+        const n = rng() < 0.6 ? 1 : 2, mem = [];
+        const same = P.cat === 'cao_tuoi' ? ['cao_tuoi', 'trung_nien'] : P.cat === 'hoc_sinh' ? ['hoc_sinh'] : [P.cat, 'thanh_nien', 'nguoi_lon', 'tu_do'];
+        for (let k = 0; k < n; k++) {
+          const Q = { mode: 'follow', x: P.x + (k ? -0.7 : 0.7), z: P.z, y: 0.15, yaw: 0, v: 0, loading: true, off: P.off, adj: 0 };
+          this.list.push(Q);
+          const bq = await this.makeBody({ cat: same, not: P.body.id });
+          if (!bq || Q.dead || P.dead) { if (bq) this.ctx.cast.release(bq); Q.dead = true; continue; }
+          Q.body = bq; this.walkStyle(Q); this.life.assign(Q, this.hour); Q.act = P.act;
+          bq.play(Q.clip, 0, Q.speed / 1.3); this.group.add(bq.root);
+          Q.loading = false; mem.push(Q);
+        }
+        if (mem.length && !P.dead) this.life.makeGroup(P, mem);
+      }
       return P;
     }
     return null;
@@ -334,7 +355,7 @@ export class Pedestrians {
 
   // lấp chỗ trống ở điểm hoạt động bằng người mới (khi người chơi chưa nhìn tới) hoặc người đi ngang
   async fillSlot(S, sl, viewFn) {
-    const P = { mode: 'act', slot: sl, spot: S, x: sl.x, z: sl.z, y: 0, yaw: sl.yaw, loading: true, timer: sl.vendor ? 1e9 : 20 + this.ctx.rng() * 50 };
+    const P = { mode: 'act', slot: sl, spot: S, x: sl.x, z: sl.z, y: 0, yaw: sl.yaw, loading: true, off: 0.2 + this.ctx.rng() * 0.5, adj: 0, timer: sl.vendor ? 1e9 : 20 + this.ctx.rng() * 50 };
     sl.ped = P;
     this.list.push(P);
     const f = sl.vendor ? { cat: 'ban_hang' } : sl.seat === 0.27 ? { notCat: ['hoc_sinh'] } : {};
@@ -380,6 +401,13 @@ export class Pedestrians {
   dropCup(P) { if (P.cup) { P.cup.removeFromParent(); P.cup = null; } }
 
   // rời điểm hoạt động: đi tới vỉa hè gần nhất rồi đi tiếp
+  // bị gián đoạn khi đang ngồi / đứng ở điểm hoạt động (ẩu đả, bị va)
+  leaveSlotNow(P) {
+    this.dropCup(P);
+    if (P.slot) P.slot.ped = null;
+    P.slot = null; P.join = null;
+  }
+
   leaveSlot(P) {
     this.dropCup(P);
     const b = this.sidewalkNear(P.x, P.z, 12);
@@ -475,8 +503,10 @@ export class Pedestrians {
   }
 
   // ------------------------------------------------------------ cập nhật
-  update(dt, { px, pz, hour, view, vis, camX, camZ, vehicles }) {
+  update(dt, { px, pz, hour, view, vis, camX, camZ, vehicles, pspeed = 0 }) {
     this.t += dt;
+    this.hour = hour;
+    Object.assign(this.life.player, { x: px, z: pz, speed: pspeed });
     const { rng, net } = this.ctx;
     const first = this.t < 4;
     // điểm hoạt động
@@ -538,6 +568,7 @@ export class Pedestrians {
       P.body.update(dt, Math.hypot(P.x - camX, P.z - camZ), vis(P.x, P.z, 1.2));
       if (P.cup) { P.cup.visible = P.body.root.visible && Math.hypot(P.x - camX, P.z - camZ) < 40; this.placeCup(P); }
     }
+    this.life.bub.update(dt, camX, camZ);
   }
 
   // xin sang đường được chưa
@@ -568,6 +599,7 @@ export class Pedestrians {
 
   step(P, dt, vehicles) {
     const { rng, col } = this.ctx;
+    if (this.life.control(P, dt)) return;
     if (P.mode === 'act' || P.mode === 'talk') {
       P.timer -= dt;
       if (P.timer <= 0) {
@@ -596,6 +628,9 @@ export class Pedestrians {
     let tx, tz;
     if (P.mode === 'walk') {
       const W = P.W;
+      // người vừa rời quán / xuống xe buýt chưa có độ lệch đi trên vỉa hè (tránh NaN vị trí)
+      if (!(P.adj >= 0)) P.adj = 0;
+      if (P.off == null) P.off = 0.2 + rng() * 0.5;
       // tránh người phía trước: lệch sang phải và chậm lại
       let slow = 1;
       for (const Q of this.list) {
@@ -606,8 +641,14 @@ export class Pedestrians {
         const fd = rx * fx + rz * fz, ld = -rx * fz + rz * fx;
         if (fd > 0 && fd < 1.6 && Math.abs(ld) < 0.6) { P.adj = Math.min(0.9, P.adj + dt * 1.5); if (fd < 0.7) slow = 0.3; }
       }
+      // người chơi đứng chắn phía trước: lách sang
+      { const pl = this.life.player, rx = pl.x - P.x, rz = pl.z - P.z;
+        if (Math.abs(rx) < 2 && Math.abs(rz) < 2) {
+          const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), fd = rx * fx + rz * fz, ld = -rx * fz + rz * fx;
+          if (fd > 0 && fd < 1.8 && Math.abs(ld) < 0.7) { P.adj = Math.min(1.1, P.adj + dt * 2); if (fd < 0.8) slow = 0.2; }
+        } }
       P.adj = Math.max(0, P.adj - dt * 0.4);
-      const v = P.speed * slow;
+      const v = P.speed * slow * (P.pace || 1);
       P.s += v * dt * P.dirW;
       const atEnd = P.dirW > 0 ? P.s >= W.len : P.s <= 0;
       if (atEnd) { this.chooseLink(P); return; }
@@ -656,9 +697,10 @@ export class Pedestrians {
     P.mode = 'walk';
   }
 
-  maybeJoin(P) {
+  maybeJoin(P, force) {
     const { rng } = this.ctx;
-    if (rng() > 0.35) return;
+    if (rng() > (force ?? ACT[P.act]?.join ?? 0.35)) return;
+    if (P.grp && P.grp.leader !== P) return;
     for (const S of this.spots) {
       if (S.type === 'driver' || S.dead) continue;
       for (const sl of S.slots) {
@@ -697,7 +739,7 @@ export class Pedestrians {
   obstacles(out) {
     for (const P of this.list) {
       if (P.loading || P.dead) continue;
-      if (P.crossing || P.board || (P.mode === 'path' && P.y < 0.1)) out.push({ x: P.x, z: P.z, r: 0.45, hx: Math.sin(P.yaw), hz: Math.cos(P.yaw), v: 0 });
+      if (P.crossing || P.board || ((P.mode === 'path' || P.mode === 'flee' || P.mode === 'follow' || P.mode === 'down') && P.y < 0.1)) out.push({ x: P.x, z: P.z, r: 0.45, hx: Math.sin(P.yaw), hz: Math.cos(P.yaw), v: 0 });
     }
     return out;
   }

@@ -177,6 +177,8 @@ export class Game {
       this.hud.toast('Bạn được đưa đi cấp cứu và hồi phục', 3);
     });
     this.bus.on('hurt', ({ amount, why }) => { if (why === 'fall' && amount > 5) this.hud.toast('Ngã đau! −' + Math.round(amount) + ' máu', 1.6); });
+    // đòn đánh của người chơi: NPC trúng đòn / người xung quanh phản ứng
+    this.bus.on('strike', (e) => this.pop?.peds.life.strike(e));
     this.bus.on('died', () => this.hud.toast('Bất tỉnh…', 3));
     this.bus.on('skill', ({ name, level }) => this.hud.toast(`Kỹ năng ${name} tăng lên ${level}`, 2.5));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.started) { this.save(true); this.openMenu(); } });
@@ -270,7 +272,7 @@ export class Game {
       if (n >= 6) this.acc = 0;
       if (this.cam.fp && this.ctrl.state === 'move' && this.ctrl.speed < 0.2) this.ctrl.yaw = this.cam.facingYaw, this.ctrl.apply();
       if (this.pop) {
-        this.pop.update(dt, { px: this.ctrl.pos.x, pz: this.ctrl.pos.z, hour: this.sky.hour, camera: this.camera });
+        this.pop.update(dt, { px: this.ctrl.pos.x, pz: this.ctrl.pos.z, hour: this.sky.hour, camera: this.camera, pspeed: this.ctrl.speed });
         // không đi xuyên qua xe
         const bx = this.ctrl.pos.x, bz = this.ctrl.pos.z;
         this.pop.traffic.pushOut(this.ctrl.pos, 0.35);

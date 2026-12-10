@@ -8,8 +8,10 @@ import { clone as skClone } from '../../lib/addons/utils/SkeletonUtils.js';
 let BASE = '';
 const url = (p) => (globalThis.ASSET_URLS && globalThis.ASSET_URLS[p]) || BASE + p;
 // clip ngồi: toạ độ dọc của gốc là tuyệt đối (mông chạm ghế/yên cao cố định)
-export const SEATED = new Set(['sit_stool', 'sit_drink', 'sit_chair', 'ride', 'ride_pass', 'bike_phone', 'bike_rest']);
-export const SEAT_H = { sit_stool: 0.27, sit_drink: 0.27, sit_chair: 0.45, ride: 0.80, ride_pass: 0.86, bike_phone: 0.80, bike_rest: 0.80 };
+// clip chạy một lần rồi giữ khung cuối (đấm, đá, trúng đòn, ngã)
+export const ONCE = new Set(['punch', 'kick', 'hit', 'down']);
+export const SEATED = new Set(['sit_stool', 'sit_drink', 'sit_eat', 'sit_chair', 'ride', 'ride_pass', 'bike_phone', 'bike_rest']);
+export const SEAT_H = { sit_stool: 0.27, sit_drink: 0.27, sit_eat: 0.27, sit_chair: 0.45, ride: 0.80, ride_pass: 0.86, bike_phone: 0.80, bike_rest: 0.80 };
 
 export class PeopleLibrary {
   constructor(renderer, { low = false, base = '' } = {}) {
@@ -211,11 +213,12 @@ export class PersonBody {
     if (!a) return;
     a.timeScale = speed;
     if (this.current === a) return;
+    if (ONCE.has(name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     a.reset().setEffectiveWeight(1).play();
     if (this.current) a.crossFadeFrom(this.current, fade, false);
     this.current = a; this.currentName = name;
     // vào clip ở pha ngẫu nhiên để đám đông không đồng bộ
-    if (fade > 0 && name !== 'walk' && name !== 'run') a.time = Math.random() * a.getClip().duration;
+    if (fade > 0 && name !== 'walk' && name !== 'run' && !ONCE.has(name)) a.time = Math.random() * a.getClip().duration;
   }
 
   setLOD(l) {

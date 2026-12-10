@@ -77,7 +77,7 @@ export class Population {
     V.obj.add(pm);
   }
 
-  update(dt, { px, pz, hour, camera }) {
+  update(dt, { px, pz, hour, camera, pspeed = 0 }) {
     if (!this.ready) return;
     this.netT -= dt;
     if (this.netT <= 0) { this.netT = 1; this.net.update(px, pz, 1); }
@@ -90,7 +90,7 @@ export class Population {
     this.signals.update(this.traffic.t, px, pz, this.net.version);
     const obstacles = this.peds.obstacles([{ x: px, z: pz, r: 0.45, v: 0, pl: true }]);
     this.traffic.update(dt, { px, pz, hour, view, vis, obstacles, camX, camZ });
-    this.peds.update(dt, { px, pz, hour, view, vis, camX, camZ, vehicles: this.traffic.list });
+    this.peds.update(dt, { px, pz, hour, view, vis, camX, camZ, vehicles: this.traffic.list, pspeed });
     this.animals.update(dt, { px, pz, hour, vis, camX, camZ, vehicles: this.traffic.list });
   }
 
@@ -114,7 +114,7 @@ export class Population {
       vehicles: live.length, by, models, riders, walkers: pc.walk, activity: pc.act, waitingDrivers: pc.drivers,
       npcs: pc.walk + pc.act + pc.drivers + riders, roles, spots, lights: this.signals.heads.length,
       distinctPeople: this.cast.seen.size, peopleLoaded: this.cast.loaded.size, stats: { ...T.stats, ...P.stats },
-      edges: this.net.edges.size, walks: this.net.walks.size, animals: this.animals.report(),
+      edges: this.net.edges.size, walks: this.net.walks.size, animals: this.animals.report(), life: this.peds.life.report(),
     };
   }
 }
