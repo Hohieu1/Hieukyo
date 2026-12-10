@@ -63,4 +63,12 @@ export class Touch {
   }
 
   show(on) { this.root.hidden = !on; }
+
+  // nhãn nút tương tác (Ngồi / Vào / Tính tiền)
+  setAction(text) {
+    if (this.actText === text) return;
+    this.actText = text;
+    const b = this.root.querySelector('button[data-a=interact]');
+    if (b) b.textContent = text;
+  }
 }

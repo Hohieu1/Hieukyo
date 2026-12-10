@@ -89,3 +89,81 @@ Chưa có hoặc còn hạn chế:
 - NPC chưa có nhà hay chỗ làm cố định để đi về; lịch chỉ quyết định ai đang ở ngoài phố và làm gì.
 - Khuôn mặt NPC chưa đổi nét theo cảm xúc (người mẫu không có khối biểu cảm).
 - Chạy trốn đôi khi xuống lòng đường (xe sẽ phanh vì người này được tính là vật cản).
+
+## 3. Cửa hàng và kinh tế
+
+Tất cả nằm trên dãy phố mẫu Trần Nguyên Hãn, sát nơi xuất phát. Tên cửa hàng, ngân hàng và cây xăng đều là tên hư cấu.
+
+| Cửa hàng | Nhà | Giờ mở | Làm được gì |
+|---|---|---|---|
+| Phở Bò Cô Tư | tube02 | 6:00–13:30, 17:00–22:00 | gọi món, ngồi ăn, trả tiền theo hoá đơn |
+| Cơm Bình Dân Bà Sáu | tube09 | 10:00–14:00, 17:00–21:00 | như trên |
+| Cà Phê Góc Phố | tube10 | 7:00–23:00 | gọi đồ uống, ngồi uống, trả tiền |
+| Tạp Hoá Mini 24h | shop01 | cả ngày | mua nước, bánh, mì cốc (dùng ngay) |
+| Thời Trang Mây | tube07 | 9:00–22:00 | thử đồ, mua áo khoác / áo phông / quần / mũ / kính |
+| Ngân Hàng Sông Hồng | tube08 | 8:00–16:30 | gửi và rút tiền tại quầy; ATM bên ngoài rút 24/7 (phí 1.100 ₫) |
+| Sửa Xe Anh Tuấn | tube04 | 7:00–19:00 | bán mũ bảo hiểm; bảng giá vá săm, thay dầu… |
+| Xăng Dầu Phố Cổ | lô góc ngã tư (thay biệt thự villa02) | 5:00–23:00 | cửa hàng tiện lợi; bảng giá xăng |
+
+**Cách chơi.** Đứng trước cửa hàng, dòng gợi ý hiện tên, tình trạng và giờ mở. Bấm **E** (trên điện thoại là nút "Vào") để mở bảng mua bán, **Esc** để đóng.
+
+**Quán ăn:**
+- Chọn món rồi bấm "Gọi món & ngồi ăn". Nhân vật ngồi vào ghế trống; mỗi quán giữ riêng một ghế cho người chơi.
+- Trong lúc ăn, no, máu và thể lực tăng dần.
+- Ăn xong, chủ quán nói "em tính tiền nhé" và mang hoá đơn ghi từng món. Trả bằng tiền mặt.
+- Nếu không đủ tiền mặt, hoá đơn chỉ đường ra ATM.
+- Đứng dậy đi xa quán 9 m khi chưa trả tiền là **ăn quỵt**:
+  - chủ quán la lên;
+  - người ngồi gần quay ra nói "Ăn quỵt kìa!";
+  - quán ghi nợ và không bán tiếp cho tới khi bạn trả nợ;
+  - game phát sự kiện `crime` để hệ thống 5 (cảnh sát) dùng.
+
+**Chỉ số mới:**
+- **No / đói** (thanh màu cam dưới thanh thể lực):
+  - giảm từ no đến đói sau khoảng 25 phút chơi;
+  - dưới 15%: hồi thể lực chậm một nửa, kèm thông báo đói;
+  - 0%: mất máu chậm.
+- **Tài khoản ngân hàng:** khởi đầu 2.000.000 ₫, lãi 0,1% mỗi ngày trong game.
+- Tiền mặt, tài khoản, đồ đã mua, đồ đang mặc và các khoản nợ đều được lưu.
+
+**Thời trang:**
+- Đổi màu áo khoác, áo trong và quần ngay trên ảnh vải của nhân vật chính. Ảnh được phân vùng áo khoác / áo sọc / quần jean; nếp vải và đường may vẫn giữ nguyên.
+- Phụ kiện gắn vào xương đầu: mũ lưỡi trai, kính râm, mũ bảo hiểm 3/4.
+- Thử đồ thấy ngay trên người. Đóng bảng mà chưa mua thì trả lại đồ cũ.
+
+**NPC:**
+- Mỗi cửa hàng có người bán: bà bán phở, thợ sửa xe ngồi ghế thấp cạnh xe, bảo vệ ngân hàng, nhân viên bơm xăng, thu ngân.
+- Khách tự ghé vào ngồi ăn hoặc uống, xem quần áo, xếp hàng ATM.
+- Khách quán ăn và cà phê ra quầy trả tiền trước khi đi; đôi khi có bong bóng lời nói "Tính tiền cho anh".
+- Hết giờ thì khách ăn nốt rồi về, người bán dọn hàng, cửa cuốn kéo xuống. Biển hộp đèn sáng khi trời tối.
+
+**Số đo kiểm thử** (trình duyệt Chromium, dựng hình bằng phần mềm):
+- 8/8 cửa hàng dựng xong và đều có người bán.
+- Lúc 12 h:
+  - phở 7–8 khách;
+  - cà phê 5–6;
+  - cơm 3–4;
+  - thời trang 2;
+  - tạp hoá 2;
+  - ATM 1–2.
+- Lúc 15 h, quán phở và quán cơm đóng cửa và khách lần lượt rời đi.
+- Ăn phở bò tái và trà đá: no tăng 54, hoá đơn 55.000 ₫, trả xong tiền mặt giảm đúng 55.000 ₫.
+- Ăn quỵt cơm sườn: nợ 40.000 ₫, quán từ chối bán; trả nợ xong thì bán lại.
+- Rút ATM 500.000 ₫: tài khoản giảm 501.100 ₫. Gửi tại quầy 100.000 ₫: tài khoản tăng 100.000 ₫.
+- Quầy ngân hàng lúc 20 h báo đóng cửa và chỉ ra cây ATM.
+- Mua áo khoác da bò 650.000 ₫ và mũ lưỡi trai 90.000 ₫. Quần kaki 320.000 ₫ không mua được vì không đủ tiền, nút Mua bị khoá.
+- Không có lỗi JavaScript.
+
+Ảnh:
+- `docs/gta3_cua_hang.jpg`: các cửa hàng, cây xăng, cửa cuốn buổi tối.
+- `docs/gta3_ca_phe.jpg`: gợi ý E và bảng gọi đồ uống khi đang chơi.
+- `docs/gta3_hoa_don.jpg`: hoá đơn quán phở.
+- `docs/gta3_an_va_mua_do.jpg`: ngồi ăn cơm; mặc áo khoác vừa mua.
+- `docs/gta3_trang_phuc.jpg`: mũ lưỡi trai, kính râm, mũ bảo hiểm, đổi màu áo và quần.
+
+Chưa có hoặc còn hạn chế:
+- Sửa xe và đổ xăng chỉ hiện bảng giá. Cần xe máy của người chơi, sẽ có ở hệ thống 6 (lái xe).
+- Không vào được bên trong nhà; mọi giao dịch diễn ra ở quầy trên vỉa hè hoặc trước cửa, đúng kiểu phố Hà Nội.
+- Thời trang chỉ đổi màu và phụ kiện, chưa đổi kiểu dáng quần áo.
+- Doanh thu của khách NPC chỉ là con số ước lượng, chưa ảnh hưởng gì tới gameplay.
+- Nhà tube09 và tube10 còn biển cũ ở tầng trên, nằm trên biển cửa hàng mới.

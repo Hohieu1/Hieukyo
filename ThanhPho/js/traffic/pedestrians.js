@@ -288,7 +288,7 @@ export class Pedestrians {
     S.dead = true;
     for (const o of S.props) o.removeFromParent();
     if (S.driver) this.ctx.cast.release(S.driver);
-    for (const sl of S.slots) if (sl.ped && sl.ped.mode !== 'driver') { this.removePed(sl.ped); sl.ped.dead = true; }
+    for (const sl of S.slots) { const Q = sl.ped; if (Q && Q.mode !== 'driver') { this.removePed(Q); Q.dead = true; } }
     if (S.stop) S.stop.spot = null;
   }
 
@@ -298,9 +298,11 @@ export class Pedestrians {
     const R = 120;
     for (let i = this.spots.length - 1; i >= 0; i--) {
       const S = this.spots[i];
+      if (S.fixed) continue;          // cửa hàng cố định (js/world/shops.js) không bị gỡ
       if (Math.hypot(S.x - px, S.z - pz) > (S.type === 'bus' ? 340 : R + 40)) { this.removeSpot(S); this.spots.splice(i, 1); }
     }
-    const has = (x, z, r) => this.spots.some((S) => Math.hypot(S.x - x, S.z - z) < r);
+    const has = (x, z, r) => this.spots.some((S) => Math.hypot(S.x - x, S.z - z) < (S.fixed ? r + 6 : r));
+    const nDyn = () => this.spots.filter((S) => !S.fixed).length;
     const maxSpots = this.ctx.low ? 7 : 11;
     // điểm dừng xe buýt gần nhất (tối đa 2)
     const stops = net.stops.filter((s) => s.bound && Math.hypot(s.x - px, s.z - pz) < 300).sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
@@ -313,7 +315,7 @@ export class Pedestrians {
     const pois = net.pois.filter((p) => Math.hypot(p.x - px, p.z - pz) < R);
     let sites = null;
     for (const p of pois) {
-      if (this.spots.length >= maxSpots) break;
+      if (nDyn() >= maxSpots) break;
       if (has(p.x, p.z, 18)) continue;
       const type = p.type === 'cafe' || p.type === 'food' ? 'trada' : p.type === 'banhmi' ? 'banhmi' : p.type === 'shop' ? 'shop' : null;
       if (!type) continue;
@@ -333,8 +335,8 @@ export class Pedestrians {
     let guard = 0;
     while (guard++ < 40 && ws.length) {
       const role = Object.keys(need).find((k) => need[k] > 0);
-      const kinds = this.spots.filter((S) => S.type !== 'driver').length;
-      if (!role && (kinds >= 4 || this.spots.length >= maxSpots)) break;
+      const kinds = this.spots.filter((S) => S.type !== 'driver' && !S.fixed).length;
+      if (!role && (kinds >= 4 || nDyn() >= maxSpots)) break;
       const W = ws[Math.floor(rng() * ws.length)];
       const e = net.edges.get(W.edge);
       if (!e || W.len < 10) continue;
@@ -359,7 +361,7 @@ export class Pedestrians {
     const P = { mode: 'act', slot: sl, spot: S, x: sl.x, z: sl.z, y: 0, yaw: sl.yaw, loading: true, off: 0.2 + this.ctx.rng() * 0.5, adj: 0, timer: sl.vendor ? 1e9 : 20 + this.ctx.rng() * 50 };
     sl.ped = P;
     this.list.push(P);
-    const f = sl.vendor ? { cat: 'ban_hang' } : sl.seat === 0.27 ? { notCat: ['hoc_sinh'] } : {};
+    const f = sl.vendor ? (sl.cat ? { cat: sl.cat } : { cat: 'ban_hang' }) : sl.seat === 0.27 ? { notCat: ['hoc_sinh'] } : {};
     const b = await this.makeBody(f);
     if (!b || P.dead || S.dead) { if (b) this.ctx.cast.release(b); P.dead = true; sl.ped = null; return; }
     P.body = b; this.walkStyle(P);
@@ -369,11 +371,14 @@ export class Pedestrians {
   }
 
   enterSlot(P, sl) {
+    if (sl.spot) P.spot = sl.spot;
+    P.paid = false;
     P.mode = 'act'; P.slot = sl; P.x = sl.x; P.z = sl.z; P.yaw = sl.yaw;
     P.body.play(sl.clip, 0.3);
     // ngồi uống trà: cầm cốc trà đá ở tay phải
     if (sl.clip === 'sit_drink') this.giveCup(P);
     if (P.timer == null || P.timer <= 0) P.timer = sl.vendor ? 1e9 : 20 + this.ctx.rng() * 50;
+    if (sl.stay) P.timer = sl.stay[0] + this.ctx.rng() * sl.stay[1];
   }
 
   giveCup(P) {
@@ -411,6 +416,15 @@ export class Pedestrians {
 
   leaveSlot(P) {
     this.dropCup(P);
+    // khách quán ăn / cà phê: ra quầy trả tiền rồi mới đi
+    const S = P.slot && P.spot;
+    if (S && S.pay && !P.paid && !P.slot.vendor && !S.closed) {
+      P.paid = true;
+      P.slot.ped = null; P.slot = null;
+      P.mode = 'path'; P.path = [[S.pay.x, S.pay.z]]; P.after = null; P.payAt = S;
+      P.body.play(P.clip, 0.3, P.speed / 1.3);
+      return;
+    }
     const b = this.sidewalkNear(P.x, P.z, 12);
     if (P.slot) P.slot.ped = null;
     P.slot = null;
@@ -528,9 +542,10 @@ export class Pedestrians {
     for (const S of this.spots) {
       if (S.dead || S.loading) continue;
       for (const sl of S.slots) {
-        if (sl.ped || sl.driver) continue;
+        if (sl.ped || sl.driver || sl.player || sl.keep) continue;
+        if (S.closed || (S.fixed && !sl.vendor && !S.staffed)) continue;    // cửa hàng đóng / chưa có người bán
         const d = Math.hypot(sl.x - px, sl.z - pz);
-        const fillP = sl.vendor ? 1 : 0.55 * (0.3 + 0.7 * dens);
+        const fillP = sl.vendor ? 1 : (S.busy ?? 0.55) * (0.3 + 0.7 * dens);
         if (first || (!view(sl.x, sl.z) || d > 70)) {
           if (sl.tried && this.t - sl.tried < 8) continue;
           sl.tried = this.t;
@@ -684,6 +699,13 @@ export class Pedestrians {
   }
 
   arrive(P) {
+    if (P.payAt) {
+      const S = P.payAt; P.payAt = null;
+      P.mode = 'talk'; P.timer = 2.4; P.yaw = S.pay.yaw; P.body.play('talk', 0.3);
+      S.onPaid?.(P);
+      P.onDone = () => { P.onDone = null; this.leaveSlot(P); };
+      return;
+    }
     if (P.join) { const sl = P.join; P.join = null; P.timer = 12 + this.ctx.rng() * 35; this.enterSlot(P, sl); return; }
     if (P.board) { this.stats.boarded++; this.removePed(P); return; }
     if (P.toDriver) { const S = P.toDriver; P.toDriver = null; if (S.dead || !S.driver) { P.mode = 'walk'; return; } this.meetDriver(P, S); return; }
@@ -704,9 +726,9 @@ export class Pedestrians {
     if (rng() > (force ?? ACT[P.act]?.join ?? 0.35)) return;
     if (P.grp && P.grp.leader !== P) return;
     for (const S of this.spots) {
-      if (S.type === 'driver' || S.dead) continue;
+      if (S.type === 'driver' || S.dead || S.closed || (S.fixed && !S.staffed)) continue;
       for (const sl of S.slots) {
-        if (sl.ped || sl.vendor || sl.driver) continue;
+        if (sl.ped || sl.vendor || sl.driver || sl.player || sl.keep) continue;
         if (Math.hypot(sl.x - P.x, sl.z - P.z) > 12) continue;
         sl.ped = P; P.slot = null; P.mode = 'path'; P.path = [[sl.x, sl.z]]; P.after = null; P.join = sl;
         return;

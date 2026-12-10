@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { PLAYER as P, STATS, GRAVITY } from '../config.js';
 
+// chiều cao mặt ghế ứng với clip 'sit' của nhân vật chính (gốc nhân vật ở mặt đất)
+const SIT_H = 0.45;
 const TAU = Math.PI * 2;
 const wrap = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 
@@ -57,6 +59,20 @@ export class Controller {
     if (mag > 1e-3) { const l = Math.hypot(dx, dz); dx /= l; dz /= l; }
 
     if (this.state === 'climb') { this.updateClimb(dt); return; }
+
+    // ngồi ghế quán (ăn / uống): giữ đúng chỗ ghế; đẩy cần / nhảy để đứng dậy
+    if (this.state === 'seat') {
+      const st = this.seat;
+      H.play('sit', { fade: 0.4 });
+      this.pos.set(st.x, st.y, st.z); this.yaw = st.yaw; this.vel.set(0, 0, 0); this.speed = 0;
+      if (this.stateT > 0.6 && (mag > 0.3 || input.consume('jump'))) {
+        this.state = 'move';
+        // bước ra khỏi ghế về phía sau lưng cho khỏi kẹt bàn
+        this.pos.set(st.x - Math.sin(st.yaw) * 0.45, st.gy, st.z - Math.cos(st.yaw) * 0.45);
+      }
+      this.apply();
+      return;
+    }
 
     if (this.state === 'sit') {
       H.play('sit', { fade: 0.4 });
@@ -207,6 +223,14 @@ export class Controller {
       if (fall > P.fallDamageFrom) this.stats.hurt((fall - P.fallDamageFrom) * 11, 'fall');
       if (this.state === 'move' && fall > 1) this.bus.emit('land', { fall });
     }
+  }
+
+  // ngồi xuống ghế cao seatH (m) ở (x, z), mặt quay theo yaw
+  seatAt(x, z, yaw, seatH = 0.27, kind = 'eat') {
+    const gy = this.pos.y;
+    this.seat = { x, z, yaw, gy, y: gy + seatH - SIT_H, kind };
+    this.state = 'seat'; this.stateT = 0; this.vel.set(0, 0, 0);
+    this.pos.set(x, this.seat.y, z); this.yaw = yaw; this.apply();
   }
 
   apply() {

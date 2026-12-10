@@ -14,6 +14,30 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bar.hp i { background: linear-gradient(90deg, #c0392b, #e8584a); }
 .bar.st i { background: linear-gradient(90deg, #2e86c1, #5dade2); }
 .bar.st.winded i { background: #7f8c8d; }
+.bar.fd i { background: linear-gradient(90deg, #c97a1d, #f0b44a); }
+.bar.fd.low { animation: blink 1s infinite; }
+@keyframes blink { 50% { border-color: #f0b44a; } }
+#prompt { position: absolute; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(0,0,0,.62);
+  padding: 8px 14px; border-radius: 10px; font-size: 15px; opacity: 0; transition: opacity .2s; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+#prompt.on { opacity: 1; }
+#prompt kbd { background: #f6c453; color: #111; border-radius: 4px; padding: 1px 6px; font-weight: 800; margin-right: 6px; font-family: inherit; }
+/* ---------- cửa hàng */
+.panel.shop { width: min(460px, 94vw); }
+.shop .sub { opacity: .75; font-size: 13px; margin: -6px 0 10px; }
+.shop .open { color: #8fe38a; } .shop .closed { color: #ff8c7a; }
+.shop .item { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid #2b333c; }
+.shop .item .n { flex: 1; } .shop .item .p { color: #f6c453; font-weight: 600; min-width: 84px; text-align: right; }
+.shop .item .d { font-size: 12px; opacity: .65; display: block; }
+.shop button.s { padding: 6px 11px; font-size: 14px; border-radius: 8px; border: 0; background: #3d4a58; color: #fff; min-width: 34px; }
+.shop button.s.y { background: #f6c453; color: #111; font-weight: 700; }
+.shop button.s:disabled { opacity: .4; }
+.shop .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.shop .tot { display: flex; justify-content: space-between; font-weight: 700; margin: 10px 0; font-size: 17px; }
+.shop .wallet { display: flex; justify-content: space-between; font-size: 13px; opacity: .85; margin-top: 10px; border-top: 1px solid #39444f; padding-top: 8px; }
+.shop .note { font-size: 13px; color: #ffcf7a; margin: 8px 0; }
+.shop h3 { font-size: 14px; margin: 12px 0 2px; opacity: .8; text-transform: uppercase; letter-spacing: .5px; }
+.shop .bill { background: #f4efe2; color: #222; border-radius: 6px; padding: 10px 12px; font-family: ui-monospace, monospace; font-size: 13px; }
+.shop .bill div { display: flex; justify-content: space-between; }
 .topright { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); text-align: right;
   text-shadow: 0 1px 3px #000; }
 #clock { font-size: 22px; font-weight: 700; letter-spacing: 1px; }

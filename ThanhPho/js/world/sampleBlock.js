@@ -21,7 +21,12 @@ const yawTo = (dx, dz) => Math.atan2(dx, dz);          // xoay để trục +Z c
 
 const ALLEY_W = 3.6;
 // dãy mặt phố, từ tây sang đông (bề rộng lấy từ houses.json); null = miệng ngõ; số = khoảng trống
-const ROW = ['shop01', 'tube01', 'tube02', 'tube03', 'tube04', 'tube05', null, 'tube06', 'tube07', 'tube08', 'tube09', 'tube10', 'oldq01', 'oldq02', 5, 'tapthe01', 2, 'villa01', 1, 'villa02'];
+// { lot, W }: lô đất trống cho công trình dựng riêng (cây xăng ở góc ngã tư phía đông, js/world/shops.js)
+const ROW = ['shop01', 'tube01', 'tube02', 'tube03', 'tube04', 'tube05', null, 'tube06', 'tube07', 'tube08', 'tube09', 'tube10', 'oldq01', 'oldq02', 5, 'tapthe01', 2, 'villa01', 1, { lot: 'gas', W: 15 }];
+// nhà có cửa hàng chơi được (js/world/shops.js tự bày bàn ghế, quầy, biển): không đặt xe máy / ghế ngẫu nhiên trước cửa
+export const VENUE_HOUSES = new Set(['shop01', 'tube02', 'tube04', 'tube07', 'tube08', 'tube09', 'tube10']);
+// hình học phố cho các module khác: điểm (s dọc phố, q từ tim đường vào trong khối nhà) → (x, z)
+export const STREET = { A, T, N, F, P, yawTo };
 // công trình phía sau dãy mặt phố (vẫn quay mặt ra phố): chung cư cao tầng sau nhà tập thể, chung cư mini sau dãy nhà ống
 const BACK = [['cc01', 'tapthe01', F + 26], ['cc02', 66, F + 25]];
 const S0 = 12;                                         // bắt đầu cách ngã tư 12 m
@@ -50,6 +55,7 @@ export class SampleBlock {
     for (const id of ROW) {
       if (id === null) { this.alleyS = s + ALLEY_W / 2; s += ALLEY_W + 0.2; continue; }
       if (typeof id === 'number') { s += id; continue; }
+      if (id.lot) { const [x, z] = P(s + id.W / 2, F); (this.lots ||= []).push({ id: id.lot, x, z, yaw: yawTo(-N[0], -N[1]), s: s + id.W / 2, q: F, W: id.W }); s += id.W + 0.2; continue; }
       const W = info[id].W;
       const q = id === 'tapthe01' ? F + 7 : F;           // tập thể lùi vào, có sân trước
       const [x, z] = P(s + W / 2, q);
@@ -271,7 +277,7 @@ export class SampleBlock {
         if (R() < 0.6) { const [x, z] = P(al + p.ngo * (ALLEY_W / 2 - 0.35), p.q + p.W / 2 - 0.4); add('potplant', x, z, R() * 6); }
         continue;
       }
-      if (p.id === 'tapthe01' || p.back || p.id.startsWith('villa')) continue;
+      if (p.id === 'tapthe01' || p.back || p.id.startsWith('villa') || VENUE_HOUSES.has(p.id)) continue;
       const n = Math.floor(R() * Math.min(4, p.W / 1.2));
       for (let k = 0; k < n; k++) {
         const s = p.s - p.W / 2 + (k + 0.5) * p.W / n;
@@ -279,16 +285,9 @@ export class SampleBlock {
         add('moto', x, z, yawTo(-N[0], -N[1]) + Math.PI + (R() - 0.5) * 0.35);
       }
     }
-    // quán cơm (tube09) + cà phê (tube10): ghế nhựa thấp, két làm bàn trên vỉa hè
-    for (const id of ['tube09', 'tube10']) {
-      const p = this.place.find((h) => h.id === id);
-      for (let k = 0; k < 7; k++) {
-        const [x, z] = P(p.s + (R() - 0.5) * p.W, F - 0.8 - R() * 1.0);
-        add(k === 0 ? 'crate' : id === 'tube09' ? 'stool' : 'chair', x, z, R() * 6.28);
-      }
-    }
+    // quán cơm (tube09), cà phê (tube10)…: bàn ghế do js/world/shops.js bày (có khách ngồi, có giờ mở cửa)
     // chậu cây trước nhà, thùng rác, cây xanh ở sân tập thể và hai đầu khu
-    for (const id of ['tube01', 'tube05', 'tube07', 'oldq01']) { const p = this.place.find((h) => h.id === id); const [x, z] = P(p.s + p.W / 2 - 0.45, F - 0.4); add('potplant', x, z, R() * 6); }
+    for (const id of ['tube01', 'tube05', 'oldq01']) { const p = this.place.find((h) => h.id === id); const [x, z] = P(p.s + p.W / 2 - 0.45, F - 0.4); add('potplant', x, z, R() * 6); }
     { const [x, z] = P(al + ALLEY_W / 2 + 0.4, F - 0.8); add('trash', x, z, alleyYaw); }
     for (const p of this.place) {
       if (p.id.startsWith('villa')) {

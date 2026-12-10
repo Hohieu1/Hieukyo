@@ -15,6 +15,9 @@ import { OutputPass } from '../lib/addons/postprocessing/OutputPass.js';
 import { City } from './world/city.js';
 import { Sky } from './world/sky.js';
 import { loadHero } from './player/character.js';
+import { Outfit } from './player/outfit.js';
+import { Shops } from './world/shops.js';
+import { ShopUI } from './ui/shopPanel.js';
 import { Controller } from './player/controller.js';
 import { Stats } from './player/stats.js';
 import { FollowCam } from './camera/followCam.js';
@@ -100,6 +103,13 @@ export class Game {
       this.block = await new SampleBlock({ scene: this.scene, col: this.col, assets: this.assets, low: this.settings.quality === 'low', base: new URL('../', import.meta.url).href }).load();
       THREE.Cache.enabled = false; THREE.Cache.clear();
     } catch (e) { console.warn('không dựng được khu phố mẫu', e); this.block = null; }
+    // cửa hàng chơi được ở khu phố mẫu (quán ăn, cà phê, tạp hoá, thời trang, sửa xe, ngân hàng, cây xăng)
+    this.outfit = new Outfit(this.hero);
+    this.ui = new ShopUI(this);
+    if (this.block) try {
+      this.shops = new Shops({ scene: this.scene, col: this.col, block: this.block, pop: this.pop, bus: this.bus }).build();
+      this.shops.placeBikes();
+    } catch (e) { console.warn('không dựng được cửa hàng', e); this.shops = null; }
     progress(0.62, 'Dựng phố quanh Hồ Gươm…');
     // nạp trước ô nơi xuất phát
     await this.waitChunks(SPAWN.x, SPAWN.z, (p) => progress(0.62 + p * 0.36, 'Dựng phố quanh Hồ Gươm…'));
@@ -182,6 +192,7 @@ export class Game {
     // đòn đánh của người chơi: NPC trúng đòn / người xung quanh phản ứng
     this.bus.on('strike', (e) => this.pop?.peds.life.strike(e));
     this.bus.on('died', () => this.hud.toast('Bất tỉnh…', 3));
+    this.bus.on('hungry', () => this.hud.toast('Bạn đang đói — ghé quán phở / quán cơm ở phố Trần Nguyên Hãn', 4));
     this.bus.on('skill', ({ name, level }) => this.hud.toast(`Kỹ năng ${name} tăng lên ${level}`, 2.5));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.started) { this.save(true); this.openMenu(); } });
   }
@@ -232,13 +243,14 @@ export class Game {
   closeMenu() { this.menu.hidden = true; this.paused = false; this.input.clearPresses(); this.last = performance.now(); }
 
   save(silent) {
-    return writeSave({ player: this.ctrl.toJSON(), stats: this.stats.toJSON(), hour: this.sky.hour, cam: { yaw: this.cam.yaw, dist: this.cam.goalDist } });
+    return writeSave({ player: this.ctrl.toJSON(), stats: this.stats.toJSON(), shop: this.ui?.toJSON(), hour: this.sky.hour, cam: { yaw: this.cam.yaw, dist: this.cam.goalDist } });
   }
 
   load() {
     const d = readSave();
     if (!d) return null;
     this.stats.load(d.stats);
+    this.ui?.load(d.shop);
     this.ctrl.place(d.player.x, d.player.y, d.player.z, d.player.yaw || 0);
     if (Number.isFinite(d.hour)) this.sky.hour = d.hour;
     if (d.cam) { this.cam.yaw = d.cam.yaw || 0; this.cam.goalDist = d.cam.dist || 4.2; }
@@ -253,15 +265,31 @@ export class Game {
     const inp = this.input;
     inp.poll(dt);
     if (this.started) {
-      if (inp.consume('menu')) { if (this.maps.isOpen) this.maps.close(); else if (this.menu.hidden) this.openMenu(); else this.closeMenu(); }
+      if (inp.consume('menu')) { if (this.ui?.isOpen) this.ui.close(); else if (this.maps.isOpen) this.maps.close(); else if (this.menu.hidden) this.openMenu(); else this.closeMenu(); }
       if (inp.consume('map') && !this.paused) { if (this.maps.isOpen) this.maps.close(); else { this.maps.open(this.ctrl.pos.x, this.ctrl.pos.z); inp.unlock(); } }
     }
-    const running = this.started && !this.paused && !this.maps.isOpen;
+    const running = this.started && !this.paused && !this.maps.isOpen && !this.ui?.isOpen;
     if (running) {
       if (inp.consume('view')) this.cam.toggleView();
       if (inp.consume('zoomIn')) this.cam.zoom(1);
       if (inp.consume('zoomOut')) this.cam.zoom(-1);
       const look = inp.takeLook();
+      // cửa hàng: đứng trước cửa bấm E; đang ngồi ăn bấm E gọi tính tiền
+      let hint = this.ui.update(dt);
+      if (this.shops) {
+        const prevH = this.shopsHour ?? this.sky.hour;
+        if (this.sky.hour < prevH - 12) this.ui.newDay();
+        this.shopsHour = this.sky.hour;
+        this.shops.update(dt, { hour: this.sky.hour, px: this.ctrl.pos.x, pz: this.ctrl.pos.z, night: this.sky.night });
+        const nr = this.shops.near;
+        if (this.ctrl.state === 'seat') { if (this.ui.meal && inp.consume('interact')) this.ui.open(this.ui.meal.v); }
+        else if (nr && this.ctrl.state === 'move') {
+          hint ||= this.shops.hint(nr.v, nr.kind);
+          if (inp.consume('interact')) { this.ui.open(nr.v, nr.kind); }
+        }
+      }
+      this.hud.hint(hint);
+      if (this.touch.setAction) this.touch.setAction(this.shops?.near && this.ctrl.state === 'move' ? 'Vào' : this.ctrl.state === 'seat' ? 'Tính tiền' : 'Ngồi');
       // ô chưa dựng xong dưới chân: giữ yên để không rơi xuyên / đi xuyên nhà
       const ready = this.city.ready(this.ctrl.pos.x, this.ctrl.pos.z);
       const step = 1 / SIM_HZ;
