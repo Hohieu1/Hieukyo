@@ -1,0 +1,48 @@
+{
+ "dog": {
+  "tris": 7000,
+  "clips": [
+   "idle",
+   "lie",
+   "run",
+   "sit",
+   "sniff",
+   "walk"
+  ],
+  "speed": {
+   "walk": 0.95,
+   "run": 2.3,
+   "sniff": 0.45
+  }
+ },
+ "cat": {
+  "tris": 5000,
+  "clips": [
+   "idle",
+   "lie",
+   "run",
+   "sit",
+   "walk"
+  ],
+  "speed": {
+   "walk": 0.55,
+   "run": 1.5,
+   "sniff": 0.3
+  }
+ },
+ "pigeon": {
+  "tris": 2600,
+  "clips": [
+   "fly",
+   "glide",
+   "idle",
+   "peck",
+   "walk"
+  ],
+  "speed": {
+   "walk": 0.35,
+   "run": 0.9,
+   "fly": 7.0
+  }
+ }
+}

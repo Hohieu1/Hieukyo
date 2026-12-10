@@ -7,6 +7,7 @@ import { RoadNet } from './roadnet.js';
 import { SignalHeads } from './signals.js';
 import { Traffic } from './traffic.js';
 import { Pedestrians } from './pedestrians.js';
+import { Animals } from './animals.js';
 import { Cast } from './cast.js';
 import { helmet, phoneMount } from './streetprops.js';
 import { MOTOS } from './vehicles.js';
@@ -40,6 +41,9 @@ export class Population {
     this.signals = new SignalHeads(this.scene, this.net);
     this.traffic = ctx.traffic = new Traffic(ctx);
     this.peds = new Pedestrians(ctx);
+    // chó, mèo, chim bồ câu
+    this.animals = new Animals(ctx, this.peds);
+    try { await this.animals.init(); } catch (err) { console.warn('động vật', err); }
     // nạp trước các mẫu xe (dùng chung)
     await Promise.all([...MOTOS, 'car_family', 'car_taxi', 'car_ride', 'truck', 'bus'].map((n) => this.vm.load(n)));
     progress(1);
@@ -87,6 +91,7 @@ export class Population {
     const obstacles = this.peds.obstacles([{ x: px, z: pz, r: 0.45, v: 0 }]);
     this.traffic.update(dt, { px, pz, hour, view, vis, obstacles, camX, camZ });
     this.peds.update(dt, { px, pz, hour, view, vis, camX, camZ, vehicles: this.traffic.list });
+    this.animals.update(dt, { px, pz, hour, vis, camX, camZ, vehicles: this.traffic.list });
   }
 
   // số liệu thật đang chạy (cho báo cáo / kiểm thử)
@@ -109,7 +114,7 @@ export class Population {
       vehicles: live.length, by, models, riders, walkers: pc.walk, activity: pc.act, waitingDrivers: pc.drivers,
       npcs: pc.walk + pc.act + pc.drivers + riders, roles, spots, lights: this.signals.heads.length,
       distinctPeople: this.cast.seen.size, peopleLoaded: this.cast.loaded.size, stats: { ...T.stats, ...P.stats },
-      edges: this.net.edges.size, walks: this.net.walks.size,
+      edges: this.net.edges.size, walks: this.net.walks.size, animals: this.animals.report(),
     };
   }
 }

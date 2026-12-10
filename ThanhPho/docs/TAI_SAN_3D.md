@@ -51,5 +51,16 @@ Tài xế: 6 áo xanh lá (xe công nghệ), 6 áo vàng-đen (xe công nghệ),
 Mỗi người 2 mức chi tiết (≈10,5 nghìn / 3 nghìn tam giác), ~150 KB. Hoạt ảnh dùng chung (`people_anims_m/f.glb`): đứng, đi, đi kiểu người già, chạy, nói chuyện, nghe điện thoại, vẫy, nhìn quanh, ngồi ghế đẩu, ngồi uống trà, ngồi ghế, lái xe máy, ngồi sau, ngồi xe xem điện thoại, ngồi xe nghỉ.
 AI: `js/traffic/` — mạng đường từ OSM (`tools/hanoi/build_roads.py` → `data/hanoi/g_*.json`), xe chạy theo làn bên phải, đèn tín hiệu, giữ khoảng cách, xe buýt ghé điểm dừng; người đi bộ trên vỉa hè, sang đường ở vạch, chờ đèn, tránh nhau, ngồi quán, xếp hàng, chờ xe buýt lên/xuống; tài xế chờ khách, đón khách.
 
-## 6. Âm thanh (cần làm)
+## 6. Động vật đường phố (`models/animals/`, dựng bằng `tools/assets/animals.py`)
+| Tài sản | Trạng thái | Ghi chú |
+|---|---|---|
+| Chó ta (vàng / đen / đỏ / vện) | ✅ TD | ~7 nghìn tam giác, tai dựng, đuôi cong; lông: màu đỉnh theo vùng + vân PBR (albedo, normal, roughness). Hoạt ảnh: đứng vẫy đuôi, đi, chạy kiệu, đánh hơi, ngồi, nằm — chân bám đất bằng IK |
+| Mèo mướp (mướp / xám / vàng) | ✅ TD | ~5 nghìn tam giác, sọc vằn, trán chữ M. Đứng, đi, chạy, ngồi, nằm |
+| Chim bồ câu | ✅ TD | ~2,6 nghìn tam giác, cổ ánh xanh tím, 2 vạch cánh, chân đỏ. Đứng, đi gật đầu, mổ thóc, vỗ cánh bay, lượn |
+AI (`js/traffic/animals.js`): chó lang thang trên vỉa hè, tránh người chơi; mèo ngồi/nằm sát nhà, giật mình thì chạy; bồ câu theo đàn, người hoặc xe tới gần thì cả đàn bay lên; đàn chim bay ngang trời.
+
+## 7. Giao thông đông theo khu vực
+Số xe theo mặt đường quanh người chơi và theo giờ. Xe máy "nền" (`js/traffic/crowd.js`): mẫu xe + người lái thật trong thư viện, tư thế lái ép thành lưới tĩnh, vẽ bằng InstancedMesh; tới gần thì đổi sang xe đầy đủ đúng người đó. Tối đa 220 xe nền (máy mạnh) / 90 (điện thoại).
+
+## 8. Âm thanh (cần làm)
 Còi, động cơ, xe buýt, tiếng nói, rao hàng, chuông xe đạp, nền đô thị ⬜ – âm thanh 3D theo khoảng cách (Web Audio).
