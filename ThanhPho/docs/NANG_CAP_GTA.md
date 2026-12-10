@@ -254,7 +254,7 @@ Chưa có hoặc còn hạn chế:
 | Lỗi JavaScript | 0 (máy tính và iPhone 13 ngang) |
 
 **Chưa có / còn hạn chế:**
-- Chưa có công an truy đuổi; sự kiện `crime` đã phát sẵn cho bước 5.
+- Công an truy đuổi: xem mục 5 bên dưới.
 - Ngồi trong ô tô không nhìn thấy nhân vật qua kính tối màu.
 - Hoạt ảnh kéo người lái là đẩy nhanh, chưa có cảnh mở cửa và lôi ra.
 - Xe AI đâm vào nhau không bị hỏng; chỉ xe của người chơi có độ bền.
@@ -272,3 +272,58 @@ Chưa có hoặc còn hạn chế:
 - Menu → **"Tiếng chửi / kêu la"**: Đọc tiếng Việt / Giả giọng / Tắt.
 - Nghe mẫu giả giọng: [tieng_chui_mau.wav](tieng_chui_mau.wav).
 - **Kiểm thử:** trong game có 6 câu nói, 3 tiếng đấm, 2 tiếng "hự", 0 lỗi. Máy thử không có giọng tiếng Việt nên chạy bằng giả giọng.
+
+## 5. Công an truy đuổi (js/world/police.js)
+
+Lực lượng **hư cấu**: không dùng phù hiệu, logo hay biển số thật. Đồng phục màu ô liu, mũ bảo hiểm ô liu (tổ xe máy) hoặc mũ kê-pi hư cấu (tổ ô tô). Xe trắng có đèn đỏ–xanh và biển xanh "TUẦN TRA".
+
+**Mức truy nã (sao):**
+
+| Hành vi | Sao | Ghi chú |
+|---|---|---|
+| Cướp xe | +2 (tối đa 5) | Người dân báo tin sau 3–6 s; nếu công an đứng gần (< 45 m) thì lên sao ngay |
+| Đánh người ngã / đánh người trước mặt công an | +1 | |
+| Ăn quỵt | +1 | |
+| Đánh công an | +1, tối đa 5 | |
+
+**Số xe được điều đến:** 1★ 1 xe máy · 2★ 2 xe máy · 3★ 2 xe máy + 1 ô tô · 4★ 3 xe máy + 2 ô tô · 5★ 4 xe máy + 2 ô tô.
+
+**Cách công an làm việc:**
+- Xe xuất hiện trên đường cách 65–120 m, thường sau lưng camera. Xe tìm đường ngắn nhất trên mạng đường thật (A*). Khi cách dưới 28 m và nhìn thấy người chơi thì lao thẳng tới. Xe tránh tường, xe khác và gạt người đi bộ. Khi kẹt thì lùi ra, kẹt mãi ở xa thì được thay xe khác.
+- Có còi hụ (to dần khi xe tới gần) và loa: "Xe phía trước dừng lại!".
+- Khi tới gần mà người chơi đi bộ hoặc chạy xe dưới 3 m/s, cán bộ xuống xe và chạy bộ đuổi theo. Người chơi ngồi trên xe đứng yên thì bị lôi ra khỏi xe.
+- **≤ 2 sao:** đứng yên gần cán bộ khoảng 1 s thì bị còng.
+- **≥ 3 sao, hoặc đã chống trả:** cán bộ dùng dùi cui (5 + 1,6×sao máu mỗi đòn). Máu dưới 30–40 thì bị bắt.
+- **Bị bắt:**
+  - phạt 300.000 ₫ × số sao, trừ tiền mặt trước rồi đến tài khoản ngân hàng;
+  - xe cướp bị tịch thu;
+  - người chơi được thả ở trụ sở công an phường;
+  - màn hình "BỊ BẮT" hiện ra.
+- **Cắt đuôi:** ra khỏi tầm nhìn (50 + 12×sao m, có tính vật cản) trong 10 + 4×sao giây. Lúc đó sao nhấp nháy, bản đồ nhỏ hiện vòng đỏ là vùng công an lùng sục. Hết giờ thì hết truy nã và xe quay về.
+- Người chơi đánh được cán bộ: 3 đòn là ngã. Cán bộ dậy sau 12 s.
+- Bản đồ nhỏ hiện chấm đỏ–xanh nhấp nháy cho xe tuần tra, chấm nhỏ cho cán bộ đi bộ.
+
+![Xe tuần tra](gta5_xe_tuan_tra.jpg)
+![Cán bộ xuống xe vây bắt](gta5_can_bo_bat.jpg)
+![Đánh công an: 5 sao](gta5_danh_cong_an_5_sao.jpg)
+![Bị bắt](gta5_bi_bat.jpg)
+
+**Kiểm thử trong trình duyệt (Chromium, máy tính, chạy cả chuỗi):**
+
+| Bước | Kết quả đo |
+|---|---|
+| Cướp xe máy | 0 sao; tin báo đang chờ |
+| Sau ~6 s | 2 sao; xe máy tuần tra xuất hiện cách 85–106 m, chạy 63–68 km/h |
+| Công an tới | 2 xe máy cách 6–9 m, đã nhìn thấy người chơi |
+| Vây bắt | 2 lần xuống xe; bị lôi khỏi xe; bị bắt |
+| Bị bắt ở 2 sao | Phạt 600.000 ₫ (tiền mặt 500.000 ₫ + 100.000 ₫ từ tài khoản); xe cướp bị tịch thu |
+| Trốn: 1 sao, chạy xa 220 m | Xe tuần tra ở 174–207 m không thấy → hết truy nã (escapes 1) |
+| Đánh công an ở 3 sao | Đánh trúng 4 đòn → 5 sao; 6–7 đòn dùi cui; máu 100 → 20–25; bị bắt |
+| Lỗi JavaScript | 0 (chạy 3 lần) |
+
+**Chưa có / còn hạn chế:**
+- Chưa có trực thăng, chốt chặn hay bắn súng. Công an chỉ dùng dùi cui.
+- Không có đồn công an thật trên bản đồ. "Trụ sở phường" là một điểm cố định gần chỗ xuất phát.
+- Xe công an đi xuyên đèn đỏ và không bị hỏng khi đâm.
+- Còi hụ tổng hợp bằng WebAudio. Đã có trong mã nhưng chưa nghe thử được trong máy thử (máy thử không phát âm thanh).
+- Chưa thử trên điện thoại riêng cho phần này. Sao truy nã nằm ở góc trên phải, dùng chung bố cục cũ.

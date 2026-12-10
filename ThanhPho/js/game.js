@@ -25,6 +25,7 @@ import { Hud } from './ui/hud.js';
 import { Touch } from './ui/touch.js';
 import { Maps } from './ui/maps.js';
 import { Driving } from './player/driving.js';
+import { Police } from './world/police.js';
 import { Population } from './traffic/population.js';
 import { StreetAudio } from './core/audio.js';
 import { Voices } from './core/voice.js';
@@ -124,6 +125,7 @@ export class Game {
     } catch (e) { console.warn('không dựng được cửa hàng', e); this.shops = null; }
     // lái xe / cướp xe; địa điểm cửa hàng lên bản đồ
     this.drive = new Driving(this);
+    this.police = this.pop ? new Police(this) : null;
     if (this.shops) this.maps.pois = this.shops.list.map((v) => ({ x: v.ix, z: v.iz, type: v.type, name: v.name, get open() { return !!v.open; } }));
     progress(0.62, 'Dựng phố quanh Hồ Gươm…');
     // nạp trước ô nơi xuất phát
@@ -203,17 +205,26 @@ export class Game {
 
   bindEvents() {
     this.bus.on('crime', (e) => {
+      this.police?.crime(e);
       if (e.kind === 'dam_nguoi' && (this.lastRunT ?? -9) < performance.now() / 1000 - 4) { this.lastRunT = performance.now() / 1000; this.hud.toast('Đâm vào người đi đường!', 1.8); }
     });
     this.bus.on('respawn', () => {
       this.stats.revive();
+      if (this.police?.wanted) this.hud.toast('Bất tỉnh — lệnh truy nã được xoá', 3);
+      this.police?.reset();
       const [x, z] = this.city.findFree(this.ctrl.pos.x, this.ctrl.pos.z);
       this.ctrl.place(x, 0, z);
       this.hud.toast('Bạn được đưa đi cấp cứu và hồi phục', 3);
     });
     this.bus.on('hurt', ({ amount, why }) => { if (why === 'fight' && performance.now() - (this.lastFightT || 0) > 2500) { this.lastFightT = performance.now(); this.hud.toast('Bị đánh trả! −' + Math.round(amount) + ' máu', 1.4); } if (why === 'fall' && amount > 5) this.hud.toast('Ngã đau! −' + Math.round(amount) + ' máu', 1.6); });
     // đòn đánh của người chơi: NPC trúng đòn / người xung quanh phản ứng
-    this.bus.on('strike', (e) => this.pop?.peds.life.strike(e));
+    this.bus.on('strike', (e) => {
+      if (this.police?.strike(e)) return;
+      const P = this.pop?.peds.life.strike(e);
+      // đánh người ngã ra đất: có người báo công an
+      if (P && P.mode === 'down') this.bus.emit('crime', { kind: 'danh_nguoi', x: P.x, z: P.z });
+      else if (P && this.police?.nearCop(P.x, P.z, 30)) this.bus.emit('crime', { kind: 'danh_nguoi', x: P.x, z: P.z });
+    });
     this.bus.on('died', () => this.hud.toast('Bất tỉnh…', 3));
     this.bus.on('hungry', () => this.hud.toast('Bạn đang đói — ghé quán phở / quán cơm ở phố Trần Nguyên Hãn', 4));
     this.bus.on('skill', ({ name, level }) => this.hud.toast(`Kỹ năng ${name} tăng lên ${level}`, 2.5));
@@ -390,6 +401,7 @@ export class Game {
         // người chơi là vật cản cho xe AI: đi bộ (vòng tròn) / đang lái (thân xe); xe của bạn đang đỗ cũng vậy
         const plo = D?.active ? [] : [{ x: this.ctrl.pos.x, z: this.ctrl.pos.z, r: 0.45, v: 0, pl: true }];
         D?.obstacles(plo);
+        this.police?.obstacles(plo);
         this.pop.peds.life.player.inCar = !!D?.busy;
         this.pop.peds.life.player.dead = !this.stats.alive;
         this.pop.update(dt, { px: this.ctrl.pos.x, pz: this.ctrl.pos.z, hour: this.sky.hour, camera: this.camera, pspeed: D?.busy ? 0 : this.ctrl.speed, player: plo });
@@ -397,8 +409,10 @@ export class Game {
         if (!D?.busy) {
           const bx = this.ctrl.pos.x, bz = this.ctrl.pos.z;
           this.pop.traffic.pushOut(this.ctrl.pos, 0.35);
+          this.police?.pushOut(this.ctrl.pos);
           if (bx !== this.ctrl.pos.x || bz !== this.ctrl.pos.z) this.ctrl.apply();
         }
+        this.police?.update(dt);
         // âm thanh phố: còi do AI giao thông bấm + nền máy xe, tiếng người
         const T = this.pop.traffic;
         this.audio.update(dt, { camera: this.camera, vehicles: D?.car ? [...T.list, D.car] : T.list, peds: this.pop.peds.list });

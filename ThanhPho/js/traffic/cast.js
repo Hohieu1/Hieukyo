@@ -16,8 +16,10 @@ export class Cast {
     if (f.role) return p.role === f.role;
     if (p.role) return false;                       // tài xế chỉ đóng vai tài xế
     if (f.not && p.id === f.not) return false;
+    if (f.gender && p.gender !== f.gender) return false;
     if (f.cat && !(Array.isArray(f.cat) ? f.cat : [f.cat]).includes(p.cat)) return false;
     if (f.notCat && f.notCat.includes(p.cat)) return false;
+    if (f.notDesc && f.notDesc.test(p.desc || '')) return false;
     if (f.rider && p.acc.includes('non_la')) return false;
     if (f.sit && p.sit !== 'any' && f.sit !== p.sit) return false;
     return true;

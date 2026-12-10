@@ -54,6 +54,21 @@ export class Maps {
     for (const p of this.pois) mark(p.x, p.z, p.type, !p.open, false);
     if (this.car) mark(this.car.x, this.car.z, 'car', false, true);
     if (this.way) mark(this.way.x, this.way.z, 'way', false, true);
+    // vùng công an đang lục soát (mất dấu) + chấm công an nhấp nháy đỏ / xanh
+    if (this.search) {
+      const S = this.search;
+      c.strokeStyle = 'rgba(255,60,60,.8)'; c.fillStyle = 'rgba(255,60,60,.12)'; c.lineWidth = 2;
+      c.beginPath(); c.arc((S.x - x) * k, (S.z - z) * k, S.r * k, 0, Math.PI * 2); c.fill(); c.stroke();
+    }
+    if (this.police?.length) {
+      const ph = (performance.now() / 250 | 0) % 2;
+      for (const q of this.police) {
+        let dx = (q.x - x) * k, dz = (q.z - z) * k; const d = Math.hypot(dx, dz);
+        if (d > lim) { dx *= lim / d; dz *= lim / d; }
+        c.fillStyle = ph ? '#ff3030' : '#3a6bff'; c.strokeStyle = '#fff'; c.lineWidth = 1.5;
+        c.beginPath(); c.arc(dx, dz, q.foot ? 4 : 6.5, 0, Math.PI * 2); c.fill(); c.stroke();
+      }
+    }
     // mũi tên người chơi
     c.rotate(Math.atan2(-Math.sin(heroYaw), Math.cos(heroYaw)));
     c.fillStyle = '#e74c3c'; c.strokeStyle = '#fff'; c.lineWidth = 2;

@@ -137,10 +137,10 @@ export class Driving {
     g.hud.toast(`Đang lái ${VNAME[V.name] || 'xe'} — W/S ga-phanh · A/D lái · F xuống xe`, 3);
   }
 
-  exit() {
+  exit(force = false) {
     const g = this.g, V = this.car, c = g.ctrl, col = g.col;
     if (!V) return;
-    if (Math.abs(V.v) > 4) { g.hud.toast('Dừng xe lại đã rồi mới xuống', 1.5); return; }
+    if (Math.abs(V.v) > 4 && !force) { g.hud.toast('Dừng xe lại đã rồi mới xuống', 1.5); return; }
     const cs = Math.cos(V.yaw), sn = Math.sin(V.yaw);
     let spot = null;
     for (const k of [1, -1]) {
@@ -283,7 +283,8 @@ export class Driving {
     }
     // va chạm xe AI
     const T = g.pop?.traffic;
-    if (T) for (const O of T.list) {
+    const others = T ? (g.police ? T.list.concat(g.police.vehicles()) : T.list) : [];
+    for (const O of others) {
       if (O.loading || O === V) continue;
       const rx = O.x - V.x, rz = O.z - V.z;
       if (rx * rx + rz * rz > 64) continue;

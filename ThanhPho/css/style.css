@@ -54,6 +54,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #toast.on { opacity: 1; }
 #osm { position: absolute; right: calc(6px + env(safe-area-inset-right)); bottom: calc(2px + env(safe-area-inset-bottom)); font-size: 10px; opacity: .7; text-shadow: 0 1px 2px #000; }
 
+/* ---------- truy nã */
+#wanted { text-align: right; font-size: 22px; letter-spacing: 1px; margin-top: 2px; min-height: 0; }
+#wanted i { font-style: normal; color: #ffffff30; text-shadow: 0 1px 3px #000; }
+#wanted i.on { color: #ffd23f; }
+#wanted.flash i.on { animation: wflash .6s infinite; }
+@keyframes wflash { 50% { opacity: .25; } }
+#busted { position: fixed; inset: 0; z-index: 7; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;
+  background: radial-gradient(ellipse at center, #0008, #000c); }
+#busted h1 { font-size: 72px; margin: 0; color: #ff3b30; letter-spacing: 8px; text-shadow: 0 4px 20px #000; }
+#busted p { font-size: 17px; opacity: .9; max-width: 80vw; text-align: center; }
+#busted.show h1 { animation: bust .6s ease-out; }
+@keyframes bust { from { transform: scale(2.2); opacity: 0; } }
+
 /* ---------- lái xe */
 #drive { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center;
   background: rgba(12,16,22,.72); border: 1px solid #ffffff22; border-radius: 16px; padding: 8px 12px 8px 8px; }

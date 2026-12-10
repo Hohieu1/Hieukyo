@@ -370,6 +370,7 @@ export class Life {
       if (d > (victim ? 18 : 6)) continue;
       this.react(Q, x, z, d);
     }
+    return victim;
   }
 
   // ---- ẩu đả: người nóng tính lao vào đánh trả người chơi
