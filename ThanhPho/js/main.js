@@ -1,4 +1,5 @@
 // Khởi động: màn tải → chọn Chơi mới / Chơi tiếp → vào game.
+import './core/pak.js';
 import { Game } from './game.js';
 import { hasSave } from './core/save.js';
 
