@@ -8,7 +8,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------- HUD */
 #hud { position: fixed; inset: 0; pointer-events: none; }
-.bars { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); width: 190px; }
+.bars { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(172px + env(safe-area-inset-top)); width: 156px; }
 .bar { height: 9px; border-radius: 5px; background: rgba(0,0,0,.45); margin-bottom: 5px; overflow: hidden; border: 1px solid rgba(255,255,255,.15); }
 .bar i { display: block; height: 100%; width: 100%; transition: width .15s; }
 .bar.hp i { background: linear-gradient(90deg, #c0392b, #e8584a); }
@@ -18,11 +18,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
   text-shadow: 0 1px 3px #000; }
 #clock { font-size: 22px; font-weight: 700; letter-spacing: 1px; }
 #money { color: #9be38d; font-weight: 600; }
-#minimapWrap { position: absolute; left: calc(12px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 150px; height: 150px;
+#minimapWrap { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); width: 150px; height: 150px;
   border-radius: 50%; overflow: hidden; border: 3px solid rgba(20,20,20,.8); box-shadow: 0 2px 10px rgba(0,0,0,.5); }
 #minimap { width: 100%; height: 100%; }
 .north { position: absolute; top: 2px; left: 50%; transform: translate(-50%,-50%); font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000; }
-#street { position: absolute; left: calc(176px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); text-shadow: 0 1px 3px #000; }
+#street { position: absolute; left: calc(14px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); text-shadow: 0 1px 3px #000; }
 #street b { display: block; font-size: 17px; }
 #street span { font-size: 13px; opacity: .85; }
 #toast { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 8px 16px; border-radius: 8px;
@@ -35,7 +35,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #touch button { pointer-events: auto; border: 1px solid rgba(255,255,255,.35); background: rgba(20,24,30,.45); border-radius: 50%;
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); touch-action: none; }
 #touch button.on { background: rgba(80,160,255,.55); }
-#stick { position: absolute; left: calc(30px + env(safe-area-inset-left)); bottom: calc(185px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%;
+#stick { position: absolute; left: calc(30px + env(safe-area-inset-left)); bottom: calc(74px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%;
   border: 2px solid rgba(255,255,255,.3); background: rgba(0,0,0,.18); pointer-events: auto; touch-action: none; }
 #stick .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(255,255,255,.55); }
 .tbtns { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); width: 190px; height: 190px; }
@@ -79,6 +79,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 @media (max-height: 500px) {
   #minimapWrap { width: 110px; height: 110px; }
-  #street { left: calc(134px + env(safe-area-inset-left)); }
-  #stick { bottom: calc(130px + env(safe-area-inset-bottom)); width: 112px; height: 112px; }
+  .bars { top: calc(128px + env(safe-area-inset-top)); width: 116px; }
+  #stick { bottom: calc(66px + env(safe-area-inset-bottom)); width: 112px; height: 112px; }
 }
