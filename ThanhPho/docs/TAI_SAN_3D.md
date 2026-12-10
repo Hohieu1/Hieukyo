@@ -79,8 +79,13 @@ mái Thái, mái ngói âm dương, mansard, sân thượng có bồn inox, bìn
 | shop01 | Cửa hàng mặt phố | siêu thị mini 6 m, mái bạt, kệ hàng |
 | tapthe01 | Tập thể cũ | 5 tầng, 25 căn, chuồng cọp, dây phơi, gạch thông gió, ki-ốt tầng 1, mái tôn cơi nới |
 | ngo01–ngo06 | Nhà trong ngõ | 2–5 tầng, hai bên Ngõ 18 |
+| villa01 | Biệt thự Pháp thuộc địa | 2 tầng + mái, đối xứng, khối giữa nhô có cửa vòm, ban công con tiện, trán tường tam giác, chớp xanh, mái ngói đỏ 4 dốc, cửa sổ mái, ống khói, hàng rào hoa sắt, vườn cỏ, cây |
+| villa02 | Biệt thự Art Deco 1930 | mái bằng, góc tròn dải kính ngang, gờ chỉ ngang, tháp cầu thang cửa tròn, mái đua trên cột tròn, rào song sắt |
+| cc01 | Chung cư cao tầng | 2 tầng đế thương mại kính + 16 tầng tháp, lô gia kính, lam đứng, khung vương miện mái (đặt sau nhà tập thể) |
+| cc02 | Chung cư mini | 9 tầng, tầng trệt để xe, ban công inox phơi đồ, cục nóng, bồn nước, mái tôn (đặt sau dãy nhà ống) |
 
 Trong game (`js/world/sampleBlock.js`): bờ bắc phố Trần Nguyên Hãn cạnh điểm xuất phát; nhà/cây bản đồ OSM trong vùng bị gỡ (`City.excl` → worker).
 Ngõ bê tông, cột điện + dây võng, dây vào từng nhà, biển "NGÕ 18", xe máy đỗ (nhiều màu), ghế nhựa quán cơm/cà phê, chậu cây, thùng rác, cây xanh, cục nóng tường ngõ. Va chạm: tường bao + mái đứng được.
 Hiệu năng: vật liệu dùng chung theo tên, màu sơn trong màu đỉnh; thân nhà gộp cả khu (~40 lệnh vẽ), chi tiết nhỏ chia 4 cụm, chỉ hiện trong 75 m (45 m ở chất lượng thấp); chất lượng thấp bỏ normal/roughness map và bóng.
-Ảnh xem trước: `docs/nha_ong_10.jpg`, `docs/nha_pho_co_ngo.jpg`, `docs/nha_tap_the.jpg`.
+Ảnh xem trước: `docs/nha_ong_10.jpg`, `docs/nha_pho_co_ngo.jpg`, `docs/nha_tap_the.jpg`, `docs/biet_thu_chung_cu.jpg` (số tam giác trên 3 ảnh đầu là trước khi tối ưu tường; số hiện tại ở `models/houses/houses.json`).
+Va chạm biệt thự/chung cư theo `body` (thân nhà) và `fence` (hàng rào) trong houses.json; vườn đi vào được qua cổng... (cổng khép, có va chạm cổng hở 3,4 m để đi vào sân).

@@ -107,6 +107,7 @@ def make_textures():
         ph_tex('shutter', 'painted_metal_shutter', (2.4, 2.4), size=512)
         ph_tex('concrete', 'concrete_floor_worn_001', (3.0, 3.0), size=512)
         ph_tex('concrete2', 'brushed_concrete', (2.0, 2.0), size=512)
+        ph_tex('grass', 'leafy_grass', (2.5, 2.5), size=512)
     r = np.random.default_rng(5)
     # ngói ta (âm dương): rãnh cong theo hàng dọc mái, các hàng chồng mí
     u = (x * 8) % 1; v = (y * 10) % 1
@@ -430,16 +431,34 @@ def material(key):
 
 
 # ====================================================================== bộ phận kiến trúc
-def wall_with_openings(mb, mat, x0, x1, z0, z1, y, t, openings):
-    """tường mặt tiền dày t (từ y tới y+t) khoét các ô (ox0, ox1, oz0, oz1) — chia lưới ô, bỏ ô trống"""
+def wall_with_openings(mb, mat, x0, x1, z0, z1, y, t, openings, back=False):
+    """tường mặt tiền dày t (từ y tới y+t) khoét các ô (ox0, ox1, oz0, oz1) — chia lưới ô, bỏ ô trống.
+    Chỉ sinh mặt nhìn thấy: mặt ngoài, má cửa (cạnh giáp ô trống) và hai đầu tường; mặt trong chỉ khi back=True"""
     xs = sorted({x0, x1, *[o[0] for o in openings], *[o[1] for o in openings]})
     zs = sorted({z0, z1, *[o[2] for o in openings], *[o[3] for o in openings]})
     xs = [v for v in xs if x0 <= v <= x1]; zs = [v for v in zs if z0 <= v <= z1]
-    for i in range(len(xs) - 1):
-        for j in range(len(zs) - 1):
-            cx, cz = (xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2
-            if any(o[0] < cx < o[1] and o[2] < cz < o[3] for o in openings): continue
-            mb.box(mat, xs[i], xs[i + 1], y, y + t, zs[j], zs[j + 1])
+    ni, nj = len(xs) - 1, len(zs) - 1
+    solid = [[not any(o[0] < (xs[i] + xs[i + 1]) / 2 < o[1] and o[2] < (zs[j] + zs[j + 1]) / 2 < o[3] for o in openings)
+              for j in range(nj)] for i in range(ni)]
+    for i in range(ni):
+        for j in range(nj):
+            if not solid[i][j]: continue
+            sk = [] if back else ['+y']
+            if i > 0 and solid[i - 1][j]: sk.append('-x')
+            if i < ni - 1 and solid[i + 1][j]: sk.append('+x')
+            if j > 0 and solid[i][j - 1]: sk.append('-z')
+            if j < nj - 1 and solid[i][j + 1]: sk.append('+z')
+            mb.box(mat, xs[i], xs[i + 1], y, y + t, zs[j], zs[j + 1], skip=' '.join(sk))
+
+
+def merge_rot(dst, src, ang, tx, ty):
+    """chép hình của src vào dst, xoay quanh trục Z góc ang rồi dời (tx, ty) — dựng mặt bên / mặt sau từ mặt tiền"""
+    c, s_ = math.cos(ang), math.sin(ang)
+    for mat, (V, F, U) in src.parts.items():
+        Vd, Fd, Ud = dst.P(mat)
+        b = len(Vd)
+        Vd.extend((x * c - y * s_ + tx, x * s_ + y * c + ty, z) for x, y, z in V)
+        Fd.extend([i + b for i in f] for f in F); Ud.extend(U)
 
 
 def window(mb, dt, x0, x1, z0, z1, y, kind='alu', shutter=None, grille=False, sill=True, mullion=2, transom=False):
@@ -980,6 +999,391 @@ def tap_the(S):
     return mb, dt, dict(W=W, D=D + 1.4, H=round(top + 3, 1), floors=nf)
 
 
+# ====================================================================== biệt thự Pháp
+def facade_side(L, wall, levels, fh, centers, win_w, win_h, sill_h, kind='wood', shutter=None, trim=None,
+                keystone=False, bands=None, t=0.3, mullion=2, grille=False, transom=True):
+    """một mặt tường đứng tự do (dài L, mặt ngoài quay -Y tại y=0) với cửa sổ ở các tâm 'centers' mỗi tầng;
+    trả về (mb, dt) để xoay vào đúng mặt nhà bằng merge_rot"""
+    mb, dt = MB(), MB()
+    for z0 in levels:
+        z1 = z0 + fh
+        ops = [(c - win_w / 2, c + win_w / 2, z0 + sill_h, z0 + sill_h + win_h) for c in centers]
+        wall_with_openings(mb, wall, -L / 2, L / 2, z0, z1, 0, t, ops)
+        for o in ops:
+            window(mb, dt, *o, 0, kind, shutter=shutter, sill=True, transom=transom, mullion=mullion, grille=grille)
+            if trim:     # khung chỉ đắp quanh cửa sổ + mày cửa
+                mb.box(trim, o[0] - 0.14, o[0], -0.06, 0, o[2], o[3] + 0.04, skip='+y')
+                mb.box(trim, o[1], o[1] + 0.14, -0.06, 0, o[2], o[3] + 0.04, skip='+y')
+                mb.box(trim, o[0] - 0.2, o[1] + 0.2, -0.1, 0, o[3] + 0.04, o[3] + 0.24, skip='+y')
+                if keystone: dt.box(trim, (o[0] + o[1]) / 2 - 0.1, (o[0] + o[1]) / 2 + 0.1, -0.14, 0, o[3] - 0.02, o[3] + 0.34, skip='+y')
+        if bands:
+            mb.box(bands, -L / 2 - 0.04, L / 2 + 0.04, -0.12, 0, z0 - 0.06, z0 + 0.12, skip='+y')
+    return mb, dt
+
+
+def body_sides(mb, dt, hw, ys, hd, side_fn):
+    """dựng 4 mặt quanh thân nhà x∈[-hw,hw], y∈[ys,ys+hd]: side_fn(L, which) → (mb, dt); which: front/right/back/left"""
+    for which, ang, tx, ty, L in (('front', 0, 0, ys, 2 * hw), ('right', math.pi / 2, hw, ys + hd / 2, hd - 0.6),
+                                  ('back', math.pi, 0, ys + hd, 2 * hw), ('left', -math.pi / 2, -hw, ys + hd / 2, hd - 0.6)):
+        r = side_fn(L, which)
+        if r is None: continue
+        a, b = r
+        merge_rot(mb, a, ang, tx, ty); merge_rot(dt, b, ang, tx, ty)
+
+
+def fence(mb, dt, W, D, style, gate_w=3.4, rng=None):
+    """hàng rào biệt thự: trụ xây có mũ, tường thấp, hoa sắt / song sắt; cổng sắt giữa; hai bên + tường sau"""
+    hx = W / 2
+    post = 'stucco#efe6d2'
+    low = 0.6 if style == 'ornate' else 0.9
+    xs = [-hx, -gate_w / 2 - 0.25, gate_w / 2 + 0.25, hx]
+    # mặt trước
+    for a, b in ((-hx, -gate_w / 2 - 0.25), (gate_w / 2 + 0.25, hx)):
+        mb.box(post, a, b, 0, 0.25, 0, low)
+        mb.box('concrete2', a, b, -0.03, 0.28, low, low + 0.06)
+        tex = 'a_iron_ornate' if style == 'ornate' else 'a_iron_bars'
+        mb.quad_uv(tex, [(a, 0.12, low + 0.06), (b, 0.12, low + 0.06), (b, 0.12, 1.85), (a, 0.12, 1.85)])
+        mb.box('iron', a, b, 0.09, 0.15, 1.82, 1.87)
+        n = max(1, int((b - a) / 2.6))
+        for k in range(1, n):
+            xm = a + (b - a) * k / n
+            mb.box(post, xm - 0.18, xm + 0.18, -0.05, 0.3, 0, 2.0)
+    for x in xs:
+        w = 0.25 if abs(x) == hx else 0.3
+        mb.box(post, x - w, x + w, -0.08, 0.34, 0, 2.15)
+        mb.box('concrete2', x - w - 0.05, x + w + 0.05, -0.13, 0.39, 2.15, 2.27)
+        if abs(x) != hx: dt.cyl('stucco#efe6d2', x, 0.13, 2.27, 2.5, 0.18, 8, r1=0.05)      # đầu trụ
+    # cổng: hai cánh sắt khép
+    gt = 'a_iron_ornate' if style == 'ornate' else 'a_gate'
+    for a, b in ((-gate_w / 2, 0), (0, gate_w / 2)):
+        mb.quad_uv(gt, [(a + 0.02, 0.1, 0.05), (b - 0.02, 0.1, 0.05), (b - 0.02, 0.1, 2.0), (a + 0.02, 0.1, 2.0)])
+        mb.box('iron', a + 0.02, b - 0.02, 0.07, 0.13, 1.97, 2.03); mb.box('iron', a + 0.02, b - 0.02, 0.07, 0.13, 0.05, 0.1)
+    # hai bên + sau
+    for x in (-hx, hx):
+        mb.box(post, x - 0.12, x + 0.12, 0.3, D, 0, low)
+        mb.quad_uv('a_iron_bars', [(x, 0.3, low), (x, D, low), (x, D, 1.8), (x, 0.3, 1.8)])
+    mb.box('plaster_old#d8d0bc', -hx, hx, D - 0.2, D, 0, 2.2)
+
+
+def garden(mb, dt, W, D, path_to, path_w, rng, ys, hw, hd):
+    """bãi cỏ, lối đi lát, cây bụi, chậu cây quanh nhà"""
+    hx = W / 2
+    mb.quad_uv('grass', [(-hx + 0.25, 0.3, 0.035), (hx - 0.25, 0.3, 0.035), (hx - 0.25, D - 0.2, 0.035), (-hx + 0.25, D - 0.2, 0.035)])
+    mb.box('concrete2', -path_w / 2, path_w / 2, 0.25, path_to, 0, 0.07)
+    mb.box('concrete2', -hx + 0.3, -hw - 0.1, ys + hd - 2.5, ys + hd - 0.5, 0, 0.06)       # sân lát bên hông (chỗ để xe)
+    for k in range(int(rng.integers(5, 9))):
+        x = rng.uniform(-hx + 0.8, hx - 0.8); y = rng.uniform(0.9, ys - 1.0)
+        if abs(x) < path_w / 2 + 0.6: continue
+        plant(dt, x, y, 0.04, rng.uniform(1.0, 1.6), rng)
+    for x in (-path_w / 2 - 0.4, path_w / 2 + 0.4):
+        plant(dt, x, path_to - 0.4, 0.07, 0.9, rng)
+
+
+def villa_classic(S):
+    """biệt thự Pháp thời thuộc địa: đối xứng, khối giữa nhô ra có cửa vòm + ban công con tiện + trán tường tam giác,
+    cửa sổ cao chớp lá sách, chỉ đắp, đá chân tường, mái ngói dốc 4 mái có cửa sổ mái và ống khói"""
+    rng = np.random.default_rng(S['seed'])
+    mb, dt = MB(), MB()
+    W, D = S['W'], S['D']
+    hw, hd, ys = S['hw'], S['hd'], S['ys']
+    wall = S['wall']; trim = 'stucco#f4efe4'; shut = S.get('shutter', 'louvre#3d7a56')
+    g0, fh, nf = 0.9, 3.9, S.get('floors', 2)
+    levels = [g0 + fh * k for k in range(nf)]
+    top = g0 + fh * nf
+    aw, ad = 4.4, 1.4
+    # chân tường đá (nền tôn cao)
+    mb.box('granite#a8a399', -hw - 0.08, hw + 0.08, ys - 0.08, ys + hd + 0.08, 0, g0)
+    mb.box('granite#a8a399', -aw / 2 - 0.1, aw / 2 + 0.1, ys - ad - 0.1, ys, 0, g0)
+    for k in range(4):     # bậc tam cấp
+        mb.box('granite#b8b3a9', -1.3 - k * 0.1, 1.3 + k * 0.1, ys - ad - 0.4 - k * 0.32, ys - ad, 0, g0 - k * 0.22)
+    side_c = S.get('front_c', [-4.6, -3.0, 3.0, 4.6])
+    def side(L, which):
+        if which == 'front': cs = side_c
+        elif which == 'back': cs = [-4.4, -1.6, 1.6, 4.4]
+        else: cs = [-L / 3.2, 0, L / 3.2]
+        return facade_side(L, wall, levels, fh, cs, 1.1, 2.5, 0.5, 'wood', shut, trim, keystone=True, bands=trim)
+    body_sides(mb, dt, hw, ys, hd, side)
+    # khối giữa nhô ra (avant-corps)
+    yf = ys - ad
+    zs = g0 + 2.3
+    wall_with_openings(mb, wall, -aw / 2, aw / 2, g0, top, yf, 0.3,
+                       [(-0.85, 0.85, g0, zs + 0.85 + 0.25), (-0.75, 0.75, levels[-1] + 0.15, levels[-1] + 2.75)])
+    arch_window(mb, dt, wall, -0.85, 0.85, g0, zs, yf, 0.3)
+    window(mb, dt, -0.75, 0.75, levels[-1] + 0.15, levels[-1] + 2.75, yf, 'wood', shutter=shut, sill=False, transom=True)
+    balcony(mb, dt, -1.5, 1.5, yf, levels[-1] + 0.1, 0.75, 'baluster', 'stucco')
+    for x in (-aw / 2, aw / 2 - 0.3):
+        mb.box(wall, x, x + 0.3, yf, ys, g0, top)                       # hai má khối giữa
+        mb.box(trim, x - 0.04, x + 0.34, yf - 0.1, yf, g0, top)         # trụ áp
+    for z in levels[1:]: mb.box(trim, -aw / 2 - 0.05, aw / 2 + 0.05, yf - 0.14, yf, z - 0.06, z + 0.12)
+    mb.box(trim, -aw / 2 - 0.15, aw / 2 + 0.15, yf - 0.25, ys + 0.1, top - 0.1, top + 0.25)      # phào đỉnh
+    mb.prism(trim, [(-aw / 2 - 0.15, top + 0.25), (aw / 2 + 0.15, top + 0.25), (0, top + 1.55)], yf - 0.2, ys + 0.6)   # trán tường
+    mb.prism(wall, [(-aw / 2 + 0.25, top + 0.4), (aw / 2 - 0.25, top + 0.4), (0, top + 1.3)], yf - 0.26, yf - 0.2)
+    dt.cyl('glass', 0, top + 0.78, yf - 0.3, yf - 0.24, 0.28, 12, axis='y')                       # ô tròn trên trán tường
+    # phào chính quanh thân
+    mb.box(trim, -hw - 0.18, hw + 0.18, ys - 0.18, ys + hd + 0.18, top - 0.05, top + 0.22)
+    # mái ngói đỏ 4 dốc + cửa sổ mái + ống khói
+    rise = S.get('rise', 3.4)
+    hip_roof(mb, S.get('roof', 'roof_red#c4876d'), -hw, hw, ys, ys + hd, top + 0.22, rise, 0.65)
+    Y0 = ys - 0.65; run = hw + 0.65
+    for c in (-3.4, 3.4):
+        yd = ys + 0.5; zb = top + 0.22 + rise * (yd - Y0) / run - 0.1
+        wall_with_openings(mb, wall, c - 0.7, c + 0.7, zb - 0.6, zb + 1.5, yd, 0.15, [(c - 0.42, c + 0.42, zb + 0.05, zb + 1.2)])
+        window(mb, dt, c - 0.42, c + 0.42, zb + 0.05, zb + 1.2, yd, 'wood', sill=False, mullion=2)
+        for x in (c - 0.7, c + 0.55): mb.box(wall, x, x + 0.15, yd, yd + 2.0, zb - 0.6, zb + 1.5)
+        hip_roof(mb, S.get('roof', 'roof_red#c4876d'), c - 0.7, c + 0.7, yd, yd + 2.0, zb + 1.5, 0.55, 0.15)
+    for x in (-hw + 1.4, hw - 1.4):
+        mb.box('brick', x - 0.35, x + 0.35, ys + hd * 0.55, ys + hd * 0.55 + 0.7, top, top + rise + 0.9)
+        mb.box('concrete2', x - 0.45, x + 0.45, ys + hd * 0.55 - 0.1, ys + hd * 0.55 + 0.8, top + rise + 0.9, top + rise + 1.0)
+    # hàng rào, vườn
+    fence(mb, dt, W, D, 'ornate', rng=rng)
+    garden(mb, dt, W, D, yf - 1.6, 1.6, rng, ys, hw, hd)
+    house_plate(dt, S['num'], 2.05, -0.09, 1.6)
+    # giàn hoa giấy trên cổng
+    dt.quad_uv('a_leaves', [(-2.2, 0.0, 2.3), (2.2, 0.0, 2.3), (2.2, 1.2, 2.5), (-2.2, 1.2, 2.5)])
+    dt.quad_uv('a_leaves', [(-2.2, -0.05, 1.5), (-1.4, -0.05, 1.5), (-1.4, -0.05, 2.35), (-2.2, -0.05, 2.35)], 'fit')
+    for x in (-hw - 0.05, hw + 0.05): dt.cyl('rust', x, ys + 0.2, 0.9, top, 0.05, 6, caps=False)   # ống thoát nước mưa
+    if S.get('ac'):
+        aircon(dt, hw - 1.0, ys + hd, levels[-1] + 0.4); 
+    return mb, dt, dict(W=W, D=D, H=round(top + rise + 1, 1), floors=nf, body=[-hw - 0.1, hw + 0.1, ys - ad - 0.1, ys + hd + 0.1],
+                        fence=[[-W / 2, 0.1, -1.7, 0.1], [1.7, 0.1, W / 2, 0.1], [-W / 2, 0.1, -W / 2, D], [W / 2, 0.1, W / 2, D], [-W / 2, D, W / 2, D]],
+                        roofY=top + 0.2)
+
+
+def villa_deco(S):
+    """biệt thự Art Deco thập niên 1930: khối hộp mái bằng, góc tròn có dải kính ngang, gờ chỉ ngang,
+    tháp cầu thang bậc cấp có cửa tròn, mái đua mỏng trên cột tròn ở lối vào"""
+    rng = np.random.default_rng(S['seed'])
+    mb, dt = MB(), MB()
+    W, D = S['W'], S['D']
+    hw, hd, ys = S['hw'], S['hd'], S['ys']
+    wall = S['wall']; band = S.get('band', 'stucco#9aa7ad')
+    g0, fh, nf = 0.6, 3.6, 2
+    levels = [g0 + fh * k for k in range(nf)]
+    top = g0 + fh * nf
+    R = 1.9; cxr, cyr = hw - R, ys + R          # góc tròn phía trước bên phải
+    mb.box('granite#8f8b84', -hw - 0.06, hw + 0.06, ys - 0.06, ys + hd + 0.06, 0, g0, skip='+z')
+    def side(L, which):
+        if which == 'front':
+            a, b = facade_side(2 * hw, wall, levels, fh, [-3.6], 2.2, 1.4, 0.9, 'dark', None, None, bands=band, mullion=3, transom=False)
+            return a, b
+        if which == 'right':
+            return facade_side(L, wall, levels, fh, [-1.0, 2.6], 2.0, 1.4, 0.9, 'dark', None, None, bands=band, mullion=3, transom=False)
+        if which == 'back':
+            return facade_side(L, wall, levels, fh, [-3.0, 0.4, 3.4], 1.4, 1.4, 0.9, 'dark', None, None, bands=band, mullion=2, transom=False)
+        return facade_side(L, wall, levels, fh, [-2.2, 2.0], 1.6, 1.4, 0.9, 'dark', None, None, bands=band, mullion=2, transom=False)
+    # mặt tiền dựng riêng phần trái (góc phải là khối tròn)
+    fa, fb = MB(), MB()
+    Lf = 2 * hw - R
+    xo = -hw + Lf / 2
+    for z0 in levels:
+        ops = [(-3.6 - 1.1 - xo, -3.6 + 1.1 - xo, z0 + 0.9, z0 + 2.3)]
+        if z0 == levels[0]: ops.append((-0.75 - xo, 0.75 - xo, z0, z0 + 2.5))       # cửa chính
+        else: ops.append((-0.6 - xo, 0.6 - xo, z0 + 0.3, z0 + 3.2))                  # cửa sổ cầu thang cao
+        wall_with_openings(fa, wall, -Lf / 2, Lf / 2, z0, z0 + fh, 0, 0.3, ops)
+        window(fa, fb, *ops[0], 0, 'dark', sill=True, mullion=3)
+        window(fa, fb, *ops[1], 0, 'dark', sill=False, mullion=1 if z0 == levels[0] else 3, transom=z0 == levels[0])
+        for zz in (z0 + 0.85, z0 + 2.4): fa.box(band, -Lf / 2 - 0.04, Lf / 2, -0.1, 0, zz - 0.07, zz + 0.07, skip='+y')
+    merge_rot(mb, fa, 0, xo, ys); merge_rot(dt, fb, 0, xo, ys)
+    def side2(L, which):
+        if which == 'front': return None
+        if which == 'right':     # mặt phải ngắn đi phần góc tròn
+            a, b = facade_side(hd - R - 0.3, wall, levels, fh, [0.6], 1.8, 1.4, 0.9, 'dark', None, None, bands=band, mullion=3, transom=False)
+            c = MB(); d = MB(); merge_rot(c, a, 0, (R - 0.3) / 2, 0); merge_rot(d, b, 0, (R - 0.3) / 2, 0)
+            return c, d
+        return side(L, which)
+    body_sides(mb, dt, hw, ys, hd, side2)
+    # góc tròn: tường đặc + dải kính ngang mỗi tầng + gờ vòng
+    for z0 in levels:
+        mb.cyl(wall, cxr, cyr, z0, z0 + 0.9, R, 20, caps=False)
+        mb.cyl('glass_blue', cxr, cyr, z0 + 0.9, z0 + 2.3, R - 0.1, 20, caps=False)
+        for k in range(10):
+            a = 2 * math.pi * k / 20 - math.pi / 2
+            dt.box('alu_dark', cxr + math.cos(a) * (R - 0.08) - 0.03, cxr + math.cos(a) * (R - 0.08) + 0.03,
+                   cyr + math.sin(a) * (R - 0.08) - 0.03, cyr + math.sin(a) * (R - 0.08) + 0.03, z0 + 0.9, z0 + 2.3)
+        mb.cyl(wall, cxr, cyr, z0 + 2.3, z0 + fh, R, 20, caps=False)
+        for zz in (z0 + 0.85, z0 + 2.4): mb.cyl(band, cxr, cyr, zz - 0.07, zz + 0.07, R + 0.08, 20)
+    mb.cyl(wall, cxr, cyr, top, top + 0.9, R, 20, caps=False)
+    mb.cyl('concrete2', cxr, cyr, top + 0.9, top + 1.0, R + 0.12, 20)
+    # mái bằng + tường chắn mái có gờ
+    mb.box('concrete', -hw, hw, ys, ys + hd, top - 0.1, top + 0.05, skip='-z')
+    for (a, b, c, d) in ((-hw, cxr, ys, ys + 0.25), (hw - 0.25, hw, cyr, ys + hd), (-hw, hw, ys + hd - 0.25, ys + hd), (-hw, -hw + 0.25, ys, ys + hd)):
+        mb.box(wall, a, b, c, d, top, top + 0.9)
+    mb.box(band, -hw - 0.06, cxr, ys - 0.1, ys + 0.02, top + 0.35, top + 0.5)
+    mb.box('concrete2', -hw - 0.1, cxr, ys - 0.12, ys + 0.3, top + 0.9, top + 1.0)
+    # tháp cầu thang bậc cấp trên lối vào, ô cửa tròn, ba gân đứng
+    mb.box(wall, -1.6, 1.6, ys, ys + 2.8, top, top + 2.6)
+    mb.box(wall, -1.1, 1.1, ys, ys + 2.4, top + 2.6, top + 3.4)
+    mb.box('concrete2', -1.7, 1.7, ys - 0.1, ys + 2.9, top + 2.6, top + 2.7)
+    mb.box('concrete2', -1.2, 1.2, ys - 0.1, ys + 2.5, top + 3.4, top + 3.5)
+    mb.cyl(band, 0, top + 1.5, ys - 0.06, ys + 0.02, 0.62, 16, axis='y')
+    mb.cyl('glass', 0, top + 1.5, ys - 0.08, ys - 0.06, 0.48, 16, axis='y')
+    for x in (-1.25, 1.25):
+        dt.box(band, x - 0.08, x + 0.08, ys - 0.14, ys, top - 2.8, top + 2.5)
+    # mái đua mỏng trên hai cột tròn
+    mb.box('concrete2', -1.9, 1.9, ys - 1.8, ys, g0 + 2.75, g0 + 2.9)
+    mb.box(band, -1.9, 1.9, ys - 1.86, ys - 1.8, g0 + 2.7, g0 + 2.95)
+    for x in (-1.65, 1.65): mb.cyl('stucco#f2ede2', x, ys - 1.6, g0, g0 + 2.75, 0.13, 10)
+    for k in range(3): mb.box('granite#b8b3a9', -1.5 - k * 0.1, 1.5 + k * 0.1, ys - 1.8 - k * 0.3, ys, 0, g0 - k * 0.2)
+    # hàng rào tường đặc + song sắt, cổng trượt, vườn
+    fence(mb, dt, W, D, 'bars', gate_w=3.6, rng=rng)
+    garden(mb, dt, W, D, ys - 1.8, 2.2, rng, ys, hw, hd)
+    house_plate(dt, S['num'], 2.15, -0.09, 1.6)
+    aircon(dt, -hw + 1.2, ys + hd, levels[0] + 2.6); aircon(dt, 1.5, ys + hd, levels[1] + 2.6)
+    for x in (-hw - 0.05,): dt.cyl('alu', x, ys + 0.3, g0, top + 0.9, 0.05, 6, caps=False)
+    return mb, dt, dict(W=W, D=D, H=round(top + 4.5, 1), floors=nf, body=[-hw - 0.1, hw + 0.1, ys - 0.1, ys + hd + 0.1],
+                        fence=[[-W / 2, 0.1, -1.8, 0.1], [1.8, 0.1, W / 2, 0.1], [-W / 2, 0.1, -W / 2, D], [W / 2, 0.1, W / 2, D], [-W / 2, D, W / 2, D]],
+                        roofY=top + 0.05)
+
+
+# ====================================================================== chung cư
+def apartment(S):
+    """chung cư: 'tower' = cao tầng hiện đại (khối đế thương mại kính, tháp có lô gia kính, lam đứng, khung vương miện);
+    'mini' = chung cư mini Hà Nội (tầng trệt để xe có cột, ban công inox phơi đồ, cục nóng, bồn nước, mái tôn)"""
+    rng = np.random.default_rng(S['seed'])
+    mb, dt = MB(), MB()
+    W, D = S['W'], S['D']; hw = W / 2
+    style = S['style']; wall = S['wall']
+    if style == 'tower':
+        pod_h, pod_n = 4.5, 2
+        zt = pod_h * pod_n
+        fh, nf = 3.2, S['floors']
+        top = zt + fh * nf
+        inset = 1.0
+        tw = hw - 1.0                     # tháp hẹp hơn khối đế 1 m mỗi bên
+        # ---- khối đế: mặt kính chia khoang + cột ốp đá
+        def podium(L, which):
+            a, b = MB(), MB()
+            nb = max(1, int(L / 6))
+            ops = []
+            for k in range(nb):
+                x0 = -L / 2 + L * k / nb + 0.45; x1 = -L / 2 + L * (k + 1) / nb - 0.45
+                for z0 in (0.0, pod_h):
+                    if which in ('front', 'right') or (k % 2 == 0):
+                        ops.append((x0, x1, z0 + (0.0 if z0 == 0 and which == 'front' else 0.4), z0 + pod_h - 0.5))
+            wall_with_openings(a, 'granite#6f6c68', -L / 2, L / 2, 0, zt, 0, 0.4, ops)
+            for o in ops: window(a, b, *o, 0, 'dark', sill=False, mullion=max(2, int((o[1] - o[0]) / 1.3)), transom=o[2] == 0)
+            a.box('alu_dark', -L / 2 - 0.05, L / 2 + 0.05, -0.15, 0.0, zt - 0.5, zt, skip='+y')
+            return a, b
+        body_sides(mb, dt, hw, 0, D, podium)
+        mb.box('concrete', -hw, hw, 0, D, zt - 0.1, zt + 0.05, skip='-z')
+        mb.box('alu_dark', -4, 4, -2.6, 0, 3.7, 3.9)                                           # mái đón sảnh
+        for x in (-3.8, 3.8): dt.cyl('alu_dark', x, -2.4, 0, 3.7, 0.1, 8, caps=False)
+        sign_board(mb, dt, S['sign'], -4.4, 4.4, 0.6, zt + 0.15, zt + 2.35)
+        mb.box('alu_dark', -4.0, -3.9, 0.45, 0.6, zt, zt + 0.15); mb.box('alu_dark', 3.9, 4.0, 0.45, 0.6, zt, zt + 0.15)
+        if S.get('shop_sign'): sign_board(mb, dt, S['shop_sign'], -12.5, -6.5, -0.02, 2.95, 4.0)
+        # ---- tháp: mỗi căn 6 m: lô gia kính (sâu 1,4 m, lan can kính) + cửa sổ phòng ngủ
+        unit = 6.0
+        def tower(L, which):
+            a, b = MB(), MB()
+            nu = max(1, round(L / unit))
+            levels = [zt + fh * k for k in range(nf)]
+            ops = []
+            for z0 in levels:
+                for k in range(nu):
+                    u0 = -L / 2 + L * k / nu
+                    uw = L / nu
+                    if which in ('front', 'back'):
+                        ops.append((u0 + 0.35, u0 + uw * 0.62, z0 + 0.05, z0 + fh - 0.4))           # lô gia
+                        ops.append((u0 + uw * 0.7, u0 + uw - 0.45, z0 + 0.9, z0 + fh - 0.55))       # phòng ngủ
+                    else:
+                        ops.append((u0 + 0.6, u0 + uw - 0.6, z0 + 0.9, z0 + fh - 0.55))
+            wall_with_openings(a, wall, -L / 2, L / 2, zt, top, 0, inset if which in ('front', 'back') else 0.3, ops)
+            for o in ops:
+                if o[2] - zt - round((o[2] - zt) / fh) * fh < 0.1 and which in ('front', 'back'):     # lô gia
+                    window(a, b, o[0], o[1], o[2], o[3], inset - 0.12, 'dark', sill=False, mullion=3)
+                    railing(a, b, 'glass', o[0] + 0.02, o[1] - 0.02, 0.06, o[2])
+                    if rng.random() < 0.55: aircon(b, o[1] - 0.5, inset - 0.02, o[2])
+                    if rng.random() < 0.3: plant(b, o[0] + 0.35, inset - 0.4, o[2], 0.9, rng)
+                else:
+                    window(a, b, *o, 0, 'alu', sill=True, mullion=2)
+            # lam đứng giữa các căn
+            for k in range(nu + 1):
+                x = -L / 2 + L * k / nu
+                x = min(max(x, -L / 2 + 0.15), L / 2 - 0.15)
+                a.box('alu#f4f4f2', x - 0.15, x + 0.15, -0.55, 0.0, zt, top + 1.2, skip='+y')
+            return a, b
+        def tower_sides(L, which):
+            return tower(L, which)
+        tD = D - 2.0
+        body_sides(mb, dt, tw, 1.0, tD, tower_sides)
+        # dải ốp tối màu ở hai góc tháp
+        for x in (-tw, tw - 1.2):
+            mb.box('stucco#55595e', x, x + 1.2, 0.94, 1.0, zt, top + 1.2, skip='+y')
+        # mái: tường chắn, phòng kỹ thuật thang máy, bồn nước, khung vương miện
+        mb.box('concrete', -tw, tw, 1.0, 1.0 + tD, top - 0.1, top + 0.05, skip='-z')
+        for (a, b, c, d) in ((-tw, tw, 1.0, 1.3), (-tw, tw, 1.0 + tD - 0.3, 1.0 + tD), (-tw, -tw + 0.3, 1.0, 1.0 + tD), (tw - 0.3, tw, 1.0, 1.0 + tD)):
+            mb.box(wall, a, b, c, d, top, top + 1.2)
+        mb.box(wall, -3.5, 3.5, 5, 11, top, top + 4.0)
+        mb.box('concrete', -3.7, 3.7, 4.8, 11.2, top + 4.0, top + 4.2)
+        for x in (-6.5, 6.5): water_tank(dt, x, 9.0, top + 0.05, horizontal=False)
+        for x in np.linspace(-tw + 0.2, tw - 0.2, 7):
+            mb.box('alu#f4f4f2', x - 0.12, x + 0.12, 0.7, 1.0, top + 1.2, top + 5.2)
+        mb.box('alu#f4f4f2', -tw, tw, 0.6, 1.0, top + 5.0, top + 5.4)
+        return mb, dt, dict(W=W, D=D, H=round(top + 5.4, 1), floors=nf + pod_n, body=[-hw - 0.05, hw + 0.05, 0, D], roofY=zt + 0.05)
+    # ---- chung cư mini
+    g_h, fh, nf = 3.4, 3.1, S['floors']
+    top = g_h + fh * nf
+    # tầng trệt: cột + trần, cửa xếp, chỗ để xe; tường sau và hai bên đặc
+    for x in (-hw, -0.15, hw - 0.3):
+        mb.box('ceramic#d9d4ca', x, x + 0.3, 0, 0.3, 0, g_h)
+    mb.box('ceramic#d9d4ca', -hw, hw, 0.0, 0.3, g_h - 0.55, g_h)
+    mb.quad_uv('a_gate', [(-hw + 0.3, 0.15, 0), (-0.15, 0.15, 0), (-0.15, 0.15, g_h - 0.55), (-hw + 0.3, 0.15, g_h - 0.55)])
+    mb.box('shutter#a7acb0', 0.15, hw - 0.3, 0.1, 0.14, g_h - 1.1, g_h - 0.55)            # cửa cuốn kéo lên gần hết
+    mb.box('concrete2', -hw, hw, 0.3, D, 0, 0.06)
+    mb.box('plaster_grey#cfcac1', -hw, -hw + 0.2, 0.3, D, 0, g_h); mb.box('plaster_grey#cfcac1', hw - 0.2, hw, 0.3, D, 0, g_h)
+    mb.box('plaster_grey#cfcac1', -hw, hw, D - 0.2, D, 0, g_h)
+    mb.box('paint_white', -hw, hw, 0.3, D, g_h - 0.3, g_h - 0.25)
+    mb.box('light', -1, 1, 4, 4.3, g_h - 0.32, g_h - 0.3)
+    mb.box('wood_door', -hw + 1.0, -hw + 2.2, D - 3.5, D - 3.45, 0, 2.2)                       # cửa cầu thang
+    sign_board(mb, dt, S['sign'], -hw + 0.4, hw - 0.4, -0.02, g_h - 0.5 - 1.1, g_h - 0.55 - 0.02)
+    house_plate(dt, S['num'], hw - 0.15, -0.01, 2.1)
+    levels = [g_h + fh * k for k in range(nf)]
+    unit = W / 2
+    def mini(L, which):
+        a, b = MB(), MB()
+        ops = []
+        if which == 'front':
+            for z0 in levels:
+                for k in range(2):
+                    u0 = -L / 2 + unit * k
+                    ops.append((u0 + 0.5, u0 + 2.5, z0 + 0.05, z0 + 2.4))      # cửa ra ban công
+                    ops.append((u0 + 3.0, u0 + unit - 0.45, z0 + 0.95, z0 + 2.25))
+        else:
+            n = max(1, int(L / 3.4))
+            for z0 in levels:
+                for k in range(n): c = -L / 2 + L * (k + 0.5) / n; ops.append((c - 0.6, c + 0.6, z0 + 1.0, z0 + 2.2))
+        wall_with_openings(a, wall, -L / 2, L / 2, g_h, top, 0, 0.22, ops)
+        for o in ops:
+            door = o[2] - g_h - round((o[2] - g_h) / fh) * fh < 0.1
+            window(a, b, *o, 0, 'alu', sill=not door, mullion=2, grille=(not door) and rng.random() < 0.5)
+            if door:
+                balcony(a, b, o[0] - 0.3, o[1] + 0.3, 0, o[2], 0.85, 'inox')
+                if rng.random() < 0.65: clothesline(b, o[0] - 0.2, o[1] + 0.2, -0.55, o[2] + 2.1, rng)
+                if rng.random() < 0.5: plant(b, o[1] + 0.05, -0.5, o[2], 0.8, rng)
+            elif rng.random() < 0.5: aircon(b, o[1] + 0.5, 0, o[2] + 1.2)
+        for z0 in levels: a.box('stucco#e9e4d8', -L / 2 - 0.03, L / 2 + 0.03, -0.1, 0, z0 - 0.08, z0 + 0.08, skip='+y')
+        if which == 'front':   # dải ốp gạch men đứng giữa mặt tiền
+            a.box('ceramic#c96f4a', -0.3, 0.3, -0.06, 0, g_h, top + 0.6, skip='+y')
+        return a, b
+    body_sides(mb, dt, hw, 0, D, mini)
+    mb.box('concrete', -hw, hw, 0, D, top - 0.1, top + 0.05, skip='-z')
+    mb.box(wall, -hw, hw, 0, 0.2, top, top + 0.6)
+    railing(mb, dt, 'bars', -hw + 0.1, hw - 0.1, 0.1, top + 0.6, 0.55)
+    for x in (-hw, hw - 0.2): mb.box(wall, x, x + 0.2, 0, D, top, top + 0.6)
+    mb.box(wall, -hw, hw, D - 4.0, D, top, top + 2.8)
+    mb.box('concrete', -hw - 0.2, hw + 0.2, D - 4.3, D, top + 2.8, top + 2.95)
+    water_tank(dt, -2.0, D - 2, top + 2.95, horizontal=True); water_tank(dt, 2.2, D - 2, top + 2.95, horizontal=False)
+    solar_heater(dt, -2.5, D - 6, top + 0.05); solar_heater(dt, 1.5, D - 6.5, top + 0.05)
+    p = [(-hw - 0.1, 0.4, top + 2.4), (hw + 0.1, 0.4, top + 2.4), (hw + 0.1, D - 4.2, top + 2.8), (-hw - 0.1, D - 4.2, top + 2.8)]
+    mb.quad_uv('tole#3a6ea5', p); mb.quad_uv('tole#3a6ea5', p[::-1])
+    for x in (-hw + 0.1, hw - 0.1):
+        for y in (0.5, D - 4.3): dt.box('iron', x - 0.03, x + 0.03, y - 0.03, y + 0.03, top, top + 2.5)
+    if S.get('vsign'):
+        x = hw + 0.06
+        dt.quad_uv(S['vsign'], [(x, 0.4, g_h + 0.4), (x, 1.4, g_h + 0.4), (x, 1.4, g_h + 4.4), (x, 0.4, g_h + 4.4)], 'fit')
+    return mb, dt, dict(W=W, D=D, H=round(top + 4, 1), floors=nf + 1, body=[-hw - 0.05, hw + 0.05, 0, D], roofY=top + 0.05)
+
+
 # ====================================================================== xuất
 def export(id_, fn, S, info_extra):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -1067,6 +1471,20 @@ def catalog():
     add('ngo05', tube_house, dict(seed=25, W=3.6, D=10, floors=3, wall='plaster_grey#c9cfd4', ground='gate', upper=['windows', 'cage'], roof='terrace_shed', shed='b25a3c', num=11, ac=0.9), name='Nhà ngõ 3 tầng xám, mái tôn đỏ', zone='ngo')
     add('ngo06', tube_house, dict(seed=26, W=4.2, D=11, floors=4, wall='plaster#f5e1a4', ground='shutter', shutter_up=0.9,
                                    sign=S(['SỬA XE MÁY', 'Vá săm · Thay dầu'], (30, 80, 160), (255, 255, 255)), upper=['balcony', 'balcony', 'windows'], rail='ornate', roof='terrace', num=13), name='Nhà ngõ 4 tầng, tiệm sửa xe', zone='ngo')
+    # ---- biệt thự Pháp (2 kiểu kiến trúc khác nhau)
+    add('villa01', villa_classic, dict(seed=31, W=17.0, D=21.0, hw=6.2, hd=10.5, ys=5.5, wall='stucco#e5be5e', num=36, ac=True),
+        name='Biệt thự Pháp thuộc địa 2 tầng: khối giữa nhô, cửa vòm, ban công con tiện, trán tường tam giác, chớp xanh, mái ngói đỏ 4 dốc, cửa sổ mái, ống khói, hàng rào hoa sắt, vườn', zone='biet_thu')
+    add('villa02', villa_deco, dict(seed=32, W=15.0, D=19.0, hw=5.4, hd=10.0, ys=5.0, wall='stucco#ece2cc', num=38),
+        name='Biệt thự Art Deco 1930: mái bằng, góc tròn dải kính ngang, gờ chỉ ngang, tháp cầu thang có cửa tròn, mái đua trên cột tròn', zone='biet_thu')
+    # ---- chung cư
+    add('cc01', apartment, dict(seed=41, style='tower', W=26.0, D=16.0, floors=16, wall='stucco#ecebe6',
+                                sign=S(['AN PHÚ RESIDENCE'], (30, 34, 40), (225, 200, 140)),
+                                shop_sign=S(['NHÀ THUỐC 24H', 'Dược phẩm · Thiết bị y tế'], (0, 120, 90), (255, 255, 255))),
+        name='Chung cư cao tầng hiện đại 18 tầng: khối đế thương mại kính, tháp có lô gia kính, lam đứng, khung vương miện mái', zone='chung_cu')
+    add('cc02', apartment, dict(seed=42, style='mini', W=10.0, D=18.0, floors=8, wall='plaster#f1ead8', num=52,
+                                sign=S(['CHUNG CƯ MINI AN BÌNH', 'Cho thuê căn hộ · Để xe tầng 1'], (245, 245, 240), (190, 30, 30), sub_fg=(40, 40, 40)),
+                                vsign=S(['CHO THUÊ'], (200, 30, 30), (255, 255, 255), w=256, h=1024)),
+        name='Chung cư mini 9 tầng: tầng trệt để xe, ban công inox phơi đồ, cục nóng, bồn nước, mái tôn sân thượng', zone='chung_cu')
 
 
 make_textures()

@@ -6,7 +6,7 @@
   "floors": 4,
   "name": "Nhà ống 4 tầng, mái Thái, ban công sắt hoa, cửa chớp xanh",
   "zone": "nha_ong",
-  "tris": 1698
+  "tris": 1494
  },
  "tube02": {
   "W": 5.0,
@@ -15,7 +15,7 @@
   "floors": 5,
   "name": "Nhà ống 5 tầng hiện đại: ốp đá granite, lô gia kính, hộp kính nhô, sân thượng giàn hoa giấy",
   "zone": "nha_ong",
-  "tris": 2286
+  "tris": 1872
  },
  "tube03": {
   "W": 3.6,
@@ -24,7 +24,7 @@
   "floors": 3,
   "name": "Nhà ống 3 tầng thập niên 90: cửa xếp sắt, song sắt cửa sổ, mái tôn sân thượng",
   "zone": "nha_ong",
-  "tris": 1036
+  "tris": 914
  },
  "tube04": {
   "W": 3.4,
@@ -33,7 +33,7 @@
   "floors": 6,
   "name": "Nhà ống 6 tầng hẹp 3,4 m, tầng đua 1,1 m, lan can inox",
   "zone": "nha_ong",
-  "tris": 2186
+  "tris": 1920
  },
  "tube05": {
   "W": 4.8,
@@ -42,7 +42,7 @@
   "floors": 4,
   "name": "Nhà ống tân cổ điển kiểu Pháp: cửa vòm, lan can con tiện, mái mansard, phào chỉ",
   "zone": "nha_ong",
-  "tris": 4988
+  "tris": 4734
  },
  "tube06": {
   "W": 4.0,
@@ -51,7 +51,7 @@
   "floors": 7,
   "name": "Khách sạn mini 7 tầng: ban công từng tầng, biển dọc, nhiều cục nóng",
   "zone": "nha_ong",
-  "tris": 3490
+  "tris": 2588
  },
  "tube07": {
   "W": 4.5,
@@ -60,7 +60,7 @@
   "floors": 5,
   "name": "Nhà ống 5 tầng ốp gạch thẻ đỏ, cửa sổ gỗ, giàn hoa giấy sân thượng",
   "zone": "nha_ong",
-  "tris": 2872
+  "tris": 2390
  },
  "tube08": {
   "W": 5.2,
@@ -69,7 +69,7 @@
   "floors": 3,
   "name": "Nhà ống 3 tầng có gara cửa cuốn, ốp gạch men, ban công kính, mái Thái",
   "zone": "nha_ong",
-  "tris": 1504
+  "tris": 1186
  },
  "tube09": {
   "W": 4.0,
@@ -78,7 +78,7 @@
   "floors": 4,
   "name": "Nhà ống 4 tầng sơn vàng cũ, quán cơm, mái bạt, ban công chuồng cọp",
   "zone": "nha_ong",
-  "tris": 1704
+  "tris": 1500
  },
  "tube10": {
   "W": 5.0,
@@ -87,7 +87,7 @@
   "floors": 6,
   "name": "Nhà ống 6 tầng hiện đại: lam gỗ, lô gia kính từng tầng, quán cà phê tầng 1",
   "zone": "nha_ong",
-  "tris": 3580
+  "tris": 2824
  },
  "oldq01": {
   "W": 4.0,
@@ -96,7 +96,7 @@
   "floors": 2,
   "name": "Nhà phố cổ 2 tầng: mái ngói âm dương, cửa gỗ ván ô, mái hiên ngói, tường vàng cũ",
   "zone": "pho_co",
-  "tris": 918
+  "tris": 810
  },
  "oldq02": {
   "W": 4.6,
@@ -105,7 +105,7 @@
   "floors": 3,
   "name": "Nhà phố cổ 3 tầng kiểu 1920: tường hoa có gờ chỉ, cửa sổ cao chớp gỗ, mái ngói",
   "zone": "pho_co",
-  "tris": 1442
+  "tris": 1252
  },
  "shop01": {
   "W": 6.0,
@@ -114,7 +114,7 @@
   "floors": 3,
   "name": "Cửa hàng mặt phố 6 m: siêu thị mini, mái bạt đỏ, kệ hàng nhìn từ ngoài",
   "zone": "thuong_mai",
-  "tris": 1640
+  "tris": 1386
  },
  "tapthe01": {
   "W": 36.0,
@@ -123,7 +123,7 @@
   "floors": 5,
   "name": "Nhà tập thể cũ 5 tầng: chuồng cọp, dây phơi, gạch thông gió cầu thang, ki-ốt tầng 1, mái tôn cơi nới",
   "zone": "tap_the",
-  "tris": 16514
+  "tris": 12314
  },
  "ngo01": {
   "W": 3.4,
@@ -132,7 +132,7 @@
   "floors": 3,
   "name": "Nhà ngõ 3 tầng, cửa xếp",
   "zone": "ngo",
-  "tris": 1044
+  "tris": 922
  },
  "ngo02": {
   "W": 3.8,
@@ -141,7 +141,7 @@
   "floors": 4,
   "name": "Nhà ngõ 4 tầng, chuồng cọp",
   "zone": "ngo",
-  "tris": 1592
+  "tris": 1290
  },
  "ngo03": {
   "W": 3.2,
@@ -150,7 +150,7 @@
   "floors": 2,
   "name": "Nhà ngõ 2 tầng cũ, cửa gỗ, mái Thái",
   "zone": "ngo",
-  "tris": 522
+  "tris": 448
  },
  "ngo04": {
   "W": 4.0,
@@ -159,7 +159,7 @@
   "floors": 5,
   "name": "Nhà ngõ 5 tầng mới xây, lan can kính",
   "zone": "ngo",
-  "tris": 3004
+  "tris": 2394
  },
  "ngo05": {
   "W": 3.6,
@@ -168,7 +168,7 @@
   "floors": 3,
   "name": "Nhà ngõ 3 tầng xám, mái tôn đỏ",
   "zone": "ngo",
-  "tris": 1002
+  "tris": 880
  },
  "ngo06": {
   "W": 4.2,
@@ -177,6 +177,134 @@
   "floors": 4,
   "name": "Nhà ngõ 4 tầng, tiệm sửa xe",
   "zone": "ngo",
-  "tris": 1334
+  "tris": 1130
+ },
+ "villa01": {
+  "W": 17.0,
+  "D": 21.0,
+  "H": 13.1,
+  "floors": 2,
+  "body": [
+   -6.3,
+   6.3,
+   3.9999999999999996,
+   16.1
+  ],
+  "fence": [
+   [
+    -8.5,
+    0.1,
+    -1.7,
+    0.1
+   ],
+   [
+    1.7,
+    0.1,
+    8.5,
+    0.1
+   ],
+   [
+    -8.5,
+    0.1,
+    -8.5,
+    21.0
+   ],
+   [
+    8.5,
+    0.1,
+    8.5,
+    21.0
+   ],
+   [
+    -8.5,
+    21.0,
+    8.5,
+    21.0
+   ]
+  ],
+  "roofY": 8.899999999999999,
+  "name": "Biệt thự Pháp thuộc địa 2 tầng: khối giữa nhô, cửa vòm, ban công con tiện, trán tường tam giác, chớp xanh, mái ngói đỏ 4 dốc, cửa sổ mái, ống khói, hàng rào hoa sắt, vườn",
+  "zone": "biet_thu",
+  "tris": 8300
+ },
+ "villa02": {
+  "W": 15.0,
+  "D": 19.0,
+  "H": 12.3,
+  "floors": 2,
+  "body": [
+   -5.5,
+   5.5,
+   4.9,
+   15.1
+  ],
+  "fence": [
+   [
+    -7.5,
+    0.1,
+    -1.8,
+    0.1
+   ],
+   [
+    1.8,
+    0.1,
+    7.5,
+    0.1
+   ],
+   [
+    -7.5,
+    0.1,
+    -7.5,
+    19.0
+   ],
+   [
+    7.5,
+    0.1,
+    7.5,
+    19.0
+   ],
+   [
+    -7.5,
+    19.0,
+    7.5,
+    19.0
+   ]
+  ],
+  "roofY": 7.85,
+  "name": "Biệt thự Art Deco 1930: mái bằng, góc tròn dải kính ngang, gờ chỉ ngang, tháp cầu thang có cửa tròn, mái đua trên cột tròn",
+  "zone": "biet_thu",
+  "tris": 4578
+ },
+ "cc01": {
+  "W": 26.0,
+  "D": 16.0,
+  "H": 65.6,
+  "floors": 18,
+  "body": [
+   -13.05,
+   13.05,
+   0,
+   16.0
+  ],
+  "roofY": 9.05,
+  "name": "Chung cư cao tầng hiện đại 18 tầng: khối đế thương mại kính, tháp có lô gia kính, lam đứng, khung vương miện mái",
+  "zone": "chung_cu",
+  "tris": 47072
+ },
+ "cc02": {
+  "W": 10.0,
+  "D": 18.0,
+  "H": 32.2,
+  "floors": 9,
+  "body": [
+   -5.05,
+   5.05,
+   0,
+   18.0
+  ],
+  "roofY": 28.25,
+  "name": "Chung cư mini 9 tầng: tầng trệt để xe, ban công inox phơi đồ, cục nóng, bồn nước, mái tôn sân thượng",
+  "zone": "chung_cu",
+  "tris": 20256
  }
 }

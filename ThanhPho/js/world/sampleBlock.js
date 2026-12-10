@@ -21,12 +21,14 @@ const yawTo = (dx, dz) => Math.atan2(dx, dz);          // xoay để trục +Z c
 
 const ALLEY_W = 3.6;
 // dãy mặt phố, từ tây sang đông (bề rộng lấy từ houses.json); null = miệng ngõ; số = khoảng trống
-const ROW = ['shop01', 'tube01', 'tube02', 'tube03', 'tube04', 'tube05', null, 'tube06', 'tube07', 'tube08', 'tube09', 'tube10', 'oldq01', 'oldq02', 5, 'tapthe01'];
+const ROW = ['shop01', 'tube01', 'tube02', 'tube03', 'tube04', 'tube05', null, 'tube06', 'tube07', 'tube08', 'tube09', 'tube10', 'oldq01', 'oldq02', 5, 'tapthe01', 2, 'villa01', 1, 'villa02'];
+// công trình phía sau dãy mặt phố (vẫn quay mặt ra phố): chung cư cao tầng sau nhà tập thể, chung cư mini sau dãy nhà ống
+const BACK = [['cc01', 'tapthe01', F + 26], ['cc02', 66, F + 25]];
 const S0 = 12;                                         // bắt đầu cách ngã tư 12 m
 const NGO_W = ['ngo01', 'ngo03', 'ngo05'], NGO_E = ['ngo02', 'ngo04', 'ngo06'];
 
 // vùng loại trừ bản đồ OSM: từ mặt tiền vào sâu 62 m
-export const SAMPLE_EXCL = [[...P(S0 - 4, F - 0.3), ...P(S0 + 112, F - 0.3), ...P(S0 + 112, F + 62), ...P(S0 - 4, F + 62)]];
+export const SAMPLE_EXCL = [[...P(S0 - 4, F - 0.3), ...P(S0 + 146, F - 0.3), ...P(S0 + 146, F + 62), ...P(S0 - 4, F + 62)]];
 
 export class SampleBlock {
   constructor({ scene, col, assets, low, base }) {
@@ -55,6 +57,12 @@ export class SampleBlock {
       s += W + 0.2;
     }
     this.end = s;
+    if (s > 160) console.warn('khu phố mẫu tràn tới ngã tư', s);
+    for (const [id, at, q] of BACK) {
+      const sc = typeof at === 'number' ? at : place.find((p) => p.id === at).s;
+      const [x, z] = P(sc, q);
+      place.push({ id, x, z, yaw: yawTo(-N[0], -N[1]), s: sc, q, W: info[id].W, D: info[id].D, back: true });
+    }
     // nhà trong ngõ: hai bên ngõ, mặt nhà quay vào ngõ, bắt đầu sau lưng dãy mặt phố
     for (const [list, side] of [[NGO_W, -1], [NGO_E, 1]]) {
       let q = F + 19.5;
@@ -158,15 +166,23 @@ export class SampleBlock {
     return m;
   }
 
-  // va chạm: 4 tường quanh nền nhà + sàn mái đứng được
+  // va chạm: tường bao thân nhà (houses.json 'body' nếu có, không thì cả nền), hàng rào, sàn mái đứng được
+  local(p, bx, by) {      // toạ độ Blender của mô hình (x ngang, y sâu vào trong) → thế giới
+    const ux = Math.cos(p.yaw), uz = -Math.sin(p.yaw), fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+    return [p.x + ux * bx - fx * by, p.z + uz * bx - fz * by];
+  }
+
   collide(p) {
-    const ux = Math.cos(p.yaw), uz = -Math.sin(p.yaw);        // trục X của mô hình
-    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);         // mặt tiền (+Z mô hình)
-    const w = p.W / 2 + 0.1, d = p.D;
-    const c = [[-w, 0], [w, 0], [w, -d], [-w, -d]].map(([a, b]) => [p.x + ux * a + fx * b, p.z + uz * a + fz * b]);
-    const H = this.info[p.id].H - 2.6;
-    for (let k = 0; k < 4; k++) this.col.wall(c[k][0], c[k][1], c[(k + 1) % 4][0], c[(k + 1) % 4][1], SIDE - 0.5, H, 'sample');
+    const I = this.info[p.id];
+    const [x0, x1, y0, y1] = I.body || [-p.W / 2 - 0.1, p.W / 2 + 0.1, 0, p.D];
+    const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([a, b]) => this.local(p, a, b));
+    const H = I.roofY ?? I.H - 2.6;
+    for (let k = 0; k < 4; k++) this.col.wall(c[k][0], c[k][1], c[(k + 1) % 4][0], c[(k + 1) % 4][1], SIDE - 0.5, I.H, 'sample');
     this.col.floor(c.flat(), H, 'sample');
+    for (const [a, b, e, f] of I.fence || []) {
+      const A_ = this.local(p, a, b), B_ = this.local(p, e, f);
+      this.col.wall(A_[0], A_[1], B_[0], B_[1], SIDE - 0.5, SIDE + 2.0, 'sample');
+    }
   }
 
   // ---- đồ vật: nền bê tông ngõ, cột điện bê tông + dây, biển tên ngõ, xe máy, ghế nhựa, chậu cây, cây xanh
@@ -227,7 +243,7 @@ export class SampleBlock {
     for (let w = 0; w < 5; w++) { wire(p0, pS[0], 6.4 + w * 0.2, 6.3 + w * 0.2, 0.7 + R() * 0.4); wire(pS[0], pS[1], 6.4 + w * 0.2, 6.4 + w * 0.2, 0.8 + R() * 0.4); }
     // dây vào nhà: từ cột gần nhất tới mép mặt tiền tầng 2
     for (const p of this.place) {
-      if (p.id === 'tapthe01') continue;
+      if (p.id === 'tapthe01' || p.back) continue;
       const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
       const hx = p.x + fx * 0.05 + Math.cos(p.yaw) * (p.W / 2 - 0.3), hz = p.z + fz * 0.05 - Math.sin(p.yaw) * (p.W / 2 - 0.3);
       let best = null, bd = 1e9;
@@ -255,7 +271,7 @@ export class SampleBlock {
         if (R() < 0.6) { const [x, z] = P(al + p.ngo * (ALLEY_W / 2 - 0.35), p.q + p.W / 2 - 0.4); add('potplant', x, z, R() * 6); }
         continue;
       }
-      if (p.id === 'tapthe01') continue;
+      if (p.id === 'tapthe01' || p.back || p.id.startsWith('villa')) continue;
       const n = Math.floor(R() * Math.min(4, p.W / 1.2));
       for (let k = 0; k < n; k++) {
         const s = p.s - p.W / 2 + (k + 0.5) * p.W / n;
@@ -274,6 +290,21 @@ export class SampleBlock {
     // chậu cây trước nhà, thùng rác, cây xanh ở sân tập thể và hai đầu khu
     for (const id of ['tube01', 'tube05', 'tube07', 'oldq01']) { const p = this.place.find((h) => h.id === id); const [x, z] = P(p.s + p.W / 2 - 0.45, F - 0.4); add('potplant', x, z, R() * 6); }
     { const [x, z] = P(al + ALLEY_W / 2 + 0.4, F - 0.8); add('trash', x, z, alleyYaw); }
+    for (const p of this.place) {
+      if (p.id.startsWith('villa')) {
+        for (const [bx, by] of [[-p.W / 2 + 2.0, 2.6], [p.W / 2 - 2.2, 3.0], [-p.W / 2 + 1.8, p.D - 3]]) {
+          const [x, z] = this.local(p, bx, by);
+          add(['tree_a', 'tree_b', 'tree_c'][Math.floor(R() * 3)], x, z, R() * 6.28, 0.8 + R() * 0.3);
+          this.col.wall(x - 0.25, z, x + 0.25, z, SIDE, 3, 'sample');
+        }
+        const [mx, mz] = this.local(p, -p.W / 2 + 1.2, p.D - 9.5); add('moto', mx, mz, p.yaw + Math.PI / 2, 1, SIDE + 0.06);
+      }
+      if (p.id === 'cc02') for (let k = 0; k < 7; k++) {
+        const [x, z] = this.local(p, -3.8 + (k % 4) * 2.4, 1.6 + Math.floor(k / 4) * 3.2);
+        add('moto', x, z, p.yaw + Math.PI + (R() - 0.5) * 0.3, 1, SIDE + 0.06);
+      }
+      if (p.id === 'cc01') for (const bx of [-11, -6, 6, 11]) { const [x, z] = this.local(p, bx, -3); add('potplant', x, z, R() * 6, 1.3); }
+    }
     const trees = [[tt.s - 14, F + 2.5], [tt.s - 3, F + 2.2], [tt.s + 10, F + 2.6], [S0 - 2, F + 3], [al, this.alleyEnd + 2]];
     for (const [s, q] of trees) { const [x, z] = P(s, q); add(['tree_a', 'tree_b', 'tree_c'][Math.floor(R() * 3)], x, z, R() * 6.28, 0.9 + R() * 0.3); this.col.wall(x - 0.25, z, x + 0.25, z, SIDE, 3, 'sample'); }
     for (const { ci, mat, list } of parts.values()) {
