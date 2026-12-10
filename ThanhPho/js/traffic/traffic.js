@@ -45,6 +45,7 @@ export class Traffic {
     this.nextId = 1;
     this.cand = []; this.candAt = { x: 1e9, z: 1e9, v: -1 };
     this.busCount = 0;
+    this.horns = [];           // còi chờ bộ âm thanh phát
     this.stats = { spawned: 0, despawned: 0 };
     this.spawning = 0;
     this.crowd = new Crowd(this, ctx.low ? { kits: 6, cap: 90 } : { kits: 12, cap: 220 });
@@ -107,7 +108,7 @@ export class Traffic {
       const c = busAt ? { e: busAt.e, d: 100 } : pickW(cand, rng);
       const e = c.e;
       const dir = busAt ? busAt.dir : e.one ? 1 : rng() < 0.5 ? 1 : -1;
-      const s = busAt ? busAt.s : 6 + rng() * Math.max(0.1, e.len - 12);
+      const s = busAt ? busAt.s : 6 + rng() * Math.max(0.1, e.len - 22);
       pointAt(e, dir > 0 ? s : e.len - s, _p);
       // tránh hiện ra ngay trước mắt (trừ lúc mới vào game)
       if (!near && !busAt && view && view(_p.x, _p.z) && Math.hypot(_p.x - px, _p.z - pz) < 110) continue;
@@ -197,7 +198,7 @@ export class Traffic {
     for (let tries = 0; tries < 6; tries++) {
       const c = pickW(cand, rng), e = c.e;
       const dir = e.one ? 1 : rng() < 0.5 ? 1 : -1;
-      const s = 4 + rng() * Math.max(0.1, e.len - 8);
+      const s = 4 + rng() * Math.max(0.1, e.len - 20);     // không sinh giữa vạch dừng và nút giao
       pointAt(e, dir > 0 ? s : e.len - s, _p);
       const d = Math.hypot(_p.x - px, _p.z - pz);
       if (!near && view && view(_p.x, _p.z) && d < 90) continue;
@@ -327,17 +328,43 @@ export class Traffic {
   }
 
   // bắt đầu đường cong qua nút giao sang cạnh kế tiếp
-  startTurn(V) {
-    const nx = this.chooseNext(V);
+  startTurn(V, obs = null, dt = 1 / 30) {
+    const nx = V.pend || this.chooseNext(V);
     if (!nx) return false;
+    V.pend = nx;
     const [e2, d2] = nx;
     const net = this.ctx.net;
     const n = this.endNode(V);
     const back2 = Math.min(e2.len * 0.4, net.stopBack(n, e2.id));
-    const lat2 = this.laneFor(V, e2);
+    let lat2 = this.laneFor(V, e2);
     pointAt(e2, d2 > 0 ? back2 : e2.len - back2, _q);
     const dx2 = _q.dx * d2, dz2 = _q.dz * d2;
+    // chỗ đáp xuống cạnh mới đang có xe đứng: xe máy tìm khe bên cạnh, không có khe thì chờ ở vạch (không đè lên hàng xe)
+    if (obs && (V.turnWait || 0) < 8) {
+      const half = e2.w / 2, lo = e2.one ? -half + V.hw + 0.2 : 0.4, hi = half - V.hw - 0.2;
+      const tries = V.kind === 'moto' ? [0, -0.9, 0.9, -1.8, 1.8, -2.7] : [0];
+      let ok = false;
+      for (const dl of tries) {
+        const la = lat2 + dl;
+        if (dl && (la < lo || la > hi)) continue;
+        const xx = _q.x - dz2 * la, zz = _q.z + dx2 * la;
+        let free = true;
+        for (const o of obs) {
+          if (!o.V || o.V === V) continue;
+          // xe khác đang rẽ vào cùng chỗ đáp (đã "giữ chỗ")
+          const OT = o.V.state === 'turn' && o.V.turn;
+          if (OT && OT.e === e2 && OT.dir === d2 && Math.abs(OT.lat - la) < V.hw + o.hw + 0.12) { free = false; break; }
+          const rx = o.x - xx, rz = o.z - zz;
+          if (rx * rx + rz * rz > 100) continue;
+          const fd = Math.abs(rx * dx2 + rz * dz2), ld = Math.abs(-rx * dz2 + rz * dx2);
+          if (fd < (V.len + o.len) / 2 + 0.4 && ld < V.hw + o.hw + 0.12 && o.v < 2) { free = false; break; }
+        }
+        if (free) { lat2 = la; ok = true; break; }
+      }
+      if (!ok) { V.turnWait = (V.turnWait || 0) + dt; return 'wait'; }
+    }
     const x2 = _q.x - dz2 * lat2, z2 = _q.z + dx2 * lat2;
+    V.turnWait = 0; V.pend = null;
     const x0 = V.x, z0 = V.z, dx0 = V.hx, dz0 = V.hz;
     const D = Math.hypot(x2 - x0, z2 - z0);
     if (e2.id === V.e.id) {
@@ -366,6 +393,24 @@ export class Traffic {
     T.len = Math.max(0.5, L);
     T.e = e2; T.dir = d2; T.s = back2; T.lat = lat2;
     V.state = 'turn'; V.s = 0;
+    return true;
+  }
+
+  // dịch ngang thêm d (m) có đụng xe / người bên cạnh không
+  sideFree(V, d, obs) {
+    const fx = V.hx, fz = V.hz, sg = Math.sign(d);
+    for (const o of obs) {
+      if (o.V === V || (V.ghost > 0 && o.V)) continue;
+      const rx = o.x - V.x, rz = o.z - V.z;
+      if (rx * rx + rz * rz > 64) continue;
+      const fd = rx * fx + rz * fz, ld = -rx * fz + rz * fx;
+      const ofx = o.hx || 0, ofz = o.hz || 0, al = Math.abs(ofx * fx + ofz * fz);
+      const ohw = o.r != null ? o.r : o.hw * al + (o.len / 2) * (1 - al);
+      const ohl = o.r != null ? o.r : (o.len / 2) * al + o.hw * (1 - al);
+      if (Math.abs(fd) > V.len / 2 + ohl + 0.15) continue;
+      if (ld * sg <= 0) continue;                                // ở phía bên kia
+      if (Math.abs(ld - d) < V.hw + ohw + 0.08) return false;
+    }
     return true;
   }
 
@@ -464,7 +509,7 @@ export class Traffic {
     // ---- đèn đỏ / vạch dừng
     if (V.state === 'drive') {
       const n = this.endNode(V);
-      const back = net.stopBack(n, e.id);
+      const back = Math.min(e.len * 0.4, net.stopBack(n, e.id));     // trùng điểm chuyển cạnh
       const toEnd = e.len - back - V.s;
       const L = V.dir > 0 ? e.lb : e.la;
       if (L) {
@@ -473,7 +518,14 @@ export class Traffic {
           const st = lightState(light, L[1], this.t);
           const stopD = toEnd - V.len / 2 - 0.5;
           const canStop = stopD > V.v * V.v / (2 * 5);
-          if ((st === 'r' || (st === 'y' && canStop)) && stopD > -1.5) { if (stopD < gap) { gap = Math.max(0, stopD); lv = 0; } }
+          // vàng: quyết định một lần (dừng nếu kịp phanh êm, không thì đi tiếp), không đổi ý giữa chừng
+          if (st === 'y' && V.yDec == null) V.yDec = canStop ? 'stop' : 'go';
+          if (st === 'g') V.yDec = null;
+          if (((st === 'r' && V.yDec !== 'go') || (st === 'y' && V.yDec === 'stop')) && stopD > -1.5) { if (stopD < gap) { gap = Math.max(0, stopD); lv = 0; V.atRed = stopD < 25; } }
+          else V.atRed = false;
+          // vừa xanh: xe đầu hàng chưa đi thì xe sau bấm còi giục (thói quen phố Hà Nội)
+          if (V.prevLight === 'r' && st === 'g' && stopD < 30 && this.ctx.rng() < 0.3) V.hornIn = 0.6 + this.ctx.rng() * 1.2;
+          V.prevLight = st;
         }
       }
       // xe buýt: ghé điểm dừng ở bên phải
@@ -483,7 +535,7 @@ export class Traffic {
       if (V.kind === 'moto' && gap < 6 && V.v < 4 && rng() < dt * 2) {
         const half = e.w / 2, tryLat = V.latGoal + (rng() < 0.5 ? -1.1 : 1.1);
         const lo = e.one ? -half + 0.6 : 0.5, hi = half - 0.5;
-        if (tryLat > lo && tryLat < hi) V.latGoal = tryLat;
+        if (tryLat > lo && tryLat < hi && this.sideFree(V, tryLat - V.lat, obs)) V.latGoal = tryLat;
       }
       // vật cản đứng yên (người chơi / người đứng dưới lòng đường) quá 2,5 s: lách sang bên có chỗ, rồi về làn
       const B = V.blk;
@@ -496,7 +548,14 @@ export class Traffic {
         if (cand.length) { V.latGoal = cand[0]; V.dodge = 6; }
       }
       if (V.dodge) { V.dodge -= dt; if (V.dodge <= 0) { V.dodge = 0; V.latGoal = this.laneFor(V, e); } }
-      V.lat += (V.latGoal - V.lat) * Math.min(1, dt * (V.dodge ? 2.5 : 1.5));
+      // dịch ngang: chậm khi xe gần đứng yên (không trượt ngang tại chỗ), và chỉ khi bên đó trống
+      let step = (V.latGoal - V.lat) * Math.min(1, dt * (V.dodge ? 2.5 : 1.5));
+      const lim = (0.12 + 0.3 * V.v) * dt;
+      step = Math.max(-lim, Math.min(lim, step));
+      if (Math.abs(step) > 1e-4) {
+        if (this.sideFree(V, step, obs)) { V.lat += step; V.sideBlk = 0; }
+        else if ((V.sideBlk = (V.sideBlk || 0) + dt) > 1.5 && !V.dodge) { V.latGoal = V.lat; V.sideBlk = 0; }
+      }
     }
     // ---- gỡ kẹt giữa các xe: đối đầu thì cùng né phải; khoá nhau lâu thì xe số nhỏ hơn đi trước
     if (V.ghost > 0) V.ghost -= dt;
@@ -515,6 +574,7 @@ export class Traffic {
     V.v = Math.max(0, v + a * dt);
     if (gap < 0.05) V.v = 0;
     V.stuck = V.v < 0.3 && V.state !== 'dwell' ? V.stuck + dt : 0;
+    this.hornLogic(V, dt, gap, rng);
     // kẹt lâu ở nút giao: nhích qua (tránh khoá chéo)
     if (V.stuck > 8 && V.state === 'turn') V.v = 1.2;
     if (V.state === 'dwell') { V.v = 0; V.dwell -= dt; if (V.dwell <= 0) { V.state = 'drive'; V.stopAt = null; } }
@@ -525,15 +585,53 @@ export class Traffic {
       const back = Math.min(e.len * 0.4, net.stopBack(n, e.id));
       if (V.s >= e.len - back) {
         this.place(V);
-        if (!this.startTurn(V)) { V.lost = true; return; }
+        const r = this.startTurn(V, obs, dt);
+        if (r === 'wait') { V.s = e.len - back; V.v = 0; }        // chỗ ra bên kia nút còn kẹt: chờ ở vạch
+        else if (!r) { V.lost = true; return; }
       }
     } else if (V.state === 'turn' && V.s >= V.turn.len) {
       const T = V.turn;
-      V.e = T.e; V.dir = T.dir; V.s = T.s; V.lat = V.latGoal = T.lat; V.state = 'drive';
+      V.e = T.e; V.dir = T.dir; V.s = T.s; V.lat = V.latGoal = T.lat; V.state = 'drive'; V.yDec = null;
       V.laneR = V.kind === 'moto' ? rng() : V.laneR;
       V.latGoal = this.laneFor(V, V.e);
     }
     this.place(V);
+  }
+
+  // còi: người chơi / người đi bộ chắn đường, xe trước đứng im khi đèn xanh, giục lúc đèn vừa xanh, len lách
+  hornLogic(V, dt, gap, rng) {
+    V.hornCd = (V.hornCd || 0) - dt;
+    let want = 0;
+    if (V.hornIn != null) { V.hornIn -= dt; if (V.hornIn <= 0) { V.hornIn = null; want = 2; } }
+    const B = V.blk;
+    if (B && V.hornCd <= 0 && gap < 6) {
+      if (B.pl && (V.stuck > 0.8 || V.v > 2)) want = V.stuck > 4 ? 3 : 2;               // người chơi chắn
+      else if (B.r != null && !B.pl && V.stuck > 1.5 && rng() < dt * 0.8) want = 1;     // người đi bộ dưới đường
+      else if (B.V && !V.atRed && B.V.v < 0.3 && V.stuck > 3 && rng() < dt * 0.5) want = 2; // xe trước đứng im
+    }
+    if (!want && V.kind === 'moto' && V.v > 4 && gap < 8 && V.hornCd <= 0 && rng() < dt * 0.06) want = 1;  // xin vượt
+    if (!want || V.hornCd > 0) return;
+    V.hornCd = 2.5 + rng() * 3;
+    this.stats.horns = (this.stats.horns || 0) + 1;
+    this.horns.push({ x: V.x, z: V.z, kind: V.kind, beeps: V.kind === 'moto' ? Math.min(3, want + (rng() < 0.4 ? 1 : 0)) : Math.min(2, want), long: V.stuck > 6 });
+    if (this.horns.length > 12) this.horns.shift();
+  }
+
+  // xe đang dừng đèn đỏ / xếp hàng ở mỗi nút có đèn (đo ùn nhẹ)
+  queues() {
+    let red = 0, queued = 0, moving = 0, maxQ = 0;
+    const by = new Map();
+    for (const V of this.list) {
+      if (V.loading) continue;
+      if (V.v > 0.5) { moving++; continue; }
+      if (V.atRed) red++;
+      if (V.state === 'drive' && (V.atRed || (V.blk && V.blk.V && V.blk.V.v < 0.5))) {
+        queued++;
+        const k = V.e.id + ':' + V.dir;
+        const q = (by.get(k) || 0) + 1; by.set(k, q); maxQ = Math.max(maxQ, q);
+      }
+    }
+    return { red, queued, moving, maxQ };
   }
 
   busStop(V, e) {

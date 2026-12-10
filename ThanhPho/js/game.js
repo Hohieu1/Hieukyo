@@ -22,6 +22,7 @@ import { Hud } from './ui/hud.js';
 import { Touch } from './ui/touch.js';
 import { Maps } from './ui/maps.js';
 import { Population } from './traffic/population.js';
+import { StreetAudio } from './core/audio.js';
 import { SampleBlock, SAMPLE_EXCL } from './world/sampleBlock.js';
 
 // điểm xuất phát mặc định: bờ đông Hồ Gươm (gần phố Đinh Tiên Hoàng)
@@ -48,6 +49,8 @@ export class Game {
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.2, 2200);
+    this.audio = new StreetAudio();
+    this.audio.vol = this.settings.vol ?? 0.8;
     this.resize();
     addEventListener('resize', () => this.resize());
 
@@ -191,6 +194,8 @@ export class Game {
     $('oQuality').onchange = (e) => { this.settings.quality = e.target.value; this.applySettings(true); };
     $('oSens').oninput = (e) => { this.settings.sens = +e.target.value; this.applySettings(); };
     $('oInvert').onchange = (e) => { this.settings.invertY = e.target.checked; this.applySettings(); };
+    $('oVol').value = this.settings.vol ?? 0.8;
+    $('oVol').oninput = (e) => { this.settings.vol = +e.target.value; this.applySettings(); };
     $('oHour').oninput = (e) => { this.sky.hour = +e.target.value; };
   }
 
@@ -198,6 +203,7 @@ export class Game {
     const s = this.settings;
     writeSettings(s);
     this.input.mouseSens = 0.0025 * s.sens;
+    if (this.audio) { this.audio.vol = s.vol ?? 0.8; this.audio.setMuted(this.audio.vol <= 0); }
     this.input.padSens = 2.6 * s.sens;
     this.touch.sens = 0.0055 * s.sens;
     this.input.invertY = !!s.invertY;
@@ -269,6 +275,11 @@ export class Game {
         const bx = this.ctrl.pos.x, bz = this.ctrl.pos.z;
         this.pop.traffic.pushOut(this.ctrl.pos, 0.35);
         if (bx !== this.ctrl.pos.x || bz !== this.ctrl.pos.z) this.ctrl.apply();
+        // âm thanh phố: còi do AI giao thông bấm + nền máy xe, tiếng người
+        const T = this.pop.traffic;
+        this.audio.update(dt, { camera: this.camera, vehicles: T.list, peds: this.pop.peds.list });
+        for (const h of T.horns) this.audio.horn(h.x, h.z, h.kind, h.beeps, h.long);
+        T.horns.length = 0;
       }
       this.hero.update(dt);
       this.sky.update(dt, this.ctrl.pos);

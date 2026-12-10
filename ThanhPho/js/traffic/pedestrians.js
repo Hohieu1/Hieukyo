@@ -547,7 +547,14 @@ export class Pedestrians {
       const L = net.lights.get(c.light[0]);
       if (L) {
         const st = lightState(L, c.light[1], this.ctx.traffic.t);
-        return st === 'r' && lightLeft(L, c.light[1], this.ctx.traffic.t) > 6;
+        if (!(st === 'r' && lightLeft(L, c.light[1], this.ctx.traffic.t) > 6)) return false;
+        // đèn cho người đi, vẫn nhìn: xe rẽ / vượt đèn đang lao tới thì chờ
+        const mx = (c.ax + c.bx) / 2, mz = (c.az + c.bz) / 2;
+        for (const V of this.ctx.traffic.list) {
+          const d = Math.hypot(V.x - mx, V.z - mz);
+          if (d < 10 && V.v > 2 && ((mx - V.x) * V.hx + (mz - V.z) * V.hz) > 0) return false;
+        }
+        return true;
       }
     }
     // không đèn: không xe nào trong 22 m quanh vạch đang chạy tới
@@ -572,7 +579,13 @@ export class Pedestrians {
     if (P.mode === 'idle') return;
     if (P.mode === 'waitCross') {
       P.wt += dt;
-      if (P.wt > 0.4 && this.canCross(P.link.cross)) {
+      // nhìn trái – phải – trái trước khi bước xuống đường (xoay người theo chu kỳ 2,4 s)
+      const ph = (P.wt % 2.4) / 2.4;
+      const look = ph < 0.4 ? -0.75 : ph < 0.5 ? 0 : ph < 0.9 ? 0.75 : 0;
+      let dy = P.baseYaw + look - P.yaw; dy -= Math.round(dy / (Math.PI * 2)) * Math.PI * 2;
+      P.yaw += dy * Math.min(1, dt * 5);
+      if (P.wt > 1.3 && Math.abs(look) < 0.01 && this.canCross(P.link.cross)) {
+        P.yaw = P.baseYaw;
         P.mode = 'path'; P.crossing = true;
         P.path = [[P.link.endX, P.link.endZ]]; P.after = P.link.after;
         P.body.play(P.clip, 0.3, P.speed * 1.15 / 1.3);
@@ -671,8 +684,8 @@ export class Pedestrians {
     const after = { W: T, s: l.end ? T.len : 0, dirW: l.end ? -1 : 1 };
     if (l.type === 1 && l.cross) {
       P.mode = 'waitCross'; P.wt = 0; P.link = { cross: l.cross, endX: tx, endZ: tz, after };
-      P.yaw = Math.atan2(tx - P.x, tz - P.z);
-      P.body.play(rng() < 0.4 ? 'phone' : 'idle', 0.3);
+      P.yaw = P.baseYaw = Math.atan2(tx - P.x, tz - P.z);
+      P.body.play('look', 0.3);
       return;
     }
     P.mode = 'path';
