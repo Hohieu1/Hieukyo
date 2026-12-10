@@ -1,0 +1,182 @@
+{
+ "tube01": {
+  "W": 4.2,
+  "D": 16,
+  "H": 17.1,
+  "floors": 4,
+  "name": "Nhà ống 4 tầng, mái Thái, ban công sắt hoa, cửa chớp xanh",
+  "zone": "nha_ong",
+  "tris": 1698
+ },
+ "tube02": {
+  "W": 5.0,
+  "D": 18,
+  "H": 20.5,
+  "floors": 5,
+  "name": "Nhà ống 5 tầng hiện đại: ốp đá granite, lô gia kính, hộp kính nhô, sân thượng giàn hoa giấy",
+  "zone": "nha_ong",
+  "tris": 2286
+ },
+ "tube03": {
+  "W": 3.6,
+  "D": 12,
+  "H": 13.7,
+  "floors": 3,
+  "name": "Nhà ống 3 tầng thập niên 90: cửa xếp sắt, song sắt cửa sổ, mái tôn sân thượng",
+  "zone": "nha_ong",
+  "tris": 1036
+ },
+ "tube04": {
+  "W": 3.4,
+  "D": 15,
+  "H": 23.9,
+  "floors": 6,
+  "name": "Nhà ống 6 tầng hẹp 3,4 m, tầng đua 1,1 m, lan can inox",
+  "zone": "nha_ong",
+  "tris": 2186
+ },
+ "tube05": {
+  "W": 4.8,
+  "D": 16,
+  "H": 17.1,
+  "floors": 4,
+  "name": "Nhà ống tân cổ điển kiểu Pháp: cửa vòm, lan can con tiện, mái mansard, phào chỉ",
+  "zone": "nha_ong",
+  "tris": 4988
+ },
+ "tube06": {
+  "W": 4.0,
+  "D": 17,
+  "H": 27.3,
+  "floors": 7,
+  "name": "Khách sạn mini 7 tầng: ban công từng tầng, biển dọc, nhiều cục nóng",
+  "zone": "nha_ong",
+  "tris": 3490
+ },
+ "tube07": {
+  "W": 4.5,
+  "D": 14,
+  "H": 20.5,
+  "floors": 5,
+  "name": "Nhà ống 5 tầng ốp gạch thẻ đỏ, cửa sổ gỗ, giàn hoa giấy sân thượng",
+  "zone": "nha_ong",
+  "tris": 2872
+ },
+ "tube08": {
+  "W": 5.2,
+  "D": 16,
+  "H": 13.7,
+  "floors": 3,
+  "name": "Nhà ống 3 tầng có gara cửa cuốn, ốp gạch men, ban công kính, mái Thái",
+  "zone": "nha_ong",
+  "tris": 1504
+ },
+ "tube09": {
+  "W": 4.0,
+  "D": 13,
+  "H": 17.1,
+  "floors": 4,
+  "name": "Nhà ống 4 tầng sơn vàng cũ, quán cơm, mái bạt, ban công chuồng cọp",
+  "zone": "nha_ong",
+  "tris": 1704
+ },
+ "tube10": {
+  "W": 5.0,
+  "D": 18,
+  "H": 23.9,
+  "floors": 6,
+  "name": "Nhà ống 6 tầng hiện đại: lam gỗ, lô gia kính từng tầng, quán cà phê tầng 1",
+  "zone": "nha_ong",
+  "tris": 3580
+ },
+ "oldq01": {
+  "W": 4.0,
+  "D": 20,
+  "H": 9.3,
+  "floors": 2,
+  "name": "Nhà phố cổ 2 tầng: mái ngói âm dương, cửa gỗ ván ô, mái hiên ngói, tường vàng cũ",
+  "zone": "pho_co",
+  "tris": 918
+ },
+ "oldq02": {
+  "W": 4.6,
+  "D": 22,
+  "H": 12.6,
+  "floors": 3,
+  "name": "Nhà phố cổ 3 tầng kiểu 1920: tường hoa có gờ chỉ, cửa sổ cao chớp gỗ, mái ngói",
+  "zone": "pho_co",
+  "tris": 1442
+ },
+ "shop01": {
+  "W": 6.0,
+  "D": 15,
+  "H": 13.7,
+  "floors": 3,
+  "name": "Cửa hàng mặt phố 6 m: siêu thị mini, mái bạt đỏ, kệ hàng nhìn từ ngoài",
+  "zone": "thuong_mai",
+  "tris": 1640
+ },
+ "tapthe01": {
+  "W": 36.0,
+  "D": 11.4,
+  "H": 18.6,
+  "floors": 5,
+  "name": "Nhà tập thể cũ 5 tầng: chuồng cọp, dây phơi, gạch thông gió cầu thang, ki-ốt tầng 1, mái tôn cơi nới",
+  "zone": "tap_the",
+  "tris": 16514
+ },
+ "ngo01": {
+  "W": 3.4,
+  "D": 10,
+  "H": 13.7,
+  "floors": 3,
+  "name": "Nhà ngõ 3 tầng, cửa xếp",
+  "zone": "ngo",
+  "tris": 1044
+ },
+ "ngo02": {
+  "W": 3.8,
+  "D": 11,
+  "H": 17.1,
+  "floors": 4,
+  "name": "Nhà ngõ 4 tầng, chuồng cọp",
+  "zone": "ngo",
+  "tris": 1592
+ },
+ "ngo03": {
+  "W": 3.2,
+  "D": 9,
+  "H": 10.3,
+  "floors": 2,
+  "name": "Nhà ngõ 2 tầng cũ, cửa gỗ, mái Thái",
+  "zone": "ngo",
+  "tris": 522
+ },
+ "ngo04": {
+  "W": 4.0,
+  "D": 12,
+  "H": 20.5,
+  "floors": 5,
+  "name": "Nhà ngõ 5 tầng mới xây, lan can kính",
+  "zone": "ngo",
+  "tris": 3004
+ },
+ "ngo05": {
+  "W": 3.6,
+  "D": 10,
+  "H": 13.7,
+  "floors": 3,
+  "name": "Nhà ngõ 3 tầng xám, mái tôn đỏ",
+  "zone": "ngo",
+  "tris": 1002
+ },
+ "ngo06": {
+  "W": 4.2,
+  "D": 11,
+  "H": 17.1,
+  "floors": 4,
+  "name": "Nhà ngõ 4 tầng, tiệm sửa xe",
+  "zone": "ngo",
+  "tris": 1334
+ }
+}

@@ -64,3 +64,23 @@ Số xe theo mặt đường quanh người chơi và theo giờ. Xe máy "nền
 
 ## 8. Âm thanh (cần làm)
 Còi, động cơ, xe buýt, tiếng nói, rao hàng, chuông xe đạp, nền đô thị ⬜ – âm thanh 3D theo khoảng cách (Web Audio).
+
+## 9. Nhà cửa Hà Nội — khu phố mẫu (Trần Nguyên Hãn)
+
+Bộ dựng: `tools/assets/houses.py` (Blender, `python houses.py -- <ra> <vân Poly Haven>`), xuất `models/houses/<id>.gltf` + `tex/` dùng chung, `houses.json` (kích thước, số tầng, số tam giác, mô tả).
+Mỗi căn có ID riêng và kiến trúc riêng (không phải một khối đổi màu): tường khoét ô cửa có chiều sâu, khung + kính lùi vào trong,
+ban công / lô gia / tầng đua, lan can (sắt hoa, song sắt, inox, kính, con tiện), cửa chớp gỗ, cửa cuốn, cửa xếp, cửa gỗ ván ô,
+mái Thái, mái ngói âm dương, mansard, sân thượng có bồn inox, bình năng lượng mặt trời, mái tôn, giàn hoa giấy, cục nóng, biển hiệu tiếng Việt (thương hiệu hư cấu), biển số nhà.
+
+| ID | Loại | Mô tả |
+|---|---|---|
+| tube01–tube10 | Nhà ống mặt phố | 3–7 tầng, 3,4–5,2 m mặt tiền, 10 kiểu kiến trúc khác nhau (xem `docs/nha_ong_10.jpg`) |
+| oldq01, oldq02 | Phố cổ | 2 tầng mái ngói âm dương; 3 tầng kiểu 1920 tường hoa |
+| shop01 | Cửa hàng mặt phố | siêu thị mini 6 m, mái bạt, kệ hàng |
+| tapthe01 | Tập thể cũ | 5 tầng, 25 căn, chuồng cọp, dây phơi, gạch thông gió, ki-ốt tầng 1, mái tôn cơi nới |
+| ngo01–ngo06 | Nhà trong ngõ | 2–5 tầng, hai bên Ngõ 18 |
+
+Trong game (`js/world/sampleBlock.js`): bờ bắc phố Trần Nguyên Hãn cạnh điểm xuất phát; nhà/cây bản đồ OSM trong vùng bị gỡ (`City.excl` → worker).
+Ngõ bê tông, cột điện + dây võng, dây vào từng nhà, biển "NGÕ 18", xe máy đỗ (nhiều màu), ghế nhựa quán cơm/cà phê, chậu cây, thùng rác, cây xanh, cục nóng tường ngõ. Va chạm: tường bao + mái đứng được.
+Hiệu năng: vật liệu dùng chung theo tên, màu sơn trong màu đỉnh; thân nhà gộp cả khu (~40 lệnh vẽ), chi tiết nhỏ chia 4 cụm, chỉ hiện trong 75 m (45 m ở chất lượng thấp); chất lượng thấp bỏ normal/roughness map và bóng.
+Ảnh xem trước: `docs/nha_ong_10.jpg`, `docs/nha_pho_co_ngo.jpg`, `docs/nha_tap_the.jpg`.

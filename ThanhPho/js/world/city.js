@@ -48,6 +48,7 @@ export class City {
     this.pending = new Map();
     this.queue = [];               // kết quả worker chờ dựng lưới (mỗi khung hình dựng tối đa 1 ô)
     this.time = 0;
+    this.excl = null;              // vùng loại trừ (khu phố mẫu): đa giác [x0,z0,x1,z1,…]
     try {
       this.worker = new Worker(new URL('./chunkWorker.js', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e) => this.onResult(e.data);
@@ -77,9 +78,9 @@ export class City {
   }
 
   request(id, p) {
-    if (this.worker) { this.worker.postMessage({ id, i: p.i, j: p.j, url: p.url }); return; }
+    if (this.worker) { this.worker.postMessage({ id, i: p.i, j: p.j, url: p.url, excl: this.excl }); return; }
     fetch(p.url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then((d) => new Promise((res) => setTimeout(() => res(build(d, p.i, p.j)), 0)))
+      .then((d) => new Promise((res) => setTimeout(() => res(build(d, p.i, p.j, this.excl)), 0)))
       .then((out) => this.onResult({ id, ok: true, out }))
       .catch((e) => this.onResult({ id, ok: false, error: String(e) }));
   }

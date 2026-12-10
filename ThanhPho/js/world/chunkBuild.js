@@ -184,7 +184,20 @@ function inPolyF(P, x, z) {
   return c;
 }
 
-export function build(d, ci, cj) {
+// điểm (x,z) nằm trong một vùng loại trừ (khu phố mẫu dựng tay: bỏ nhà / cây / đồ vật bản đồ ở đó)
+function inExcl(excl, x, z) {
+  if (!excl) return false;
+  for (const P of excl) {
+    let c = false;
+    for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+      if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c;
+    }
+    if (c) return true;
+  }
+  return false;
+}
+
+export function build(d, ci, cj, excl = null) {
   const ox = ci * CHUNK, oz = cj * CHUNK;
   const R = rng(ci * 7919 + cj * 104729 + 17);
   const fac = Array.from({ length: NF }, () => new Buf());
@@ -193,7 +206,7 @@ export function build(d, ci, cj) {
   const W = [1, 1, 1];
   const dec = Object.fromEntries(DECOR.map((k) => [k, []]));
   // vật nằm ngoài ô thì bỏ (mặt nạ đường của ô không phủ tới đó; ô bên cạnh tự đặt)
-  const put = (k, x, y, z, yaw, p = 0) => { if (x - ox >= 0 && x - ox < CHUNK && z - oz >= 0 && z - oz < CHUNK) dec[k].push(x, y, z, yaw, p); };
+  const put = (k, x, y, z, yaw, p = 0) => { if (inExcl(excl, x, z)) return; if (x - ox >= 0 && x - ox < CHUNK && z - oz >= 0 && z - oz < CHUNK) dec[k].push(x, y, z, yaw, p); };
 
   // ---- mặt nạ lòng đường + nước
   const road = raster(d.r.concat(d.k));
@@ -209,6 +222,8 @@ export function build(d, ci, cj) {
     const P = [];
     for (let i = 2; i < b.length; i += 2) P.push(ox + b[i] / 10, oz + b[i + 1] / 10);
     if (P.length < 6) continue;
+    let cx = 0, cz = 0; for (let i = 0; i < P.length; i += 2) { cx += P[i]; cz += P[i + 1]; }
+    if (inExcl(excl, cx / (P.length / 2), cz / (P.length / 2))) continue;
     grid.add(P);
     blds.push([bi, b[0], b[1], P]);
   }
@@ -451,6 +466,7 @@ export function build(d, ci, cj) {
   for (let i = 0; i < d.tr.length; i += 2) {
     let x = ox + d.tr[i] / 10, z = oz + d.tr[i + 1] / 10;
     if (x - ox < 0 || x - ox >= CHUNK || z - oz < 0 || z - oz >= CHUNK) continue;   // thuộc ô bên cạnh
+    if (inExcl(excl, x, z)) continue;
     if (blocked(x, z)) {
       let found = false;
       for (let r = 0.5; r <= 6 && !found; r += 0.5) {

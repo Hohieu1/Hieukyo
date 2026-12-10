@@ -22,6 +22,7 @@ import { Hud } from './ui/hud.js';
 import { Touch } from './ui/touch.js';
 import { Maps } from './ui/maps.js';
 import { Population } from './traffic/population.js';
+import { SampleBlock, SAMPLE_EXCL } from './world/sampleBlock.js';
 
 // điểm xuất phát mặc định: bờ đông Hồ Gươm (gần phố Đinh Tiên Hoàng)
 const SPAWN = { x: 150, z: -40 };
@@ -59,6 +60,7 @@ export class Game {
     } catch (e) { console.warn('không tải được tài nguyên đồ hoạ, dùng vân dự phòng', e); this.assets = null; }
     this.col = new Collision();
     this.city = new City(this.scene, this.col, this.textures, { radius: 1, keep: 2, assets: this.assets, quality: this.settings.quality });
+    this.city.excl = SAMPLE_EXCL;      // khu phố mẫu dựng tay thay cho nhà bản đồ ở đây
     progress(0.34, 'Đọc bản đồ Hà Nội…');
     this.index = await this.city.load();
     this.sky = new Sky(this.scene, r, q, this.assets);
@@ -86,6 +88,13 @@ export class Game {
       }).init();
       await this.pop.prepare(SPAWN.x, SPAWN.z);
     } catch (e) { console.warn('không nạp được dân cư / giao thông', e); this.pop = null; }
+    // khu phố mẫu: nhà ống, phố cổ, tập thể, cửa hàng, ngõ (mô hình Blender)
+    try {
+      progress(0.61, 'Dựng khu phố mẫu…');
+      THREE.Cache.enabled = true;
+      this.block = await new SampleBlock({ scene: this.scene, col: this.col, assets: this.assets, low: this.settings.quality === 'low', base: new URL('../', import.meta.url).href }).load();
+      THREE.Cache.enabled = false; THREE.Cache.clear();
+    } catch (e) { console.warn('không dựng được khu phố mẫu', e); this.block = null; }
     progress(0.62, 'Dựng phố quanh Hồ Gươm…');
     // nạp trước ô nơi xuất phát
     await this.waitChunks(SPAWN.x, SPAWN.z, (p) => progress(0.62 + p * 0.36, 'Dựng phố quanh Hồ Gươm…'));
@@ -280,6 +289,7 @@ export class Game {
       if (!this.started) this.sky.update(0, this.ctrl.pos);
     }
     this.city.update(this.ctrl.pos.x, this.ctrl.pos.z, running ? dt : 0);
+    this.block?.update(this.ctrl.pos.x, this.ctrl.pos.z);
     if (this.composer) {
       this.bloom.strength = 0.22 + this.sky.night * 0.55;
       this.composer.render(dt);
