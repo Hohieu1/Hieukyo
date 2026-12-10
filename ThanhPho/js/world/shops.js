@@ -298,7 +298,7 @@ export class Shops {
 
   isOpen(v, hour) { return hourIn(hour, v.hours); }
 
-  update(dt, { hour, px, pz, night = 0 }) {
+  update(dt, { hour, px, pz, night = 0, reach = 2.6 }) {
     this.hour = hour;
     V.setNight(night);
     for (const v of this.list) {
@@ -313,8 +313,9 @@ export class Shops {
       if (v.spot) v.spot.staffed = open && !!vendor?.ped && !vendor.ped.loading;
     }
     // cửa hàng gần nhất trong tầm tương tác
-    let best = null, bd = 2.6;
+    let best = null, bd = reach;
     for (const v of this.list) {
+      if (reach > 3 && v.type !== 'gas' && v.type !== 'repair') continue;
       for (const [x, z, kind] of [[v.ix, v.iz, 'main'], ...(v.atm ? [[v.atm.x, v.atm.z, 'atm']] : []), ...(v.pumps || []).map((p) => [p.x, p.z, 'pump'])]) {
         const d = Math.hypot(px - x, pz - z);
         if (d < bd) { bd = d; best = { v, kind }; }

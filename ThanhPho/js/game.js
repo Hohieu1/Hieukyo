@@ -24,6 +24,7 @@ import { FollowCam } from './camera/followCam.js';
 import { Hud } from './ui/hud.js';
 import { Touch } from './ui/touch.js';
 import { Maps } from './ui/maps.js';
+import { Driving } from './player/driving.js';
 import { Population } from './traffic/population.js';
 import { StreetAudio } from './core/audio.js';
 import { SampleBlock, SAMPLE_EXCL } from './world/sampleBlock.js';
@@ -94,7 +95,10 @@ export class Game {
       }).init();
       await this.pop.prepare(SPAWN.x, SPAWN.z);
       // nhân vật chính đi bằng dáng đi mềm (gót chạm, tay đung đưa trễ pha, hông xoay) của thư viện người dân
-      for (const n of ['walk']) { const c = this.pop.lib.clipFor(this.hero.rest, n, 'M'); if (c) this.hero.adopt(c); }
+      // + dáng lái xe máy, dáng trúng đòn
+      for (const n of ['walk', 'ride', 'hit']) { const c = this.pop.lib.clipFor(this.hero.rest, n, 'M'); if (c) this.hero.adopt(c); }
+      // NPC đánh trúng người chơi
+      this.pop.ctx.hitPlayer = (e) => this.onHitPlayer(e);
     } catch (e) { console.warn('không nạp được dân cư / giao thông', e); this.pop = null; }
     // khu phố mẫu: nhà ống, phố cổ, tập thể, cửa hàng, ngõ (mô hình Blender)
     try {
@@ -110,6 +114,9 @@ export class Game {
       this.shops = new Shops({ scene: this.scene, col: this.col, block: this.block, pop: this.pop, bus: this.bus }).build();
       this.shops.placeBikes();
     } catch (e) { console.warn('không dựng được cửa hàng', e); this.shops = null; }
+    // lái xe / cướp xe; địa điểm cửa hàng lên bản đồ
+    this.drive = new Driving(this);
+    if (this.shops) this.maps.pois = this.shops.list.map((v) => ({ x: v.ix, z: v.iz, type: v.type, name: v.name, get open() { return !!v.open; } }));
     progress(0.62, 'Dựng phố quanh Hồ Gươm…');
     // nạp trước ô nơi xuất phát
     await this.waitChunks(SPAWN.x, SPAWN.z, (p) => progress(0.62 + p * 0.36, 'Dựng phố quanh Hồ Gươm…'));
@@ -148,6 +155,11 @@ export class Game {
       const [x, z] = this.city.findFree(SPAWN.x, SPAWN.z);
       this.ctrl.place(x, 0, z, -Math.PI / 2);
       this.cam.yaw = Math.PI / 2;            // nhìn về phía Hồ Gươm (tây)
+      // xe máy của bạn đỗ ngay cạnh chỗ xuất phát (xăng còn ít — ghé cây xăng trên bản đồ)
+      if (this.drive && !this.drive.mine) {
+        const [mx, mz] = this.city.findFree(x, z + 2.2);
+        this.drive.load({ name: 'moto_wave', x: mx, z: mz, yaw: -Math.PI / 2, fuel: 1.6, hp: 100 });
+      }
       this.sky.hour = TIME.startHour;
     }
     this.cam.first = true;
@@ -182,19 +194,30 @@ export class Game {
   }
 
   bindEvents() {
+    this.bus.on('crime', (e) => {
+      if (e.kind === 'dam_nguoi' && (this.lastRunT ?? -9) < performance.now() / 1000 - 4) { this.lastRunT = performance.now() / 1000; this.hud.toast('Đâm vào người đi đường!', 1.8); }
+    });
     this.bus.on('respawn', () => {
       this.stats.revive();
       const [x, z] = this.city.findFree(this.ctrl.pos.x, this.ctrl.pos.z);
       this.ctrl.place(x, 0, z);
       this.hud.toast('Bạn được đưa đi cấp cứu và hồi phục', 3);
     });
-    this.bus.on('hurt', ({ amount, why }) => { if (why === 'fall' && amount > 5) this.hud.toast('Ngã đau! −' + Math.round(amount) + ' máu', 1.6); });
+    this.bus.on('hurt', ({ amount, why }) => { if (why === 'fight' && performance.now() - (this.lastFightT || 0) > 2500) { this.lastFightT = performance.now(); this.hud.toast('Bị đánh trả! −' + Math.round(amount) + ' máu', 1.4); } if (why === 'fall' && amount > 5) this.hud.toast('Ngã đau! −' + Math.round(amount) + ' máu', 1.6); });
     // đòn đánh của người chơi: NPC trúng đòn / người xung quanh phản ứng
     this.bus.on('strike', (e) => this.pop?.peds.life.strike(e));
     this.bus.on('died', () => this.hud.toast('Bất tỉnh…', 3));
     this.bus.on('hungry', () => this.hud.toast('Bạn đang đói — ghé quán phở / quán cơm ở phố Trần Nguyên Hãn', 4));
     this.bus.on('skill', ({ name, level }) => this.hud.toast(`Kỹ năng ${name} tăng lên ${level}`, 2.5));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.started) { this.save(true); this.openMenu(); } });
+  }
+
+  // NPC đánh trúng người chơi
+  onHitPlayer({ amount, x, z }) {
+    if (this.drive?.busy || !this.stats.alive) return;
+    this.stats.hurt(amount, 'fight');
+    this.ctrl.hitFrom(x, z);
+    this.hitsTaken = (this.hitsTaken || 0) + 1;
   }
 
   bindMenu() {
@@ -243,7 +266,7 @@ export class Game {
   closeMenu() { this.menu.hidden = true; this.paused = false; this.input.clearPresses(); this.last = performance.now(); }
 
   save(silent) {
-    return writeSave({ player: this.ctrl.toJSON(), stats: this.stats.toJSON(), shop: this.ui?.toJSON(), hour: this.sky.hour, cam: { yaw: this.cam.yaw, dist: this.cam.goalDist } });
+    return writeSave({ player: this.ctrl.toJSON(), stats: this.stats.toJSON(), shop: this.ui?.toJSON(), car: this.drive?.toJSON(), hour: this.sky.hour, cam: { yaw: this.cam.yaw, dist: this.cam.goalDist } });
   }
 
   load() {
@@ -251,11 +274,23 @@ export class Game {
     if (!d) return null;
     this.stats.load(d.stats);
     this.ui?.load(d.shop);
+    if (d.car && !this.drive?.mine) this.drive?.load(d.car);
     this.ctrl.place(d.player.x, d.player.y, d.player.z, d.player.yaw || 0);
     if (Number.isFinite(d.hour)) this.sky.hour = d.hour;
     if (d.cam) { this.cam.yaw = d.cam.yaw || 0; this.cam.goalDist = d.cam.dist || 4.2; }
     this.cam.first = true;
     return d.player;
+  }
+
+  // dòng phím tắt góc dưới phải (máy tính)
+  keysHelp(driving) {
+    const t = driving
+      ? '<kbd>W</kbd>ga <kbd>S</kbd>phanh/lùi <kbd>A</kbd><kbd>D</kbd>lái <kbd>Shift</kbd>tăng tốc <kbd>Space</kbd>phanh tay<br><kbd>H</kbd>còi <kbd>L</kbd>đèn <kbd>Z</kbd><kbd>C</kbd>xi-nhan <kbd>F</kbd>xuống xe <kbd>M</kbd>bản đồ'
+      : '<kbd>J</kbd>/chuột trái: đấm <kbd>K</kbd>/chuột phải: đá <kbd>Space</kbd>nhảy<br><kbd>E</kbd>ngồi / vào quán <kbd>F</kbd>lên xe / cướp xe <kbd>M</kbd>bản đồ';
+    if (this.keysT === t) return;
+    this.keysT = t;
+    document.getElementById('keys').innerHTML = t;
+    document.body.classList.toggle('driving', !!driving);
   }
 
   frame() {
@@ -276,19 +311,30 @@ export class Game {
       const look = inp.takeLook();
       // cửa hàng: đứng trước cửa bấm E; đang ngồi ăn bấm E gọi tính tiền
       let hint = this.ui.update(dt);
+      const D = this.drive;
+      // xe: F lên xe / cướp xe / xuống xe
+      if (D) {
+        if (D.active && !this.stats.alive) { D.car.v = 0; D.exit(); }
+        if (inp.consume('vehicle')) { if (D.active) D.exit(); else if (D.target && this.ctrl.state === 'move') D.use(D.target); }
+        D.controls(inp);
+      }
       if (this.shops) {
         const prevH = this.shopsHour ?? this.sky.hour;
         if (this.sky.hour < prevH - 12) this.ui.newDay();
         this.shopsHour = this.sky.hour;
-        this.shops.update(dt, { hour: this.sky.hour, px: this.ctrl.pos.x, pz: this.ctrl.pos.z, night: this.sky.night });
+        this.shops.update(dt, { hour: this.sky.hour, px: this.ctrl.pos.x, pz: this.ctrl.pos.z, night: this.sky.night, reach: this.drive?.active ? 4.5 : 2.6 });
         const nr = this.shops.near;
         if (this.ctrl.state === 'seat') { if (this.ui.meal && inp.consume('interact')) this.ui.open(this.ui.meal.v); }
-        else if (nr && this.ctrl.state === 'move') {
+        else if (nr && (this.ctrl.state === 'move' || (D?.active && Math.abs(D.car.v) < 1 && (nr.kind === 'pump' || nr.v.type === 'repair' || nr.v.type === 'gas')))) {
           hint ||= this.shops.hint(nr.v, nr.kind);
           if (inp.consume('interact')) { this.ui.open(nr.v, nr.kind); }
         }
       }
+      if (!hint && D?.target && !D.busy) hint = D.hint(D.target);
+      if (!hint && D?.active && Math.abs(D.car.v) < 0.5) hint = '<kbd>F</kbd>Xuống xe';
       this.hud.hint(hint);
+      this.touch.setVehicle?.(D?.active ? 'Xuống xe' : D?.target ? (D.target.mine ? 'Lên xe' : 'Cướp xe') : '');
+      this.keysHelp(D?.active);
       if (this.touch.setAction) this.touch.setAction(this.shops?.near && this.ctrl.state === 'move' ? 'Vào' : this.ctrl.state === 'seat' ? 'Tính tiền' : 'Ngồi');
       // ô chưa dựng xong dưới chân: giữ yên để không rơi xuyên / đi xuyên nhà
       const ready = this.city.ready(this.ctrl.pos.x, this.ctrl.pos.z);
@@ -296,20 +342,28 @@ export class Game {
       this.acc += dt;
       let n = 0;
       while (this.acc >= step && n < 6) {
-        if (ready) this.ctrl.update(step, inp, this.cam.yaw);
+        if (ready && !D?.busy) this.ctrl.update(step, inp, this.cam.yaw);
         this.acc -= step; n++;
       }
       if (n >= 6) this.acc = 0;
+      if (D && ready) D.update(dt, inp);
       if (this.cam.fp && this.ctrl.state === 'move' && this.ctrl.speed < 0.2) this.ctrl.yaw = this.cam.facingYaw, this.ctrl.apply();
       if (this.pop) {
-        this.pop.update(dt, { px: this.ctrl.pos.x, pz: this.ctrl.pos.z, hour: this.sky.hour, camera: this.camera, pspeed: this.ctrl.speed });
+        // người chơi là vật cản cho xe AI: đi bộ (vòng tròn) / đang lái (thân xe); xe của bạn đang đỗ cũng vậy
+        const plo = D?.active ? [] : [{ x: this.ctrl.pos.x, z: this.ctrl.pos.z, r: 0.45, v: 0, pl: true }];
+        D?.obstacles(plo);
+        this.pop.peds.life.player.inCar = !!D?.busy;
+        this.pop.peds.life.player.dead = !this.stats.alive;
+        this.pop.update(dt, { px: this.ctrl.pos.x, pz: this.ctrl.pos.z, hour: this.sky.hour, camera: this.camera, pspeed: D?.busy ? 0 : this.ctrl.speed, player: plo });
         // không đi xuyên qua xe
-        const bx = this.ctrl.pos.x, bz = this.ctrl.pos.z;
-        this.pop.traffic.pushOut(this.ctrl.pos, 0.35);
-        if (bx !== this.ctrl.pos.x || bz !== this.ctrl.pos.z) this.ctrl.apply();
+        if (!D?.busy) {
+          const bx = this.ctrl.pos.x, bz = this.ctrl.pos.z;
+          this.pop.traffic.pushOut(this.ctrl.pos, 0.35);
+          if (bx !== this.ctrl.pos.x || bz !== this.ctrl.pos.z) this.ctrl.apply();
+        }
         // âm thanh phố: còi do AI giao thông bấm + nền máy xe, tiếng người
         const T = this.pop.traffic;
-        this.audio.update(dt, { camera: this.camera, vehicles: T.list, peds: this.pop.peds.list });
+        this.audio.update(dt, { camera: this.camera, vehicles: D?.car ? [...T.list, D.car] : T.list, peds: this.pop.peds.list });
         for (const h of T.horns) this.audio.horn(h.x, h.z, h.kind, h.beeps, h.long);
         T.horns.length = 0;
       }
@@ -324,7 +378,10 @@ export class Game {
         this.areaName = this.city.placeAt(this.ctrl.pos.x, this.ctrl.pos.z);
       }
       this.hud.update(dt, { stats: this.stats, time: this.sky.timeText, street: this.streetName, area: this.areaName });
-      this.maps.drawMini(this.ctrl.pos.x, this.ctrl.pos.z, this.cam.yaw, this.ctrl.yaw);
+      this.maps.car = D?.mine ? { x: D.mine.x, z: D.mine.z } : null;
+      const way = this.maps.way;
+      if (way && Math.hypot(way.x - this.ctrl.pos.x, way.z - this.ctrl.pos.z) < 7) { this.hud.toast('Đã đến: ' + (way.name || 'điểm đánh dấu'), 2.5); this.maps.way = null; }
+      this.maps.drawMini(this.ctrl.pos.x, this.ctrl.pos.z, this.cam.yaw, D?.active ? D.car.yaw : this.ctrl.yaw);
       this.autoT = (this.autoT || 0) + dt;
       if (this.autoT > 60) { this.autoT = 0; this.save(true); }
     } else {

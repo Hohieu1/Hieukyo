@@ -4,8 +4,8 @@ import { GLTFLoader } from '../../lib/addons/loaders/GLTFLoader.js';
 
 // tốc độ tự nhiên của clip (m/s) để bước chân khớp tốc độ di chuyển
 const CLIP_SPEED = { walk: 1.37, run: 3.5 };
-const ONCE = new Set(['jump', 'punch', 'kick', 'pickup', 'dead']);
-const FACE = { punch: 'face_angry', kick: 'face_angry', guard: 'face_angry', dead: 'face_sleep', dance: 'face_smile', talk: 'face_talk', run: 'face_effort' };
+const ONCE = new Set(['jump', 'punch', 'kick', 'pickup', 'dead', 'hit']);
+const FACE = { hit: 'face_effort', ride: 'face_smile', punch: 'face_angry', kick: 'face_angry', guard: 'face_angry', dead: 'face_sleep', dance: 'face_smile', talk: 'face_talk', run: 'face_effort' };
 
 export async function loadHero(url, onProgress) {
   const gltf = await new GLTFLoader().loadAsync(url, (e) => e.total && onProgress?.(e.loaded / e.total));

@@ -167,3 +167,95 @@ Chưa có hoặc còn hạn chế:
 - Thời trang chỉ đổi màu và phụ kiện, chưa đổi kiểu dáng quần áo.
 - Doanh thu của khách NPC chỉ là con số ước lượng, chưa ảnh hưởng gì tới gameplay.
 - Nhà tube09 và tube10 còn biển cũ ở tầng trên, nằm trên biển cửa hàng mới.
+
+## 4. Bản đồ địa điểm, lái xe, cướp xe, ẩu đả — XONG (bản 1)
+
+### Bản đồ hiển thị mọi cửa hàng
+- **Bản đồ nhỏ** (góc trên trái): ký hiệu riêng cho từng loại. Có phở, cơm, cà phê, tạp hoá, thời trang, ngân hàng/ATM, sửa xe, cây xăng. Quán đang đóng hiện mờ.
+- Ký hiệu **xe của bạn** và **điểm đến** luôn hiện. Khi ở ngoài tầm, chúng được ghim ở mép bản đồ để biết hướng.
+- **Bản đồ lớn** (M):
+  - Danh sách địa điểm bên trái, kèm trạng thái mở/đóng và khoảng cách.
+  - Bấm một dòng để đặt điểm đến (cờ tím), hoặc chạm thẳng lên bản đồ.
+  - Khi thu nhỏ, các quán gộp thành một chấm có số. Nhãn tên không chồng lên nhau.
+- Đến nơi (cách dưới 7 m) thì có thông báo và cờ tự bỏ.
+
+![Bản đồ lớn](gta4_ban_do_dia_diem.jpg)
+
+### Lái xe (js/player/driving.js)
+- **Xe của bạn:** một chiếc xe số đỗ ngay cạnh chỗ xuất phát, xăng còn ít. Bấm **F** để lên.
+- **Điều khiển:**
+  - W ga, S phanh/lùi, A/D lái, Shift tăng tốc, Space phanh tay.
+  - H còi: người đi bộ phía trước giật mình tránh.
+  - L đèn pha: có đèn chiếu thật lên mặt đường.
+  - Z/C xi-nhan: nháy và tự tắt sau khi rẽ xong.
+  - Có đèn phanh.
+- **Vật lý:**
+  - Xe máy nghiêng khi cua, bánh quay, bánh trước bẻ lái.
+  - Ô tô và xe tải có quán tính, ga, phanh và cua khác nhau.
+- **Va chạm:**
+  - Tường, cây, cột: xe bật lại và mất độ bền.
+  - Xe AI: xe AI dừng lại và bấm còi. Đâm mạnh vào xe máy AI thì người lái ngã ra đường, xe đổ nằm lại.
+  - Người đi bộ: đi chậm thì đẩy họ sang bên. Đi nhanh thì họ ngã; người xung quanh chạy, quay video hoặc la lên.
+- **Xăng và độ bền:**
+  - Hết xăng (hoặc hết pin với xe máy điện) thì xe không tăng tốc được.
+  - Dưới 35% độ bền: xe bốc khói và chạy chậm. 0% thì không chạy được.
+- **Bảng đồng hồ:**
+  - Kim tốc độ, km/h, số D/R/N/P.
+  - Thanh xăng (số lít), thanh độ bền.
+  - Đèn báo xi-nhan, đèn pha, phanh tay; số km đã đi.
+- **Xuống xe:** dừng lại rồi bấm F. Xe đỗ lại thành "xe của bạn" (hiện trên bản đồ, lên lại được) và chặn đường xe AI.
+- **Điện thoại:** cần ảo để lái. Các nút đổi thành Phanh tay, Còi, Đèn, Tăng tốc; có thêm nút Xe / Xuống xe.
+- **Cây xăng** (trụ bơm) và **tiệm sửa xe** giờ phục vụ thật:
+  - Đổ đầy RON 95 / E5 hoặc đổ 50.000 ₫. Giá tính theo số lít còn thiếu.
+  - Sửa toàn bộ: giá theo % hỏng. Thay dầu, má phanh, vá săm, rửa xe.
+  - Không đủ tiền mặt thì nút bị khoá.
+
+![Lái xe máy](gta4_lai_xe_may.jpg)
+![Ô tô ban đêm, đèn pha, xi-nhan](gta4_o_to_dem.jpg)
+![Lái xe trên điện thoại](gta4_lai_xe_dien_thoai.jpg)
+![Cây xăng](gta4_cay_xang.jpg)
+
+### Cướp xe
+- Đứng cạnh xe máy, ô tô hoặc taxi đang chạy chậm (dưới khoảng 32 km/h; xe buýt thì không), bấm F.
+- Nhân vật đẩy người lái xuống. Người lái thành người đi bộ ngã ra đường. Với ô tô, tài xế bị lôi ra.
+- Sau đó người lái:
+  - chạy kêu "Cướp xe! Cướp xe!", hoặc
+  - nếu nóng tính thì đứng dậy **lao vào đánh lại**.
+- Người xung quanh phản ứng. Hệ thống phát sự kiện `crime` (`cuop_xe`, `dam_nguoi`) để hệ thống công an (bước 5) dùng sau.
+
+![Cướp xe](gta4_cuop_xe.jpg)
+
+### Đấm đá và NPC đánh trả
+- Đấm: J hoặc chuột trái. Đá: K hoặc chuột phải. Dòng phím tắt luôn hiện ở góc dưới phải trên máy tính.
+- **NPC nóng tính bị đánh thì đánh lại:**
+  - Áp sát (chạy khi xa, bước khi gần), thủ thế, đấm hoặc đá xen kẽ.
+  - Mỗi đòn trúng mất 6–11 máu. Nhân vật chính khựng lại, lùi nửa bước, có thông báo "Bị đánh trả!".
+  - NPC đôi khi đỡ được đòn (giảm sát thương).
+- NPC bỏ cuộc khi máu thấp ("Đừng đánh nữa!" rồi chạy), khi người chơi chạy xa, lên xe hoặc bất tỉnh.
+- Người đang cãi nhau có thể leo thang thành ẩu đả.
+
+![NPC đánh trả](gta4_npc_danh_tra.jpg)
+
+### Kiểm thử thật (Chromium, swiftshader)
+
+| Tình huống | Kết quả đo |
+|---|---|
+| Cướp xe máy có người lái | Người lái ngã xuống, `jacked: 1`. Nhân vật lên xe sau 0,75 s |
+| Cướp ô tô gia đình / taxi | Tài xế bị lôi ra. Có tài xế quay lại đánh (`fights: 4`) |
+| Chạy thẳng 6 s | 38 km/h, 46 m. Xăng giảm 2,77 → 2,75 L |
+| Cua phải | Xe nghiêng 0,42 rad |
+| Đâm người ở 31 km/h | Người đi bộ ngã (`down`), máu còn 16 |
+| Đâm tường ở 54 km/h | Độ bền 95 → 65 % |
+| Xuống xe | Xe thành "xe của bạn", hiện trên bản đồ |
+| Đổ 50.000 ₫ | +2,1 L, trừ đúng 50.000 ₫ |
+| Sửa xe hỏng 60 % (ô tô) | Mất 540.000 ₫, độ bền về 100 % |
+| NPC đánh trả | 2 đòn, trúng 2. Người chơi 97 → 80 máu |
+| Người chơi đánh lại 6 đòn | NPC còn 8 máu thì bỏ chạy |
+| Lỗi JavaScript | 0 (máy tính và iPhone 13 ngang) |
+
+**Chưa có / còn hạn chế:**
+- Chưa có công an truy đuổi; sự kiện `crime` đã phát sẵn cho bước 5.
+- Ngồi trong ô tô không nhìn thấy nhân vật qua kính tối màu.
+- Hoạt ảnh kéo người lái là đẩy nhanh, chưa có cảnh mở cửa và lôi ra.
+- Xe AI đâm vào nhau không bị hỏng; chỉ xe của người chơi có độ bền.
+- Chỉ đường mới là ghim cờ trên bản đồ, chưa vẽ tuyến đường đi.

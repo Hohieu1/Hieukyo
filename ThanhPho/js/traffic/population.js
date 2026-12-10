@@ -77,7 +77,7 @@ export class Population {
     V.obj.add(pm);
   }
 
-  update(dt, { px, pz, hour, camera, pspeed = 0 }) {
+  update(dt, { px, pz, hour, camera, pspeed = 0, player = null }) {
     if (!this.ready) return;
     this.netT -= dt;
     if (this.netT <= 0) { this.netT = 1; this.net.update(px, pz, 1); }
@@ -88,7 +88,7 @@ export class Population {
     const vis = (x, z, r) => this.frustum.intersectsSphere(this.sphere.set(this.v3.set(x, 1, z), r));
     const camX = camera.position.x, camZ = camera.position.z;
     this.signals.update(this.traffic.t, px, pz, this.net.version);
-    const obstacles = this.peds.obstacles([{ x: px, z: pz, r: 0.45, v: 0, pl: true }]);
+    const obstacles = this.peds.obstacles(player || [{ x: px, z: pz, r: 0.45, v: 0, pl: true }]);
     this.traffic.update(dt, { px, pz, hour, view, vis, obstacles, camX, camZ });
     this.peds.update(dt, { px, pz, hour, view, vis, camX, camZ, vehicles: this.traffic.list, pspeed });
     this.animals.update(dt, { px, pz, hour, vis, camX, camZ, vehicles: this.traffic.list });

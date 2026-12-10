@@ -28,6 +28,12 @@ const SAY = {
   bumpMild: ['Ối!', 'Ơ kìa…', 'Xin lỗi, xin lỗi', 'Từ từ thôi em'],
   hitAngry: ['Sao đánh người ta?!', 'Mày thích gây sự à?', 'Đứng lại đấy!'],
   hitAfraid: ['Á! Đừng đánh!', 'Cứu với!', 'Ối giời ơi!'],
+  fight: ['Mày chết với tao!', 'Thích thì nhào vô!', 'Đánh à? Đây!', 'Hôm nay tao cho mày biết tay!'],
+  jacked: ['Cướp xe! Cướp xe!', 'Xe của tôi! Trả đây!', 'Bắt lấy nó!', 'Ối giời ơi, cướp!'],
+  jackedAngry: ['Thằng kia! Trả xe đây!', 'Mày cướp xe tao à?!', 'Đứng lại!'],
+  runOver: ['Á!', 'Ối!', 'Đâm người rồi!'],
+  carWitness: ['Đâm người kìa!', 'Lái kiểu gì thế!', 'Gọi cấp cứu đi!'],
+  giveUp: ['Thôi… thôi, tha cho tôi', 'Được rồi, tôi chịu', 'Đừng đánh nữa!'],
   witness: ['Đánh nhau kìa!', 'Gọi công an đi!', 'Trời ơi, chạy đi!', 'Ghê quá!'],
   film: ['(quay video)', 'Quay lại đi, quay lại!'],
   chat: ['Hôm nay trời đẹp nhỉ', 'Tí nữa đi trà đá không?', 'Haha, thật à?', 'Thôi đi về đi', 'Ăn gì chưa?'],
@@ -88,7 +94,7 @@ export class Life {
     this.peds = peds;
     this.ctx = peds.ctx;
     this.bub = new Bubbles(this.ctx.scene);
-    this.stats = { bumps: 0, hits: 0, downs: 0, flee: 0, argue: 0, film: 0, chats: 0, pauses: 0, groups: 0 };
+    this.stats = { bumps: 0, hits: 0, downs: 0, flee: 0, argue: 0, film: 0, chats: 0, pauses: 0, groups: 0, fights: 0, npcPunches: 0, npcHitsLanded: 0, jacked: 0, runOver: 0 };
     this.player = { x: 1e9, z: 1e9, speed: 0 };
     this.lastToast = -99;
   }
@@ -168,12 +174,13 @@ export class Life {
     const pl = this.player;
     // va chạm với người chơi đang đi nhanh
     const dpx = P.x - pl.x, dpz = P.z - pl.z, dp = Math.hypot(dpx, dpz);
-    if (dp < 0.62 && pl.speed > 1.4 && P.bumpCd <= 0 && !P.slot && P.mode !== 'down' && !P.board && !P.toDriver) this.bumped(P, dpx / (dp || 1), dpz / (dp || 1));
+    if (dp < 0.62 && pl.speed > 1.4 && !pl.inCar && P.bumpCd <= 0 && !P.slot && P.mode !== 'down' && P.mode !== 'fight' && !P.board && !P.toDriver) this.bumped(P, dpx / (dp || 1), dpz / (dp || 1));
     switch (P.mode) {
       case 'react': {
         P.timer -= dt;
         if (P.timer <= 0) {
-          if (P.next === 'argue') { P.mode = 'argue'; P.timer = 3 + r() * 2.5; P.body.play('argue', 0.25); this.stats.argue++; }
+          if (P.next === 'fight') this.startFight(P);
+          else if (P.next === 'argue') { P.mode = 'argue'; P.timer = 3 + r() * 2.5; P.body.play('argue', 0.25); this.stats.argue++; }
           else if (P.next === 'flee') this.flee(P, P.tx, P.tz);
           else this.resume(P);
         }
@@ -181,8 +188,10 @@ export class Life {
       }
       case 'argue':
         P.timer -= dt; this.face(P, pl.x, pl.z);
+        if (P.timer <= 0 && dp < 6 && !pl.inCar && P.temper > 0.82 && P.hp > 40 && r() < 0.6) { this.startFight(P); return true; }
         if (P.timer <= 0 || dp > 8) { this.setMood(P, 'angry', 6); this.resume(P); }
         return true;
+      case 'fight': return this.fight(P, dt, dp);
       case 'cower':
         P.timer -= dt;
         if (P.timer <= 0) this.flee(P, P.tx, P.tz);
@@ -197,7 +206,11 @@ export class Life {
         return true;
       case 'down':
         P.timer -= dt;
-        if (P.timer <= 0) { P.hp = 60; this.setMood(P, 'afraid', 10); this.flee(P, pl.x, pl.z); }
+        if (P.timer <= 0) {
+          P.hp = Math.max(P.hp, 60);
+          if (P.revenge && !pl.inCar && dp < 14) { P.revenge = false; P.body.play('idle', 0.3); this.startFight(P); }
+          else { this.setMood(P, 'afraid', 10); this.flee(P, pl.x, pl.z); }
+        }
         return true;
       case 'flee': {
         P.timer -= dt;
@@ -328,7 +341,8 @@ export class Life {
       const P = victim;
       this.stats.hits++;
       P.slot && this.peds.leaveSlotNow?.(P);
-      P.hp -= power * 2.2;
+      const guarded = P.mode === 'fight' && P.atkT <= 0 && r() < 0.3;
+      P.hp -= power * 2.2 * (guarded ? 0.35 : 1);
       const nx = P.x - pl.x, nz = P.z - pl.z, n = Math.hypot(nx, nz) || 1;
       P.x += nx / n * 0.45; P.z += nz / n * 0.45;
       this.face(P, pl.x, pl.z);
@@ -339,7 +353,8 @@ export class Life {
       } else {
         P.mode = 'react'; P.timer = 0.55; P.body.play('hit', 0.06); P.tx = pl.x; P.tz = pl.z;
         // người nóng tính đứng lại chửi (đánh trả ở hệ thống ẩu đả), người khác bỏ chạy
-        if (P.temper > 0.7 && P.hp > 50) { P.next = 'argue'; this.setMood(P, 'angry', 15); this.say(P, SAY.hitAngry, 'angry', true); }
+        if (P.mode === 'fight' || (P.temper > 0.72 && P.hp > 45 && r() < 0.7)) { P.next = 'fight'; this.setMood(P, 'angry', 20); if (P.mode !== 'fight') this.say(P, SAY.fight, 'angry', true); }
+        else if (P.temper > 0.7 && P.hp > 50) { P.next = 'argue'; this.setMood(P, 'angry', 15); this.say(P, SAY.hitAngry, 'angry', true); }
         else { P.next = 'flee'; this.setMood(P, 'panic', 15); this.say(P, SAY.hitAfraid, 'panic', true); }
       }
     }
@@ -352,10 +367,97 @@ export class Life {
     }
   }
 
+  // ---- ẩu đả: người nóng tính lao vào đánh trả người chơi
+  startFight(P) {
+    const r = this.ctx.rng;
+    P.slot && this.peds.leaveSlotNow?.(P);
+    if (P.grp) { const G = P.grp; G.members = G.members.filter((m) => m !== P); P.grp = null; }
+    P.mode = 'fight'; P.timer = 14 + r() * 8; P.atkCd = 0.6 + r() * 0.5; P.atkT = 0; P.crossing = false;
+    P.body.play('guard', 0.2);
+    this.setMood(P, 'angry', 25);
+    this.stats.fights++;
+  }
+
+  fight(P, dt, dp) {
+    const r = this.ctx.rng, pl = this.player;
+    P.timer -= dt; P.atkCd -= dt;
+    // bỏ cuộc: đánh lâu, bị đánh đau, người chơi lên xe / chạy xa / bất tỉnh
+    if (P.hp < 28 || pl.dead) { this.say(P, SAY.giveUp, 'afraid'); this.flee(P, pl.x, pl.z); return true; }
+    if (P.timer <= 0 || dp > 18 || pl.inCar) { this.setMood(P, 'angry', 8); this.resume(P); return true; }
+    this.face(P, pl.x, pl.z);
+    if (P.atkT > 0) {
+      // đang ra đòn: trúng ở giữa động tác nếu người chơi còn trong tầm
+      const t0 = P.atkT; P.atkT -= dt;
+      if (t0 > 0.3 && P.atkT <= 0.3 && dp < 1.25) {
+        const kick = P.atk === 'kick';
+        this.stats.npcHitsLanded++;
+        this.ctx.hitPlayer?.({ amount: (kick ? 9 : 6) * (0.8 + r() * 0.5), x: P.x, z: P.z, kind: P.atk });
+      }
+      if (P.atkT <= 0) P.body.play('guard', 0.15);
+      return true;
+    }
+    if (dp > 1.05) {
+      // áp sát: chạy khi xa, bước khi gần
+      const v = dp > 3 ? 3.4 : 1.6, dx = (pl.x - P.x) / dp, dz = (pl.z - P.z) / dp;
+      P.x += dx * v * dt; P.z += dz * v * dt;
+      const q = this.ctx.col.pushOut(P.x, P.z, 0.28, P.y + 0.2, P.y + 1.5); P.x = q.x; P.z = q.z;
+      P.body.play(dp > 3 ? 'run' : 'walk', 0.2, dp > 3 ? 1 : 1.2);
+    } else if (P.atkCd <= 0) {
+      P.atk = r() < 0.65 ? 'punch' : 'kick';
+      P.body.play(P.atk, 0.08);
+      P.atkT = P.atk === 'kick' ? 0.75 : 0.6; P.atkCd = 1.0 + r() * 0.9;
+      this.stats.npcPunches++;
+      if (r() < 0.2) this.say(P, SAY.fight, 'angry');
+    } else P.body.play('guard', 0.2);
+    return true;
+  }
+
+  // bị lôi khỏi xe (cướp xe): ngã, rồi chạy kêu cứu hoặc lao vào đánh lại
+  jacked(P, fromX, fromZ) {
+    const r = this.ctx.rng;
+    this.stats.jacked++;
+    P.mode = 'down'; P.timer = 1.4 + r() * 1.2; P.body.play('down', 0.1);
+    P.revenge = P.temper > 0.6 && r() < 0.75;
+    this.setMood(P, P.revenge ? 'angry' : 'panic', 20);
+    this.say(P, P.revenge ? SAY.jackedAngry : SAY.jacked, P.revenge ? 'angry' : 'panic', true);
+    for (const Q of this.peds.list) {
+      if (Q === P || Q.loading || Q.dead || Q.board || Q.mode === 'down') continue;
+      const d = Math.hypot(Q.x - fromX, Q.z - fromZ);
+      if (d < 16) this.react(Q, fromX, fromZ, d);
+    }
+  }
+
+  // bị xe người chơi đâm: (nx, nz) hướng văng, v tốc độ xe (m/s)
+  carHit(P, nx, nz, v) {
+    const r = this.ctx.rng;
+    P.slot && this.peds.leaveSlotNow?.(P);
+    if (P.grp) { const G = P.grp; G.members = G.members.filter((m) => m !== P); P.grp = null; for (const M of G.members) if (M.grp === G) M.grp = null; }
+    this.stats.runOver++;
+    const k = Math.min(3.5, 0.4 + v * 0.22);
+    P.x += nx * k; P.z += nz * k;
+    const q = this.ctx.col.pushOut(P.x, P.z, 0.3, P.y + 0.2, P.y + 1.5); P.x = q.x; P.z = q.z;
+    P.hp -= v * 9;
+    if (v > 3.5 || P.hp <= 0) {
+      P.mode = 'down'; P.timer = 5 + r() * 5 + v * 0.3; P.body.play('down', 0.06); this.stats.downs++;
+      P.revenge = v < 6 && P.temper > 0.75 && P.hp > 30;
+      this.setMood(P, 'afraid', 20); this.say(P, SAY.runOver, 'panic');
+    } else {
+      // quệt nhẹ: lảo đảo rồi chửi / bỏ đi
+      P.mode = 'react'; P.timer = 0.6; P.body.play('hit', 0.06); this.face(P, P.x - nx, P.z - nz);
+      P.next = P.temper > 0.55 ? 'argue' : 'flee'; P.tx = P.x - nx; P.tz = P.z - nz;
+      this.setMood(P, P.next === 'argue' ? 'angry' : 'afraid', 10); this.say(P, P.next === 'argue' ? SAY.bumpAngry : SAY.bumpMild, P.next === 'argue' ? 'angry' : 'afraid');
+    }
+    for (const Q of this.peds.list) {
+      if (Q === P || Q.loading || Q.dead || Q.board || Q.mode === 'down' || Q.mode === 'fight') continue;
+      const d = Math.hypot(Q.x - P.x, Q.z - P.z);
+      if (d < (v > 3.5 ? 20 : 7)) { this.react(Q, P.x, P.z, d); if (v > 3.5 && r() < 0.15) this.say(Q, SAY.carWitness, 'panic'); }
+    }
+  }
+
   // phản ứng của người chứng kiến: gần thì sợ co người rồi chạy, xa thì chạy / quay video / đứng nhìn
   react(Q, x, z, d) {
     const r = this.ctx.rng;
-    if (Q.mode === 'flee' || Q.mode === 'cower' || Q.mode === 'react' || Q.mode === 'argue') return;
+    if (Q.mode === 'flee' || Q.mode === 'cower' || Q.mode === 'react' || Q.mode === 'argue' || Q.mode === 'fight') return;
     if (Q.slot && Q.slot.vendor) { Q.body.play('look', 0.3); Q.yaw = Math.atan2(x - Q.x, z - Q.z); this.setMood(Q, 'afraid', 8); return; }
     Q.slot && this.peds.leaveSlotNow?.(Q);
     Q.tx = x; Q.tz = z;

@@ -108,6 +108,18 @@ export class Pedestrians {
     return null;
   }
 
+  // nhận một thân người có sẵn (vd. người lái bị lôi khỏi xe) thành người đi bộ ở (x, z)
+  adopt(body, x, z, yaw = 0) {
+    body.root.removeFromParent();
+    body.root.position.set(x, 0.05, z); body.root.rotation.set(0, yaw, 0); body.root.scale.setScalar(body.root.scale.x || 1);
+    const P = { mode: 'down', x, z, y: 0.05, yaw, v: 0, off: 0.3, adj: 0, loading: false, body };
+    this.walkStyle(P);
+    this.life.assign(P, this.hour);
+    this.group.add(body.root);
+    this.list.push(P);
+    return P;
+  }
+
   removePed(P) {
     this.dropCup(P);
     P.dead = true;
@@ -763,7 +775,7 @@ export class Pedestrians {
   obstacles(out) {
     for (const P of this.list) {
       if (P.loading || P.dead) continue;
-      if (P.crossing || P.board || ((P.mode === 'path' || P.mode === 'flee' || P.mode === 'follow' || P.mode === 'down') && P.y < 0.1)) out.push({ x: P.x, z: P.z, r: 0.45, hx: Math.sin(P.yaw), hz: Math.cos(P.yaw), v: 0 });
+      if (P.crossing || P.board || ((P.mode === 'path' || P.mode === 'flee' || P.mode === 'follow' || P.mode === 'down' || P.mode === 'fight') && P.y < 0.1)) out.push({ x: P.x, z: P.z, r: 0.45, hx: Math.sin(P.yaw), hz: Math.cos(P.yaw), v: 0 });
     }
     return out;
   }

@@ -4,12 +4,12 @@
 // Hành động bấm:  jump, punch, kick, interact, view, menu, map, zoomIn, zoomOut   (đọc bằng consume())
 
 const KEYMAP = {
-  Space: 'jump', KeyE: 'interact', KeyF: 'interact', KeyJ: 'punch', KeyK: 'kick',
+  Space: 'jump', KeyE: 'interact', KeyF: 'vehicle', KeyH: 'horn', KeyL: 'lights', KeyZ: 'sigL', KeyC: 'sigR', KeyJ: 'punch', KeyK: 'kick',
   KeyV: 'view', KeyM: 'map', Escape: 'menu', KeyP: 'menu', Equal: 'zoomIn', NumpadAdd: 'zoomIn',
   Minus: 'zoomOut', NumpadSubtract: 'zoomOut',
 };
 // nút tay cầm (sơ đồ "standard")
-const PADMAP = { 0: 'jump', 1: 'kick', 2: 'punch', 3: 'interact', 5: 'view', 8: 'map', 9: 'menu', 12: 'zoomIn', 13: 'zoomOut' };
+const PADMAP = { 0: 'jump', 1: 'kick', 2: 'punch', 3: 'vehicle', 4: 'horn', 14: 'sigL', 15: 'sigR', 5: 'view', 8: 'map', 9: 'menu', 12: 'zoomIn', 13: 'zoomOut' };
 
 export class Input {
   constructor(canvas) {

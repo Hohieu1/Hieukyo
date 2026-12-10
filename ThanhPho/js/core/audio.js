@@ -102,6 +102,21 @@ export class StreetAudio {
     return true;
   }
 
+  // tiếng va chạm (xe đâm tường / đâm xe): tạp âm ngắn lọc thấp, mạnh theo lực va
+  thud(x, z, power = 1) {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || ctx.state !== 'running' || !this.L || !this.noise) return;
+    const d = Math.hypot(x - this.L.x, z - this.L.z), att = Math.min(0.9, 0.25 * power) / (1 + d / 8);
+    if (att < 0.01) return;
+    const src = ctx.createBufferSource(); src.buffer = this.noise; src.playbackRate.value = 0.6 + Math.random() * 0.3;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500 + power * 250;
+    const g = ctx.createGain(); const t = ctx.currentTime;
+    g.gain.setValueAtTime(att, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35 + power * 0.08);
+    src.connect(lp).connect(g).connect(this.master);
+    src.start(t, Math.random()); src.stop(t + 0.6 + power * 0.1);
+    src.onended = () => { lp.disconnect(); g.disconnect(); };
+  }
+
   // mỗi khung: vị trí người nghe (camera), xe và người quanh đó
   update(dt, { camera, vehicles, peds, rain = 0 }) {
     // hướng phải của camera để đặt trái / phải

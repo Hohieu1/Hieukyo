@@ -87,6 +87,13 @@ export class Controller {
       else if (input.consume('kick') && S.spend(STATS.kickCost)) this.startAttack('kick');
       else if (input.consume('interact') && mag < 0.1) { this.state = 'sit'; this.stateT = 0; this.vel.set(0, 0, 0); return; }
     }
+    // trúng đòn của NPC: khựng lại, lùi nửa bước
+    if (this.state === 'stagger') {
+      this.vel.x *= Math.max(0, 1 - dt * 6); this.vel.z *= Math.max(0, 1 - dt * 6);
+      this.move(dt); this.gravity(dt); this.apply();
+      if (this.stateT > 0.42) this.state = 'move';
+      return;
+    }
     if (this.state === 'attack') {
       const a = this.attack;
       const p = H.progress();
@@ -223,6 +230,17 @@ export class Controller {
       if (fall > P.fallDamageFrom) this.stats.hurt((fall - P.fallDamageFrom) * 11, 'fall');
       if (this.state === 'move' && fall > 1) this.bus.emit('land', { fall });
     }
+  }
+
+  // bị NPC đánh trúng từ (x, z)
+  hitFrom(x, z) {
+    if (this.state !== 'move' && this.state !== 'attack' && this.state !== 'stagger') return false;
+    const dx = this.pos.x - x, dz = this.pos.z - z, d = Math.hypot(dx, dz) || 1;
+    this.state = 'stagger'; this.stateT = 0;
+    this.vel.set(dx / d * 1.6, this.vel.y, dz / d * 1.6);
+    this.yaw = Math.atan2(-dx, -dz);
+    this.hero.play('hit', { fade: 0.06, restart: true });
+    return true;
   }
 
   // ngồi xuống ghế cao seatH (m) ở (x, z), mặt quay theo yaw

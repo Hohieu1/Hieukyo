@@ -6,7 +6,8 @@
 //  - ngân hàng (giờ hành chính): gửi / rút không phí; ATM 24/7: rút tiền, phí 1.100 ₫/lần; lãi 0,1%/ngày trong game
 //  - sửa xe, đổ xăng: hiện bảng giá dịch vụ, cần xe máy riêng (bước 6: lái xe) nên chưa bấm được
 import { CATALOG, byId, DEFAULT_WEAR } from '../player/outfit.js';
-import { vnd, hoursText, SAYS, TYPE_NAME, NEED_BIKE } from '../world/shops.js';
+import { vnd, hoursText, SAYS, TYPE_NAME } from '../world/shops.js';
+import { FUEL_PRICE } from '../player/driving.js';
 
 const EAT = new Set(['pho', 'com', 'cafe']);
 const ATM_FEE = 1100;
@@ -109,9 +110,66 @@ export class ShopUI {
       <button class="s y" data-k="buy" data-v="${it.id}" ${this.stats.money < it.price ? 'disabled' : ''}>Mua</button></div>`).join('');
   }
 
+  // dịch vụ cho xe: cần xe của bạn (hoặc xe đang lái) đỗ gần quầy / trụ bơm
   servicesView(type) {
-    return NEED_BIKE[type].map(([n, p]) => `<div class="item"><span class="n">${esc(n)}</span><span class="p">${p ? vnd(p) : 'miễn phí'}</span><button class="s" disabled>Chọn</button></div>`).join('')
-      + `<div class="note">Cần xe máy của bạn — sẽ dùng được khi có hệ thống lái xe (bước 6).</div>`;
+    const D = this.g.drive, v = this.v;
+    const V = D?.vehicleNear(v.ix, v.iz, type === 'gas' ? 16 : 9);
+    const rows = this.svcRows(type, V, D);
+    const disabled = !V || !v.open;
+    const list = rows.map(([id, n, p]) => `<div class="item"><span class="n">${esc(n)}</span><span class="p">${p ? vnd(p) : 'miễn phí'}</span><button class="s" data-k="svc" data-v="${id}" ${disabled || p > this.stats.money || (id !== 'tire' && p === null) ? 'disabled' : ''}>Chọn</button></div>`).join('');
+    let note;
+    if (!v.open) note = 'Đã đóng cửa — quay lại trong giờ mở cửa.';
+    else if (!V) note = 'Đưa xe của bạn (hoặc xe vừa lấy được) vào sát quầy / trụ bơm. Đứng cạnh một chiếc xe bấm F để lên xe.';
+    else {
+      const S = D.specOf(V);
+      note = `Xe: ${esc(D.vname(V))} — ${V.name === 'moto_escooter' ? 'pin ' + Math.round(V.fuel / S.tank * 100) + '%' : 'xăng ' + V.fuel.toFixed(1) + ' / ' + S.tank + ' lít'} · độ bền ${Math.round(V.hp)}%`;
+    }
+    return list + `<div class="note" style="color:#9fb4c8">${note}</div>`;
+  }
+
+  svcRows(type, V, D) {
+    if (type === 'gas') {
+      if (V?.name === 'moto_escooter') return [['tire', 'Bơm lốp', 0], ['charge', 'Sạc nhanh xe điện (đầy pin)', 15000]];
+      const need = V ? Math.max(0, D.specOf(V).tank - V.fuel) : 0;
+      const r = (n, price) => Math.ceil(n * price / 1000) * 1000;
+      return [
+        ['fill95', `Xăng RON 95 — đổ đầy${V ? ` (${need.toFixed(1)} lít)` : ''}`, V ? r(need, FUEL_PRICE.ron95) : 94000],
+        ['fillE5', `Xăng E5 RON 92 — đổ đầy${V ? ` (${need.toFixed(1)} lít)` : ''}`, V ? r(need, FUEL_PRICE.e5) : 89000],
+        ['f50', 'Đổ 50.000 ₫ xăng RON 95', 50000],
+        ['tire', 'Bơm lốp', 0],
+      ];
+    }
+    const per = !V ? 2500 : V.kind === 'moto' ? 2500 : V.kind === 'truck' ? 12000 : 9000;
+    const dmg = V ? 100 - V.hp : 0;
+    return [
+      ['fix', `Sửa toàn bộ (gò, hàn, thay phụ tùng)${V ? ` — hỏng ${Math.round(dmg)}%` : ''}`, dmg > 0.5 ? Math.max(20000, Math.ceil(dmg * per / 1000) * 1000) : 0],
+      ['oil', 'Thay dầu máy (+10% độ bền)', V?.kind === 'moto' || !V ? 110000 : 450000],
+      ['brake', 'Thay má phanh (+6% độ bền)', V?.kind === 'moto' || !V ? 80000 : 350000],
+      ['tube', 'Vá săm', 30000],
+      ['wash', 'Rửa xe', V?.kind === 'moto' || !V ? 30000 : 80000],
+      ['tire', 'Bơm lốp', 5000],
+    ];
+  }
+
+  service(id) {
+    const D = this.g.drive, v = this.v, hud = this.g.hud;
+    const type = this.kind === 'pump' || v.type === 'gas' ? 'gas' : 'repair';
+    const V = D?.vehicleNear(v.ix, v.iz, type === 'gas' ? 16 : 9);
+    if (!V || !v.open) return;
+    const row = this.svcRows(type, V, D).find((r) => r[0] === id);
+    if (!row) return;
+    const [, name, price] = row;
+    if (id === 'fix' && price === 0) { hud.toast('Xe không hỏng gì cả', 1.5); return; }
+    if (price > 0 && !this.stats.pay(price)) return;
+    this.spent(price);
+    const S = D.specOf(V);
+    if (id === 'fill95' || id === 'fillE5' || id === 'charge') { V.fuel = S.tank; D.stats.refuels++; }
+    if (id === 'f50') { V.fuel = Math.min(S.tank, V.fuel + 50000 / FUEL_PRICE.ron95); D.stats.refuels++; }
+    if (id === 'fix') { V.hp = 100; D.warnedDead = false; D.stats.repairs++; }
+    if (id === 'oil') V.hp = Math.min(100, V.hp + 10);
+    if (id === 'brake') V.hp = Math.min(100, V.hp + 6);
+    hud.toast(`${name}${price ? ` (−${vnd(price)})` : ''}`, 2.5);
+    this.say(v, type === 'gas' ? pick(['Xong rồi anh nhé!', 'Đầy bình rồi ạ', 'Anh đi cẩn thận nhé']) : pick(['Xong rồi, chạy ngon lành!', 'Lần sau đi chậm thôi anh', 'Máy móc ổn cả rồi']), 2.2);
   }
 
   fashionView() {
@@ -164,6 +222,7 @@ export class ShopUI {
       const it = v.menu.find((m) => m.id === val);
       if (it && S.pay(it.price)) { S.eat(it); this.spent(it.price); hud.toast(`Đã mua ${it.name} (−${vnd(it.price)}) ${this.fx(it)}`, 2.5); }
     }
+    if (k === 'svc') this.service(val);
     if (k === 'tab') this.tab = val;
     if (k === 'try') { this.trial = val; const c = byId.get(val); this.g.outfit?.apply({ ...st.wear, [c.slot]: val }); }
     if (k === 'wear' || k === 'buywear') {

@@ -64,6 +64,20 @@ export class Touch {
 
   show(on) { this.root.hidden = !on; }
 
+  // nút Xe: hiện khi có xe trong tầm tay / đang lái
+  setVehicle(text) {
+    const b = this.root.querySelector('button[data-a=vehicle]');
+    if (!b || this.vehText === text) return;
+    this.vehText = text; b.hidden = !text; if (text) b.textContent = text;
+  }
+
+  // đang lái: nút Nhảy = phanh tay, Đấm = còi, Đá = đèn
+  setDriving(on) {
+    const L = on ? { jump: 'Phanh tay', punch: 'Còi', kick: 'Đèn' } : { jump: 'Nhảy', punch: 'Đấm', kick: 'Đá' };
+    for (const [a, t] of Object.entries(L)) { const b = this.root.querySelector(`button[data-a=${a}]`); if (b) b.textContent = t; }
+    const sp = this.root.querySelector('[data-hold=sprint]'); if (sp) sp.textContent = on ? 'Tăng tốc' : 'Chạy';
+  }
+
   // nhãn nút tương tác (Ngồi / Vào / Tính tiền)
   setAction(text) {
     if (this.actText === text) return;

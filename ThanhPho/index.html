@@ -28,6 +28,17 @@
   <div id="street"><b></b><span></span></div>
   <div id="toast"></div>
   <div id="prompt"></div>
+  <div id="keys"></div>
+  <div id="drive" hidden>
+    <canvas id="dGauge" width="240" height="240"></canvas>
+    <div class="dinfo">
+      <div class="drow"><b id="dName">xe</b><span id="dGear">N</span></div>
+      <div class="dbar"><i id="dFuel"></i></div><small id="dFuelT">Xăng</small>
+      <div class="dbar hp"><i id="dHp"></i></div><small id="dHpT">Độ bền</small>
+      <div class="dico"><span id="dSigL" title="Xi-nhan trái (Z)">◀</span><span id="dLight" title="Đèn pha (L)">◉ Đèn</span><span id="dHb" title="Phanh tay (Space)">(P)</span><span id="dSigR" title="Xi-nhan phải (C)">▶</span></div>
+      <small id="dKm" class="km">0.00 km</small>
+    </div>
+  </div>
   <div id="osm">© Những người đóng góp OpenStreetMap</div>
 </div>
 
@@ -44,6 +55,7 @@
     <button data-a="map">Bản đồ</button>
     <button data-a="view">Góc</button>
     <button data-a="interact">Ngồi</button>
+    <button data-a="vehicle" class="veh" hidden>Xe</button>
     <button data-a="zoomIn">＋</button>
     <button data-a="zoomOut">－</button>
   </div>
@@ -51,6 +63,7 @@
 
 <div id="bigmap" hidden>
   <canvas id="bigmapCanvas"></canvas>
+  <div id="bmList" class="bmlist"></div>
   <div class="bmtop"><b>Bản đồ Hà Nội</b><span>kéo để xem · chụm / cuộn để phóng to</span><button id="bmClose">Đóng</button></div>
   <div class="bmattr">Bản đồ: © Những người đóng góp OpenStreetMap (ODbL) · OpenMapTiles · OpenFreeMap</div>
 </div>
@@ -66,7 +79,7 @@
   <div class="opt"><label>Đảo trục dọc</label><input id="oInvert" type="checkbox"></div>
   <div class="opt"><label>Âm lượng</label><input id="oVol" type="range" min="0" max="1" step="0.05" value="0.8"></div>
   <div class="opt"><label>Giờ trong game</label><input id="oHour" type="range" min="0" max="23.9" step="0.1" value="9"></div>
-  <p class="help">Bàn phím: WASD đi · Shift chạy nhanh · Space nhảy / leo · J đấm · K đá · E ngồi · V góc nhìn · M bản đồ · +/− phóng to · Esc menu.<br>Tay cầm: cần trái đi, cần phải nhìn, A nhảy, X đấm, B đá, RT chạy nhanh.</p>
+  <p class="help">Bàn phím: WASD đi · Shift chạy nhanh · Space nhảy / leo · J hoặc chuột trái: đấm · K hoặc chuột phải: đá · E ngồi / vào quán · F lên xe / cướp xe / xuống xe · V góc nhìn · M bản đồ · +/− phóng to · Esc menu.<br>Lái xe: W ga · S phanh / lùi · A/D lái · Shift tăng tốc · Space phanh tay · H còi · L đèn pha · Z/C xi-nhan trái/phải.<br>Tay cầm: cần trái đi, cần phải nhìn, A nhảy, X đấm, B đá, Y lên/xuống xe, RT chạy nhanh, LB còi.</p>
   <p class="credit">Bản đồ © Những người đóng góp OpenStreetMap, giấy phép ODbL. Nhân vật dựng từ MakeHuman (CC0).</p>
 </div>
 
