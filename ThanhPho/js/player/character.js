@@ -17,6 +17,8 @@ export class Hero {
     this.object = new THREE.Group();
     this.model = gltf.scene;
     this.object.add(this.model);
+    // đế giày thấp hơn gốc ~2 cm: nâng nhẹ để không bị mặt đường / gạch lát che (trông như lún chân)
+    this.model.position.y = 0.03;
     this.clips = {};
     for (const c of gltf.animations) this.clips[c.name] = c;
     this.model.traverse((o) => {

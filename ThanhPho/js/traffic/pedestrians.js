@@ -14,6 +14,7 @@ import { SEAT_H } from '../people/library.js';
 import { Life, ACT } from './life.js';
 
 const _p = {};
+const FOOT_LIFT = 0.035;
 const DRIVER = {
   driver_green: { label: 'tài xế xe công nghệ (áo xanh lá)', clip: 'bike_phone', mount: true, models: ['moto_vision', 'moto_airblade', 'moto_wave', 'moto_lead'] },
   driver_yellow: { label: 'tài xế xe công nghệ (áo vàng-đen)', clip: 'bike_phone', mount: true, models: ['moto_vision', 'moto_airblade', 'moto_sirius'] },
@@ -562,7 +563,8 @@ export class Pedestrians {
       const o = P.body.root;
       let y = P.mode === 'act' && P.slot?.seat ? this.groundY(P.x, P.z) + (P.slot.seat - SEAT_H[P.slot.clip]) : this.groundY(P.x, P.z);
       P.y += (y - P.y) * Math.min(1, dt * 12);
-      o.position.set(P.x, P.y, P.z);
+      // đế giày thấp hơn gốc 2–3,5 cm khi bước: nâng lên để nằm trên lớp gạch / vạch kẻ (không trông như lún chân)
+      o.position.set(P.x, P.y + (P.mode === 'act' && P.slot?.seat ? 0 : FOOT_LIFT), P.z);
       let dy = P.yaw - o.rotation.y; dy -= Math.round(dy / (Math.PI * 2)) * Math.PI * 2;
       o.rotation.y += dy * Math.min(1, dt * 8);
       P.body.update(dt, Math.hypot(P.x - camX, P.z - camZ), vis(P.x, P.z, 1.2));

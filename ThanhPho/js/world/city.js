@@ -139,15 +139,16 @@ export class City {
     this.roofMat = pbr('roof', 3, { vertexColors: true, aoMap: null });
     this.trimMat = pbr('plaster', 2.4, { vertexColors: true, aoMap: null });
     this.curbMat = pbr('curb', 1.2, { color: 0xd8d4cc });
-    this.gutterMat = pbr('curb', 1.0, { color: 0x6b6862, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
-    this.markMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 });
+    this.gutterMat = pbr('curb', 1.0, { color: 0x6b6862, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -8 });
+    this.markMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -0.75, polygonOffsetUnits: -12 });
     // khoét vỉa hè: chỉ ghi stencil = 1 ở vùng lòng đường / nước
     this.holeMat = new THREE.MeshBasicMaterial({
       colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1,
       stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp,
     });
     const onSide = { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.KeepStencilOp };
-    const lay = (n) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 4 });
+    // lớp mặt đất chồng nhau: lệch độ sâu cố định, hệ số theo độ dốc nhỏ (hệ số lớn che mất bàn chân khi nhìn xiên)
+    const lay = (n) => ({ polygonOffset: true, polygonOffsetFactor: -0.25 * n, polygonOffsetUnits: -n * 4 });
     const wn = this.tex.ground.water.map.clone(); wn.needsUpdate = true; wn.repeat.set(1 / 14, 1 / 14);
     this.groundMats = {
       base: pbr('paving', 2.2, { ...onSide }),
@@ -177,7 +178,8 @@ export class City {
       return new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0, roughness: f.rough, metalness: f.metal, vertexColors: true });
     });
     const g = (k) => { const t = T.ground[k].map.clone(); t.needsUpdate = true; t.repeat.set(1 / T.ground[k].size, 1 / T.ground[k].size); return t; };
-    const lay = (n) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 4 });
+    // lớp mặt đất chồng nhau: lệch độ sâu cố định, hệ số theo độ dốc nhỏ (hệ số lớn che mất bàn chân khi nhìn xiên)
+    const lay = (n) => ({ polygonOffset: true, polygonOffsetFactor: -0.25 * n, polygonOffsetUnits: -n * 4 });
     this.roofMat = new THREE.MeshStandardMaterial({ map: g('roof'), roughness: 0.95, vertexColors: true });
     this.trimMat = this.roofMat;
     this.curbMat = new THREE.MeshStandardMaterial({ color: 0xbdb8ae, roughness: 0.9 });
