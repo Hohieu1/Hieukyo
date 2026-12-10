@@ -110,10 +110,56 @@ export class Pedestrians {
     const e = this.ctx.net.edges.get(best.W.edge);
     // phía ngoài: theo bên của đoạn so với cạnh đường (bên phải cạnh = side +1)
     const sx = -_p.dz * best.W.side, sz = _p.dx * best.W.side;       // hướng từ lòng đường ra
-    return { x: _p.x, z: _p.z, dx: _p.dx, dz: _p.dz, ox: sx, oz: sz, W: best.W, s: best.s, edge: e };
+    return { x: _p.x, z: _p.z, dx: _p.dx, dz: _p.dz, ox: sx, oz: sz, W: best.W, s: best.s, edge: e, d: best.d };
   }
 
   free(x, z) { return this.ctx.city.isFree(x, z); }
+
+  // chỗ người Hà Nội hay mở quán trà đá: dưới gốc cây sát vỉa hè, hoặc đầu ngõ (ngõ nhỏ đổ ra phố lớn hơn)
+  teaSites(px, pz, r0, r1) {
+    const out = [], { city, net } = this.ctx;
+    for (const c of city.chunks.values()) {
+      if (c.state !== 'ready' || !c.trees) continue;
+      if (Math.abs((c.i + 0.5) * 1000 - px) > 500 + r1 || Math.abs((c.j + 0.5) * 1000 - pz) > 500 + r1) continue;
+      const tr = c.trees;
+      for (let k = 0; k < tr.length; k += 3) {
+        const d = Math.hypot(tr[k] - px, tr[k + 1] - pz);
+        if (d > r0 && d < r1) out.push({ kind: 'tree', x: tr[k], z: tr[k + 1] });
+      }
+    }
+    for (const N of net.nodes.values()) {
+      if (N.edges.length < 2) continue;
+      const d = Math.hypot(N.x - px, N.z - pz);
+      if (d < r0 || d > r1) continue;
+      const E = N.edges.map((id) => net.edges.get(id)).filter(Boolean);
+      const top = Math.min(...E.map((e) => e.rank));
+      for (const e of E) {
+        if (e.rank < 4 || e.rank <= top || e.len < 12) continue;     // ngõ: đường nhỏ nối vào đường lớn hơn
+        const n = e.px.length - 1, atA = e.a === N.id;
+        const dx = atA ? e.px[1] - e.px[0] : e.px[n - 1] - e.px[n], dz = atA ? e.pz[1] - e.pz[0] : e.pz[n - 1] - e.pz[n];
+        const L = Math.hypot(dx, dz) || 1;
+        out.push({ kind: 'alley', x: N.x + dx / L * 5, z: N.z + dz / L * 5 });
+      }
+    }
+    return out;
+  }
+
+  // đặt quán trà đá ở một chỗ (gốc cây / đầu ngõ); false nếu không đủ chỗ
+  placeTea(site) {
+    const b = this.sidewalkNear(site.x, site.z, site.kind === 'tree' ? 4 : 9);
+    if (!b || (site.kind === 'tree' && b.d > 3.5)) return false;
+    if (site.kind === 'alley') { this.makeSpot('trada', b, { shade: 'alley' }); return true; }
+    // bàn kê sát gốc cây, phía có chỗ trống dọc vỉa hè
+    const rx = site.x - b.x, rz = site.z - b.z, a = rx * b.dx + rz * b.dz, o = Math.max(0.3, Math.min(1.6, rx * b.ox + rz * b.oz));
+    for (const sgn of [1, -1]) {
+      const cx = b.x + b.dx * (a + sgn * 1.35) + b.ox * o, cz = b.z + b.dz * (a + sgn * 1.35) + b.oz * o;
+      if (this.free(cx, cz) && this.free(cx + b.dx * sgn * 0.7, cz + b.dz * sgn * 0.7)) {
+        this.makeSpot('trada', b, { shade: 'tree', at: [cx, cz], side: sgn, x: cx, z: cz });
+        return true;
+      }
+    }
+    return false;
+  }
 
   makeSpot(type, base, extra = {}) {
     const { rng } = this.ctx;
@@ -123,12 +169,17 @@ export class Pedestrians {
     const face = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
     const add = (o, x, z, yaw) => { o.position.set(x, this.groundY(x, z), z); o.rotation.y = yaw; this.group.add(o); S.props.push(o); };
     if (type === 'trada') {
-      let [cx, cz] = P(0, 1.1);
-      if (!this.free(cx, cz)) [cx, cz] = P(0, 0.3);
+      let cx, cz;
+      if (extra.at) [cx, cz] = extra.at;
+      else { [cx, cz] = P(0, 1.1); if (!this.free(cx, cz)) [cx, cz] = P(0, 0.3); }
       add(teaTable(), cx, cz, Math.atan2(base.dx, base.dz));
-      const sg = teaSign(); const [sx, sz] = P(1.3, 1.4); add(sg, sx, sz, Math.atan2(-base.ox, -base.oz));
-      // ô che nắng giữa quán, thùng đá cạnh chỗ người bán
-      add(umbrella(), cx + out[0] * 0.15, cz + out[1] * 0.15, 0);
+      // biển ở phía xa gốc cây
+      const sd = extra.side || 1;
+      const sg = teaSign(); const sx = cx + along[0] * 1.3 * sd + out[0] * 0.3, sz = cz + along[1] * 1.3 * sd + out[1] * 0.3;
+      add(sg, sx, sz, Math.atan2(-base.ox, -base.oz));
+      // dưới gốc cây đã có bóng mát; ở đầu ngõ / vỉa hè trống thì dựng ô che nắng
+      if (extra.shade !== 'tree') add(umbrella(), cx + out[0] * 0.15, cz + out[1] * 0.15, 0);
+      // thùng đá cạnh chỗ người bán
       const ix = cx + along[0] * 0.45 + out[0] * 0.95, iz = cz + along[1] * 0.45 + out[1] * 0.95;
       add(iceBox(), ix, iz, Math.atan2(cx - ix, cz - iz));
       const seats = [[-0.62, 0], [0.62, 0], [0, -0.55], [0.0, 0.55]];
@@ -238,11 +289,18 @@ export class Pedestrians {
     }
     // quán từ dữ liệu bản đồ
     const pois = net.pois.filter((p) => Math.hypot(p.x - px, p.z - pz) < R);
+    let sites = null;
     for (const p of pois) {
       if (this.spots.length >= maxSpots) break;
       if (has(p.x, p.z, 18)) continue;
       const type = p.type === 'cafe' || p.type === 'food' ? 'trada' : p.type === 'banhmi' ? 'banhmi' : p.type === 'shop' ? 'shop' : null;
       if (!type) continue;
+      if (type === 'trada') {
+        // quán trên bản đồ: dọn ra gốc cây hay đầu ngõ gần đó nếu có
+        const near = (sites ||= this.teaSites(px, pz, 0, R + 20)).filter((t) => Math.hypot(t.x - p.x, t.z - p.z) < 18 && !has(t.x, t.z, 14))
+          .sort((u, v) => Math.hypot(u.x - p.x, u.z - p.z) - Math.hypot(v.x - p.x, v.z - p.z));
+        if (near.slice(0, 4).some((t) => this.placeTea(t))) continue;
+      }
       const b = this.sidewalkNear(p.x, p.z, 25);
       if (b && !has(b.x, b.z, 14)) this.makeSpot(type, b);
     }
@@ -263,7 +321,14 @@ export class Pedestrians {
       const b = this.sidewalkNear(_p.x, _p.z, 4);
       if (!b) continue;
       if (role) { if (e.rank > 4) continue; need[role]--; this.makeDriverSpot(role, b); }
-      else this.makeSpot(['trada', 'banhmi', 'shop', 'trada'][Math.floor(rng() * 4)], b);
+      else {
+        const type = ['trada', 'banhmi', 'shop', 'trada'][Math.floor(rng() * 4)];
+        if (type !== 'trada') { this.makeSpot(type, b); continue; }
+        // trà đá: chọn một gốc cây hoặc đầu ngõ quanh đó
+        sites ||= this.teaSites(px, pz, 0, R + 20);
+        const r0 = first ? 8 : 30, cand = sites.filter((t) => { const d = Math.hypot(t.x - px, t.z - pz); return d > r0 && d < (first ? 70 : R) && !has(t.x, t.z, 14); });
+        for (let k = 0; k < 6 && cand.length; k++) if (this.placeTea(cand.splice(Math.floor(rng() * cand.length), 1)[0])) break;
+      }
     }
   }
 
