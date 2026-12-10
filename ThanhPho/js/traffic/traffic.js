@@ -5,6 +5,7 @@
 // - Xe buýt ghé điểm dừng bên phải, mở cửa, khách lên / xuống (do PedSystem xử lý người).
 // - Mật độ theo giờ trong ngày; chỉ tạo xe quanh người chơi, xe xa thì cập nhật thưa / gỡ bỏ.
 import * as THREE from 'three';
+import { Crowd } from './crowd.js';
 import { pointAt, RANK_SPEED } from './roadnet.js';
 import { lightState } from './signals.js';
 import { MOTOS } from './vehicles.js';
@@ -27,6 +28,15 @@ const KIND = {
 };
 const ROUTES = ['09  Bờ Hồ – Cầu Giấy', '18  Long Biên – Kim Mã', '36  Bờ Hồ – Linh Đàm', '14  Bờ Hồ – Cổ Nhuế', '31  Hoàng Mai – Bách Khoa'];
 
+// chọn cạnh đường theo trọng số (đường to, dài có nhiều xe hơn)
+function pickW(arr, rng) {
+  let t = 0;
+  for (const c of arr) t += c.wt || 1;
+  let r = rng() * t;
+  for (const c of arr) { r -= c.wt || 1; if (r <= 0) return c; }
+  return arr[arr.length - 1];
+}
+
 export class Traffic {
   constructor(ctx) {
     this.ctx = ctx;           // { scene, net, vm, lib, cast, rng }
@@ -37,6 +47,7 @@ export class Traffic {
     this.busCount = 0;
     this.stats = { spawned: 0, despawned: 0 };
     this.spawning = 0;
+    this.crowd = new Crowd(this, ctx.low ? { kits: 6, cap: 90 } : { kits: 12, cap: 220 });
   }
 
   // ---- chọn chỗ sinh xe: cạnh đường trong vành [r0, r1] quanh người chơi
@@ -48,8 +59,12 @@ export class Traffic {
       if (e.rank > 5 || e.len < 14) continue;
       const m = (e.px.length >> 1);
       const d = Math.hypot(e.px[m] - px, e.pz[m] - pz);
-      if (d < 260) out.push({ e, d });
+      if (d < 260) out.push({ e, d, wt: e.len * Math.max(3, e.w) * (e.rank <= 2 ? 1.6 : e.rank === 3 ? 1.25 : 1) });
     }
+    // độ đông của khu: tổng mặt đường (dài × rộng, đường lớn nặng hơn) trong 200 m quanh người chơi
+    let area = 0;
+    for (const c of out) if (c.d < 200) area += c.wt;
+    this.area = area; this.busy = area / 30000;
     this.cand = out; this.candAt = { x: px, z: pz, v: net.version };
     return out;
   }
@@ -72,7 +87,7 @@ export class Traffic {
     const K = KIND[kind];
     const cand0 = this.candidates(px, pz);
     const cand = cand0.filter((c) => c.e.rank <= K.maxRank && (kind !== 'bus' || c.e.rank <= 3) &&
-      (near ? c.d > 18 && c.d < 140 : c.d > 70 && c.d < 240));
+      (near ? c.d > 18 && c.d < 140 : c.d > 60 && c.d < (kind === 'moto' ? 200 : 240)));
     if (!cand.length) return null;
     // xe buýt: xuất hiện phía trước một điểm dừng gần người chơi (đúng chiều có điểm dừng bên phải)
     let busAt = null;
@@ -89,13 +104,13 @@ export class Traffic {
       }
     }
     for (let tries = 0; tries < 8; tries++) {
-      const c = busAt ? { e: busAt.e, d: 100 } : cand[Math.floor(rng() * cand.length)];
+      const c = busAt ? { e: busAt.e, d: 100 } : pickW(cand, rng);
       const e = c.e;
       const dir = busAt ? busAt.dir : e.one ? 1 : rng() < 0.5 ? 1 : -1;
       const s = busAt ? busAt.s : 6 + rng() * Math.max(0.1, e.len - 12);
       pointAt(e, dir > 0 ? s : e.len - s, _p);
       // tránh hiện ra ngay trước mắt (trừ lúc mới vào game)
-      if (!near && !busAt && view && view(_p.x, _p.z) && c.d < 160) continue;
+      if (!near && !busAt && view && view(_p.x, _p.z) && Math.hypot(_p.x - px, _p.z - pz) < 110) continue;
       if (this.list.some((V) => Math.hypot(V.x - _p.x, V.z - _p.z) < (kind === 'moto' ? 4 : 9))) continue;
       const name = model || (kind === 'moto' ? MOTOS[Math.floor(rng() * MOTOS.length)] : kind === 'bus' ? 'bus' : kind === 'truck' ? 'truck' : ['car_family', 'car_family', 'car_taxi', 'car_ride'][Math.floor(rng() * 4)]);
       const ledText = kind === 'bus' ? ROUTES[Math.floor(rng() * ROUTES.length)] : null;
@@ -148,7 +163,7 @@ export class Traffic {
   }
 
   // người lái + người ngồi sau (xe máy): lấy từ thư viện 200 người
-  async mountRiders(V, role, passenger, driverId) {
+  async mountRiders(V, role, passenger, driverId, exact = false) {
     const { cast } = this.ctx;
     const id = driverId || cast.pick(role ? { role } : { rider: true });
     if (!id) return;
@@ -160,7 +175,7 @@ export class Traffic {
     this.ctx.helmetize?.(body);
     V.obj.add(body.root);
     V.riders.push(body);
-    if (passenger || (!role && this.ctx.rng() < 0.28)) {
+    if (passenger || (!role && !exact && this.ctx.rng() < 0.28)) {
       const pid = typeof passenger === 'string' ? passenger : cast.pick({ rider: true, not: id });
       if (!pid) return;
       const pb = await cast.body(pid);
@@ -173,8 +188,67 @@ export class Traffic {
     }
   }
 
+  // xe máy nền: đặt ngay (không phải nạp gì), dùng một bộ đã ép sẵn
+  spawnLite(px, pz, view, near) {
+    const { rng } = this.ctx;
+    const K = KIND.moto;
+    const cand = this.candidates(px, pz).filter((c) => c.e.rank <= K.maxRank && (near ? c.d < 220 : c.d > 50 && c.d < 230));
+    if (!cand.length) return false;
+    for (let tries = 0; tries < 6; tries++) {
+      const c = pickW(cand, rng), e = c.e;
+      const dir = e.one ? 1 : rng() < 0.5 ? 1 : -1;
+      const s = 4 + rng() * Math.max(0.1, e.len - 8);
+      pointAt(e, dir > 0 ? s : e.len - s, _p);
+      const d = Math.hypot(_p.x - px, _p.z - pz);
+      if (!near && view && view(_p.x, _p.z) && d < 90) continue;
+      if (d < 35) continue;
+      if (this.list.some((V) => Math.abs(V.x - _p.x) < 3.2 && Math.abs(V.z - _p.z) < 3.2)) continue;
+      const t = this.crowd.take();
+      if (!t) return false;
+      const V = {
+        id: this.nextId++, kind: 'moto', name: t.kit.name, K, e, dir, s, v: RANK_SPEED[e.rank] * K.vf * 0.7, laneR: rng(), lat: 0, latGoal: 0,
+        x: _p.x, z: _p.z, yaw: 0, lean: 0, state: 'drive', stuck: 0, riders: [], role: null, visited: new Set(), dwell: 0, door: 0,
+        jit: 0.85 + rng() * 0.3, loading: false, len: K.len, hw: K.hw, wheels: [], doors: [], meta: {}, kit: t.kit, lite: t,
+      };
+      V.lat = V.latGoal = this.laneFor(V, e);
+      this.list.push(V);
+      this.place(V);
+      V.yaw = Math.atan2(V.hx, V.hz);
+      return true;
+    }
+    return false;
+  }
+
+  // xe nền tới gần: dựng xe đầy đủ với đúng mẫu, màu và người lái của bộ đó, rồi mới thay hình
+  async upgrade(V) {
+    V.upgrading = true;
+    const { vm, rng } = this.ctx;
+    const made = await vm.make(V.kit.name, rng, { color: V.kit.color });
+    if (V.dead) { V.upgrading = false; return; }
+    const obj = made.root;
+    obj.rotation.order = 'YXZ';
+    const tmp = { obj, meta: made.meta, riders: [], dead: false };
+    await this.mountRiders(tmp, null, V.kit.pid || false, V.kit.did, true);
+    if (V.dead) { for (const b of tmp.riders) this.ctx.cast.release(b); V.upgrading = false; return; }
+    Object.assign(V, { obj, wheels: made.wheels, doors: made.doors, meta: made.meta, riders: tmp.riders });
+    obj.position.set(V.x, 0, V.z); obj.rotation.set(0, V.yaw, V.lean);
+    this.ctx.scene.add(obj);
+    this.crowd.release(V);
+    V.upgrading = false;
+  }
+
+  // xe đầy đủ (vốn là xe nền) đã đi xa: trả về dạng xe nền
+  downgrade(V) {
+    const k = V.kit;
+    if (!k.free.length) return;
+    if (V.obj) V.obj.removeFromParent();
+    for (const b of V.riders) this.ctx.cast.release(b);
+    Object.assign(V, { obj: null, riders: [], wheels: [], doors: [], lite: { kit: k, slot: k.free.pop() } });
+  }
+
   remove(V) {
     V.dead = true;
+    this.crowd.release(V);
     if (V.obj) V.obj.removeFromParent();
     for (const b of V.riders) this.ctx.cast.release(b);
     V.riders = [];
@@ -326,14 +400,21 @@ export class Traffic {
     // ---- số lượng mong muốn
     const dens = density(hour);
     const low = this.ctx.low;
-    const want = Math.round((low ? 16 : 26) * (0.35 + 0.65 * dens));
+    // số xe theo giờ và theo khu (phố đông trung tâm kín xe, khu thưa đường ít xe)
+    this.candidates(px, pz);
+    const area = this.area || 15000, k = 0.3 + 0.7 * dens;
+    const want = Math.round(Math.min(low ? 24 : 40, Math.max(8, area / (low ? 1100 : 700))) * k);
+    // xe máy nền (vẽ hàng loạt): làm phố đông kín xe theo khu và theo giờ
+    if (this.t > 1.5) this.crowd.grow(MOTOS);
+    const wantLite = Math.round(Math.min(this.crowd.cap, area / (low ? 330 : 150)) * k);
+    for (let n = 0; n < 6 && this.crowd.count() < wantLite; n++) if (!this.spawnLite(px, pz, view, this.t < 8)) break;
     const wantBus = dens > 0.2 && this.t > 4 ? 1 : 0;      // chờ nhà chờ xe buýt dựng xong
-    const live = this.list.length;
-    if (this.spawning < 3 && live < want) {
+    const live = this.list.reduce((n, V) => n + (V.kit ? 0 : 1), 0);
+    if (this.spawning < 6 && live < want) {
       this.spawning++;
       const first = this.t < 3;
       const r = rng();
-      let kind = r < 0.74 ? 'moto' : r < 0.93 ? 'car' : 'truck';
+      let kind = r < 0.76 ? 'moto' : r < 0.94 ? 'car' : 'truck';
       if (this.busCount < wantBus) { kind = 'bus'; this.busCount++; }
       let role = null;
       if (kind === 'moto') { const q = rng(); role = q < 0.12 ? 'driver_green' : q < 0.22 ? 'driver_yellow' : q < 0.27 ? 'xe_om' : null; }
@@ -347,7 +428,7 @@ export class Traffic {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const V = this.list[i];
       const d = Math.hypot(V.x - px, V.z - pz);
-      if (d > (V.kind === 'bus' ? 480 : 290) || (V.stuck > 30 && d > 45) || V.lost) { this.remove(V); this.list.splice(i, 1); continue; }
+      if (d > (V.kind === 'bus' ? 480 : V.kind === 'moto' ? 240 : 290) || (V.stuck > 30 && d > 45) || V.lost) { this.remove(V); this.list.splice(i, 1); continue; }
       if (V.loading) continue;
       this.drive(V, dt, obs, net, rng);
       // hình
@@ -359,9 +440,15 @@ export class Traffic {
         const yr = dy / Math.max(dt, 1e-3) * 0.1;
         V.lean += (Math.max(-0.35, Math.min(0.35, -yr * V.v * 0.05)) - V.lean) * Math.min(1, dt * 4);
       }
+      const dc = Math.hypot(V.x - camX, V.z - camZ);
+      if (V.lite) {
+        this.crowd.draw(V, dc < 230 && vis(V.x, V.z, 2));
+        if (dc < 50 && !V.upgrading) this.upgrade(V);
+        continue;
+      }
+      if (V.kit && !V.role && dc > 90 && !V.upgrading) { this.downgrade(V); continue; }
       o.position.set(V.x, 0, V.z);
       o.rotation.set(0, V.yaw, V.lean);
-      const dc = Math.hypot(V.x - camX, V.z - camZ);
       o.visible = dc < (V.kind === 'moto' ? 170 : 260) && vis(V.x, V.z, V.len / 2 + 1.5);
       if (o.visible && dc < 70) for (const w of V.wheels) w.rotation.x += V.v * dt / (V.meta.r || 0.32);
       if (V.doors.length) this.animDoors(V, dt);

@@ -99,6 +99,7 @@ export class Population {
     for (const V of live) models[V.name] = (models[V.name] || 0) + 1;
     const pc = P.count();
     const riders = live.reduce((n, V) => n + V.riders.length, 0);
+    by.busy = +(T.busy || 0).toFixed(2); by.lite = live.filter((V) => V.lite).length; by.kits = T.crowd.kits.length;
     const roles = {};
     for (const V of live) if (V.role) roles[V.role + '_chay'] = (roles[V.role + '_chay'] || 0) + 1;
     for (const S of P.spots) if (S.type === 'driver' && S.driver) roles[S.role + '_cho'] = (roles[S.role + '_cho'] || 0) + 1;
